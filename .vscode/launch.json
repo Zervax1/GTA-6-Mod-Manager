@@ -10,9 +10,9 @@
             "request": "launch",
             "preLaunchTask": "build",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/src/Gta6ModManager.App/bin/Debug/net11.0/Gta6ModManager.dll",
+            "program": "${workspaceFolder}/src/GTA6-Mod-Manager.App/bin/Debug/net11.0/GTA6-Mod-Manager.dll",
             "args": [],
-            "cwd": "${workspaceFolder}/src/Gta6ModManager.App",
+            "cwd": "${workspaceFolder}/src/GTA6-Mod-Manager.App",
             // For more information about the 'console' field, see https://aka.ms/VSCode-CS-LaunchJson-Console
             "console": "internalConsole",
             "stopAtEntry": false

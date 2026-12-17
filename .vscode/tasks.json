@@ -7,7 +7,7 @@
             "type": "process",
             "args": [
                 "build",
-                "${workspaceFolder}/src/Gta6ModManager.App/Gta6ModManager.App.csproj",
+                "${workspaceFolder}/src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],
@@ -19,7 +19,7 @@
             "type": "process",
             "args": [
                 "publish",
-                "${workspaceFolder}/src/Gta6ModManager.App/Gta6ModManager.App.csproj",
+                "${workspaceFolder}/src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary;ForceNoAlign"
             ],
@@ -33,7 +33,7 @@
                 "watch",
                 "run",
                 "--project",
-                "${workspaceFolder}/src/Gta6ModManager.App/Gta6ModManager.App.csproj"
+                "${workspaceFolder}/src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj"
             ],
             "problemMatcher": "$msCompile"
         }

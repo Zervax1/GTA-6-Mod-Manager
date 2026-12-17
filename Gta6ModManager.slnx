@@ -1,6 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Gta6ModManager.App/Gta6ModManager.App.csproj" />
-    <Project Path="src/Gta6ModManager.Core/Gta6ModManager.Core.csproj" />
-  </Folder>
-</Solution>

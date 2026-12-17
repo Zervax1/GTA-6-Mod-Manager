@@ -17,8 +17,8 @@ if ($Targets.Count -eq 0) {
     $Targets = @("windows", "linux")
 }
 
-$project = "src\Gta6ModManager.App\Gta6ModManager.App.csproj"
-$staging = "src\Gta6ModManager.App\bin\publish"   # git-ignored
+$project = "src\GTA6-Mod-Manager.App\GTA6-Mod-Manager.App.csproj"
+$staging = "src\GTA6-Mod-Manager.App\bin\publish"   # git-ignored
 
 function Build-Installer($rid, $exe, $name) {
     Write-Host "==> $rid -> dist\$name"
@@ -32,11 +32,11 @@ function Build-Installer($rid, $exe, $name) {
 
 foreach ($target in $Targets) {
     switch ($target) {
-        "windows"    { Build-Installer "win-x64" "Gta6ModManager.exe" "GTA6ModManager-Setup-win-x64.exe" }
-        "linux"      { Build-Installer "linux-x64" "Gta6ModManager" "GTA6ModManager-Setup-linux-x64" }
-        "linux-musl" { Build-Installer "linux-musl-x64" "Gta6ModManager" "GTA6ModManager-Setup-linux-musl-x64" }
+        "windows"    { Build-Installer "win-x64" "GTA6-Mod-Manager.exe" "GTA6-Mod-Manager-Setup-win-x64.exe" }
+        "linux"      { Build-Installer "linux-x64" "GTA6-Mod-Manager" "GTA6-Mod-Manager-Setup-linux-x64" }
+        "linux-musl" { Build-Installer "linux-musl-x64" "GTA6-Mod-Manager" "GTA6-Mod-Manager-Setup-linux-musl-x64" }
         default      { throw "Unknown target '$target' (use windows, linux, linux-musl or all)" }
     }
 }
 
-Get-ChildItem dist\GTA6ModManager-Setup-* -ErrorAction SilentlyContinue | Format-Table Name, Length
+Get-ChildItem dist\GTA6-Mod-Manager-Setup-* -ErrorAction SilentlyContinue | Format-Table Name, Length

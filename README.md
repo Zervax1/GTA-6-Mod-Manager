@@ -58,7 +58,7 @@ Built with **C# / .NET + Avalonia** so it can run on Windows and Linux with one 
 
 ### Storage (Settings)
 - **Cache**: shows its size. **Clear cache** removes GitHub answers and release files, the PortWatch catalogue (cached 30 minutes, also used offline) and its images, VISE bundles and temporary extraction folders.
-- **Delete all data** removes every profile, the settings, stored mod copies, logs and the cache, then closes the app. You choose whether the mods it installed are also removed from your runner folders.
+- **Uninstall** (Settings → Installation) is the one place to remove the app and its data: profiles, settings, stored mod copies, logs and the cache. You choose whether the mods it installed are also removed from your runner folders. On a copy that isn't installed it just deletes the data.
 
 ### Background and tray
 - The app shows a **system tray icon** on Windows and Linux (Open, Browse Mods, Settings, Quit).
@@ -66,34 +66,54 @@ Built with **C# / .NET + Avalonia** so it can run on Windows and Linux with one 
 - **Settings → Installation**: update the installed copy, or **Uninstall** it.
 - Only one copy runs at a time. Starting the app again brings the existing window back, which also works on desktops without a tray.
 
+### App updates
+- **Settings → Updates** (the top card) shows the version, with **Check for updates** and **Update**. When a new version is found an **Update** button also appears in the main window header.
+- **Update automatically** installs new versions on its own: at startup, or while the app sits in the tray. It never interrupts you while the window is open or something is installing.
+- Updates come from the latest stable release of [Zervax1/GTA-6-Mod-Manager](https://github.com/Zervax1/GTA-6-Mod-Manager). The release needs the setup files from `build.sh all` attached as assets (`GTA6-Mod-Manager-Setup-linux-x64`, `GTA6-Mod-Manager-Setup-win-x64.exe`, ...), and its tag is the version (`v0.2.0`). The app downloads the setup for its platform and runs it silently, and the new version starts. While the repository is private, the check reports that no releases can be read.
+
 ### Themes
 - **Settings** shows a preview of each theme. **GTA VI** (hot pink) is the default. Dark: Midnight, Neon, Sunset, Obsidian. Light: Ice, Porcelain, Citrus, Rose, Sand.
+- **Custom theme**: pick each colour with a colour picker or type a hex code (`#FF2E97`), choose dark or light, or start from the selected theme. Changes apply live.
+- The look follows KDE Breeze (compact controls, small corner radii, accent outlines) and uses the bundled JetBrains Mono Nerd Font (SIL Open Font License, see `Assets/Fonts/OFL.txt`).
+
+### Linux desktops
+- Works on X11 and on Wayland (KDE Plasma, GNOME and others) through XWayland, which every Wayland desktop runs by default. The tray icon uses StatusNotifierItem, so it shows on Plasma natively; GNOME needs the AppIndicator extension.
+
+## Security
+
+- **App updates** only install a setup file named exactly `GTA6-Mod-Manager-Setup-<platform>` from this repository's own releases, downloaded over HTTPS, and only when its SHA-256 matches the checksum GitHub publishes for the file. Without a checksum the app asks you to update by hand.
+- **Downloads** (mod releases, VISE) are HTTPS only and are checked against GitHub's size and SHA-256 for the file, both when downloaded and when reused from the cache.
+- **Archives**: only plain file names are taken from mod archives, so nothing can be written outside the target folder; very large entries (zip bombs) are refused.
+- **Your files**: the app only writes and deletes inside the runner's `mods/`, `plugins/` and `scripts/` folders and its own store, whatever a damaged `config.json` says. Uninstalling removes only the files the installer creates, even if `install.json` lists others.
+- **Links** from the PortWatch catalogue open only if they are web addresses, never local files or other apps.
+- **Privacy on Linux**: app data (`~/.config/GTA6-Mod-Manager`) and its temp folder are readable only by you, and temporary files no longer go to the shared `/tmp`. Only your own account can talk to the running app.
+- **What it can't protect against**: mod installers and the VISE install script are other people's programs. The app runs them only when you ask, but they run with your permissions. The builds aren't code-signed, so Windows SmartScreen warns the first time you run one.
 
 ## Project structure
 
-- `src/Gta6ModManager.Core` - config, profiles, mod registry, duplicate detection, GitHub and catalogue services, install logic
-- `src/Gta6ModManager.App` - Avalonia GUI (MVVM via CommunityToolkit.Mvvm)
+- `src/GTA6-Mod-Manager.Core` - config, profiles, mod registry, duplicate detection, GitHub and catalogue services, install logic
+- `src/GTA6-Mod-Manager.App` - Avalonia GUI (MVVM via CommunityToolkit.Mvvm)
 
 ## Build & run
 
 ```bash
-dotnet build Gta6ModManager.slnx
-dotnet run --project src/Gta6ModManager.App
+dotnet build GTA6-Mod-Manager.slnx
+dotnet run --project src/GTA6-Mod-Manager.App
 ```
 
 ### Installers
 
 ```bash
-./build.sh              # the installer for this OS: dist/GTA6ModManager-Setup-linux-x64
+./build.sh              # the installer for this OS: dist/GTA6-Mod-Manager-Setup-linux-x64
 ./build.sh windows      # or: linux, linux-musl (Alpine), all
 ```
 
-On Windows: `.\build.ps1` builds `dist\GTA6ModManager-Setup-win-x64.exe` (same targets as above). Either OS can build either installer.
+On Windows: `.\build.ps1` builds `dist\GTA6-Mod-Manager-Setup-win-x64.exe` (same targets as above). Either OS can build either installer.
 
 The build output is just the installers. Each one contains the whole app: a copy whose name contains "Setup" (or that is started with `--setup`) opens the install window instead of the app, and installing copies the app into place. It installs for the current user, without admin rights:
 
-- **Windows**: `%LOCALAPPDATA%\Programs\GTA 6 Mod Manager`, a Start menu shortcut, an optional desktop shortcut, and an entry in Settings → Apps whose Uninstall runs `Gta6ModManager.exe --uninstall`.
-- **Linux**: `~/.local/share/gta6-mod-manager`, an app-launcher entry (`~/.local/share/applications`), an optional desktop shortcut and a `gta6-mod-manager` command in `~/.local/bin`.
+- **Windows**: `%LOCALAPPDATA%\Programs\GTA6-Mod-Manager`, a Start menu shortcut, an optional desktop shortcut, and an entry in Settings → Apps whose Uninstall runs `GTA6-Mod-Manager.exe --uninstall`.
+- **Linux**: `~/.local/share/GTA6-Mod-Manager`, an app-launcher entry (`~/.local/share/applications`), an optional desktop shortcut and a `gta6-mod-manager` command in `~/.local/bin`.
 
 Everything created is listed in `install.json` in the install folder, and uninstalling (Settings → Installation, or `--uninstall`) removes exactly that. It can also delete the app data. Updating or reinstalling keeps your profiles and mods. A running copy in the tray is asked to quit first. Scripted use: `--setup --silent [--desktop-shortcut]` and `--uninstall --silent [--delete-data]`.
 

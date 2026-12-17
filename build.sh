@@ -10,8 +10,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-project=src/Gta6ModManager.App/Gta6ModManager.App.csproj
-staging=src/Gta6ModManager.App/bin/publish   # git-ignored
+project=src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj
+staging=src/GTA6-Mod-Manager.App/bin/publish   # git-ignored
 targets=("$@")
 if [ $# -eq 0 ]; then
   case "$(uname -s)" in
@@ -35,9 +35,9 @@ build_installer() {
 
 for target in "${targets[@]}"; do
   case $target in
-    linux)      build_installer linux-x64 Gta6ModManager GTA6ModManager-Setup-linux-x64 ;;
-    linux-musl) build_installer linux-musl-x64 Gta6ModManager GTA6ModManager-Setup-linux-musl-x64 ;;
-    windows)    build_installer win-x64 Gta6ModManager.exe GTA6ModManager-Setup-win-x64.exe ;;
+    linux)      build_installer linux-x64 GTA6-Mod-Manager GTA6-Mod-Manager-Setup-linux-x64 ;;
+    linux-musl) build_installer linux-musl-x64 GTA6-Mod-Manager GTA6-Mod-Manager-Setup-linux-musl-x64 ;;
+    windows)    build_installer win-x64 GTA6-Mod-Manager.exe GTA6-Mod-Manager-Setup-win-x64.exe ;;
     *)
       echo "Unknown target '$target' (use linux, windows, linux-musl or all)" >&2
       exit 1
@@ -47,4 +47,4 @@ done
 
 echo
 echo "Done:"
-ls -lh dist/GTA6ModManager-Setup-* 2>/dev/null || true
+ls -lh dist/GTA6-Mod-Manager-Setup-* 2>/dev/null || true
