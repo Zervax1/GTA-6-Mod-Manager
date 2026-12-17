@@ -5,6 +5,7 @@ using Gta6ModManager.Core.Services;
 
 namespace Gta6ModManager.App.ViewModels;
 
+// InstalledFileName is a path relative to the destination folder, e.g. "MyMod/config/settings.ini".
 public sealed record InstallSelection(string SourcePath, string InstalledFileName);
 
 // What the install dialog returns: the files, grouped as one mod, and where they go.
@@ -12,47 +13,45 @@ public sealed record InstallRequest(string Name, ModLocation Location, IReadOnly
 
 // One file or folder in the install dialog's explorer tree.
 // Folder checkboxes cascade to their children; a folder shows indeterminate when its children are mixed.
+// Every row can be renamed; a renamed folder renames the path of everything inside it.
 public sealed partial class InstallFileItemViewModel : ObservableObject
 {
     private bool _syncing;
 
-    private InstallFileItemViewModel(string path, bool isFolder, InstallFileItemViewModel? parent, ModLocation location, ModFileKind fileKind)
+    private InstallFileItemViewModel(string path, bool isFolder, InstallFileItemViewModel? parent)
     {
         Path = path;
         IsFolder = isFolder;
         Parent = parent;
         OriginalName = System.IO.Path.GetFileName(path.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
         _renameText = OriginalName;
+        _committedName = OriginalName;
 
-        if (isFolder)
-        {
-            IsDll = false;
-            IsRecommended = false;
-            return;
-        }
-
-        var extension = System.IO.Path.GetExtension(path);
-        IsDll = extension.Equals(".dll", StringComparison.OrdinalIgnoreCase);
-        IsRecommended = ModClassifier.IsRecommendedInstallFile(path, location, fileKind);
-        SizeText = FormatSize(new FileInfo(path).Length);
-        _isChecked = ModClassifier.IsDefaultInstallFile(path, location, fileKind);
+        if (!isFolder)
+            IsDll = System.IO.Path.GetExtension(path).Equals(".dll", StringComparison.OrdinalIgnoreCase);
     }
 
     public static InstallFileItemViewModel Create(string path, ModLocation location, ModFileKind fileKind, InstallFileItemViewModel? parent = null)
     {
-        if (!Directory.Exists(path))
-            return new InstallFileItemViewModel(path, isFolder: false, parent, location, fileKind);
+        var item = CreateTree(path, parent);
+        item.ApplyLocation(location, fileKind);
+        return item;
+    }
 
-        var folder = new InstallFileItemViewModel(path, isFolder: true, parent, location, fileKind);
+    private static InstallFileItemViewModel CreateTree(string path, InstallFileItemViewModel? parent)
+    {
+        if (!Directory.Exists(path))
+            return new InstallFileItemViewModel(path, isFolder: false, parent);
+
+        var folder = new InstallFileItemViewModel(path, isFolder: true, parent);
         var children = Directory.EnumerateDirectories(path)
             .Where(d => !string.Equals(System.IO.Path.GetFileName(d), "__MACOSX", StringComparison.OrdinalIgnoreCase))
             .OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
             .Concat(Directory.EnumerateFiles(path).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
 
         foreach (var child in children)
-            folder.Children.Add(Create(child, location, fileKind, folder));
+            folder.Children.Add(CreateTree(child, folder));
 
-        folder.SyncFromChildren();
         return folder;
     }
 
@@ -61,9 +60,6 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     public bool IsFolder { get; }
     public bool IsFile => !IsFolder;
     public bool IsDll { get; }
-    public bool CanRename => IsDll;
-    public bool IsRecommended { get; }
-    public string SizeText { get; } = string.Empty;
     public InstallFileItemViewModel? Parent { get; }
     public ObservableCollection<InstallFileItemViewModel> Children { get; } = new();
 
@@ -74,23 +70,109 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     private bool _isExpanded = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailText))]
+    private bool _isRecommended;
+
+    // Hidden by the dialog's search when neither it nor anything inside it matches.
+    [ObservableProperty]
+    private bool _isVisible = true;
+
+    // The name being typed while renaming; CommittedName is what the row installs as.
+    [ObservableProperty]
     private string _renameText;
 
-    public string DetailText
-    {
-        get
-        {
-            if (IsFolder)
-                return $"{Children.Count} item(s)";
-            return IsDll && !string.Equals(RenameText, OriginalName, StringComparison.Ordinal)
-                ? $"{SizeText}  ·  installs as {RenameText}"
-                : SizeText;
-        }
-    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotRenaming))]
+    private bool _isRenaming;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayName))]
+    [NotifyPropertyChangedFor(nameof(IsRenamed))]
+    private string _committedName;
+
+    public bool IsNotRenaming => !IsRenaming;
+    public bool IsRenamed => !string.Equals(CommittedName, OriginalName, StringComparison.Ordinal);
+    public string DisplayName => CommittedName;
+
+    // Only shown after a rename (of this row or a folder above it): where it will now install.
+    public bool HasDetail => !string.Equals(RelativePath, OriginalRelativePath, StringComparison.Ordinal);
+    public string DetailText => HasDetail ? $"installs as {RelativePath}" : string.Empty;
+
+    // The path this row installs to inside the destination folder, using every renamed ancestor.
+    public string RelativePath => Parent is null ? CommittedName : $"{Parent.RelativePath}/{CommittedName}";
+    private string OriginalRelativePath => Parent is null ? OriginalName : $"{Parent.OriginalRelativePath}/{OriginalName}";
 
     public IEnumerable<InstallFileItemViewModel> Files =>
         IsFolder ? Children.SelectMany(c => c.Files) : new[] { this };
+
+    public IEnumerable<InstallFileItemViewModel> SelfAndDescendants =>
+        new[] { this }.Concat(Children.SelectMany(c => c.SelfAndDescendants));
+
+    // Recommended badges and default ticks depend on the destination; updated in place (no disk access),
+    // so switching mods/ plugins/ scripts/ stays instant even for big downloads.
+    public void ApplyLocation(ModLocation location, ModFileKind fileKind)
+    {
+        if (IsFolder)
+        {
+            foreach (var child in Children)
+                child.ApplyLocation(location, fileKind);
+            SyncFromChildrenLocal();
+            return;
+        }
+
+        IsRecommended = ModClassifier.IsRecommendedInstallFile(Path, location, fileKind);
+        _syncing = true;
+        IsChecked = ModClassifier.IsDefaultInstallFile(Path, location, fileKind);
+        _syncing = false;
+    }
+
+    public void BeginRename()
+    {
+        RenameText = CommittedName;
+        IsRenaming = true;
+    }
+
+    public void CancelRename()
+    {
+        RenameText = CommittedName;
+        IsRenaming = false;
+    }
+
+    // Returns an error message, or null when the new name was taken.
+    public string? CommitRename()
+    {
+        var name = (RenameText ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(name))
+            name = OriginalName;
+
+        if (!Gta6ModManager.Core.Infrastructure.PathGuard.IsPlainName(name) || name.Contains('/') || name.Contains('\\'))
+            return $"'{name}' isn't a valid {(IsFolder ? "folder" : "file")} name.";
+
+        // A renamed .dll stays a .dll, or the runner won't load it.
+        if (IsDll && !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            name += ".dll";
+
+        if (Parent is not null && Parent.Children.Any(c => !ReferenceEquals(c, this) &&
+                                                          string.Equals(c.CommittedName, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return $"'{name}' is already used by another item in this folder.";
+        }
+
+        CommittedName = name;
+        RenameText = name;
+        IsRenaming = false;
+        RefreshDetails();
+        return null;
+    }
+
+    // Detail lines show the full install path, which changes for every descendant of a renamed folder.
+    private void RefreshDetails()
+    {
+        foreach (var item in SelfAndDescendants)
+        {
+            item.OnPropertyChanged(nameof(DetailText));
+            item.OnPropertyChanged(nameof(HasDetail));
+        }
+    }
 
     partial void OnIsCheckedChanged(bool? value)
     {
@@ -118,6 +200,24 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
         IsChecked = value;
     }
 
+    // Search: shows rows whose name (original or new) contains the text, and the folders leading to them.
+    // Returns whether this row is visible.
+    public bool ApplyFilter(string search)
+    {
+        var matchesSelf = search.Length == 0 ||
+                          OriginalName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                          CommittedName.Contains(search, StringComparison.OrdinalIgnoreCase);
+
+        var anyChild = false;
+        foreach (var child in Children)
+            anyChild |= child.ApplyFilter(matchesSelf ? string.Empty : search); // a matching folder shows all of itself
+
+        IsVisible = matchesSelf || anyChild;
+        if (IsFolder && search.Length > 0 && anyChild)
+            IsExpanded = true;
+        return IsVisible;
+    }
+
     private void SetCheckedFromParent(bool value)
     {
         _syncing = true;
@@ -129,6 +229,12 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     }
 
     private void SyncFromChildren()
+    {
+        SyncFromChildrenLocal();
+        Parent?.SyncFromChildren();
+    }
+
+    private void SyncFromChildrenLocal()
     {
         if (!IsFolder)
             return;
@@ -146,14 +252,5 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
         _syncing = true;
         IsChecked = state;
         _syncing = false;
-
-        Parent?.SyncFromChildren();
     }
-
-    private static string FormatSize(long bytes) => bytes switch
-    {
-        >= 1024 * 1024 => $"{bytes / 1024d / 1024d:0.0} MB",
-        >= 1024 => $"{bytes / 1024d:0.0} KB",
-        _ => $"{bytes} B"
-    };
 }

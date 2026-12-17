@@ -17,19 +17,32 @@ public sealed record DownloadPreview(
     string DisplayName,
     IReadOnlyList<string> Files,
     string? TargetModId,
-    ModLocation? TargetLocation);
+    ModLocation? TargetLocation,
+    string? Host = null,
+    string? TempDir = null,
+    ReadmeInstallSection? InstallNotes = null)
+{
+    public string RepoLabel => RepoHosts.Label(Host, Owner, Repo);
+    public string RepoKey => RepoHosts.Key(Host, Owner, Repo);
+}
 
 public sealed record ReleaseSelectionContext(
     string Owner,
     string Repo,
     string DisplayName,
     GitHubReleaseInfo Release,
-    string? TargetModId);
+    string? TargetModId,
+    string? Host = null)
+{
+    public string RepoLabel => RepoHosts.Label(Host, Owner, Repo);
+    public string RepoKey => RepoHosts.Key(Host, Owner, Repo);
+}
 
 public partial class MainWindowViewModel : ObservableObject
 {
     private readonly ModManager _manager = new();
     private readonly GitHubReleaseService _gitHub = new();
+    private readonly ReadmeService _readmes = new();
     private readonly ViseInstaller _viseInstaller;
     private readonly AppUpdater _appUpdater;
     private readonly Dictionary<string, GitHubReleaseInfo> _releaseCache = new(StringComparer.OrdinalIgnoreCase);
@@ -117,7 +130,8 @@ public partial class MainWindowViewModel : ObservableObject
         Browse = new BrowseViewModel(repo =>
         {
             var parts = repo.Split('/', 2);
-            return parts.Length == 2 && _manager.TryFindDuplicateGitHub(parts[0], parts[1], out _);
+            return GitHubReleaseParser.TryParseRepository(repo, out var host, out var owner, out var name, out _) &&
+                   _manager.TryFindDuplicateGitHub(host, owner, name, out _);
         });
 
         GitHubRateTracker.Shared.CallRecorded += OnGitHubCallRecorded;
@@ -172,6 +186,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
+        // Keep the download cache and leftover temp folders within their limits.
+        _ = Task.Run(AppCache.Trim);
         await _manager.LoadAsync();
 
         // Configs from before the setup chat existed: anyone with a runner folder is already set up.
@@ -514,8 +530,8 @@ public partial class MainWindowViewModel : ObservableObject
     public event Action<string, ScriptResult>? ScriptFailed;
 
     public static bool IsViseUrl(string? url) =>
-        GitHubReleaseParser.TryParseRepository(url ?? string.Empty, out var owner, out var repo, out _) &&
-        ViseInstaller.IsViseRepository(owner, repo);
+        GitHubReleaseParser.TryParseRepository(url ?? string.Empty, out var host, out var owner, out var repo, out _) &&
+        RepoHosts.IsGitHub(host) && ViseInstaller.IsViseRepository(owner, repo);
 
     private static string ProfilePlatformLabel(RunnerPlatform platform) => platform switch
     {
@@ -558,8 +574,12 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    // Removes a download's or extraction's temporary folder once the install is done or cancelled.
+    public static void DiscardTemp(string? dir) => AppCache.DeleteTemp(dir);
+
     // Archives picked for manual install are extracted so their contents can be browsed.
-    public IReadOnlyList<string> PrepareLocalSources(IEnumerable<string> paths)
+    // TempDir is where they went (null when nothing needed extracting).
+    public (IReadOnlyList<string> Entries, string? TempDir) PrepareLocalSources(IEnumerable<string> paths)
     {
         var entries = new List<string>();
         var tempRoot = Path.Combine(AppCache.TempRoot, "manual", Guid.NewGuid().ToString("N"));
@@ -585,33 +605,21 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
-        return entries;
+        return (entries, Directory.Exists(tempRoot) ? tempRoot : null);
     }
 
-    public static bool IsArchive(string path)
-    {
-        var name = Path.GetFileName(path).ToLowerInvariant();
-        return name.EndsWith(".zip") || name.EndsWith(".tar.gz") || name.EndsWith(".tgz") || name.EndsWith(".tar");
-    }
+    public static bool IsArchive(string path) => GitHubReleaseService.IsArchive(path);
 
-    public static string StripArchiveExtension(string name)
-    {
-        foreach (var ext in new[] { ".tar.gz", ".tgz", ".zip", ".tar" })
-        {
-            if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
-                return name[..^ext.Length];
-        }
-
-        return name;
-    }
+    public static string StripArchiveExtension(string name) => GitHubReleaseService.StripArchiveExtension(name);
 
     // The installed tag may be an older (or pre-release) version picked on purpose,
     // so compare it to the latest stable release we know about.
     private void ApplyDownloadedRelease(string modId, DownloadPreview preview)
     {
-        var latestTag = _releaseCache.TryGetValue($"{preview.Owner}/{preview.Repo}", out var latest) ? latest.Tag : preview.Tag;
+        var latestTag = _releaseCache.TryGetValue(preview.RepoKey, out var latest) ? latest.Tag : preview.Tag;
         _manager.ApplyGitHubInfo(
             modId,
+            preview.Host,
             preview.Owner,
             preview.Repo,
             preview.Tag,
@@ -724,20 +732,20 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task<ReleaseSelectionContext?> FetchReleaseFromUrlAsync(string url, string? name)
     {
-        if (!GitHubReleaseParser.TryParseRepository(url, out var owner, out var repo, out _))
+        if (!GitHubReleaseParser.TryParseRepository(url, out var host, out var owner, out var repo, out _))
         {
-            SetStatus("Enter a valid GitHub repository or release URL.", "error");
+            SetStatus(InvalidRepoMessage, "error");
             return null;
         }
 
-        if (_manager.TryFindDuplicateGitHub(owner, repo, out var existing))
+        if (_manager.TryFindDuplicateGitHub(host, owner, repo, out var existing))
         {
-            SetStatus($"{owner}/{repo} is already linked to '{existing?.Name}'. Use its Update button instead.", "error");
+            SetStatus($"{RepoHosts.Label(host, owner, repo)} is already linked to '{existing?.Name}'. Use its Update button instead.", "error");
             return null;
         }
 
         var displayName = string.IsNullOrWhiteSpace(name) ? repo : name.Trim();
-        return await FetchReleaseAsync(owner, repo, displayName, null);
+        return await FetchReleaseAsync(host, owner, repo, displayName, null);
     }
 
     public Task<ReleaseSelectionContext?> FetchReleaseForModAsync(ModItemViewModel? mod)
@@ -745,10 +753,14 @@ public partial class MainWindowViewModel : ObservableObject
         if (mod is null || !mod.HasGitHubLink)
             return Task.FromResult<ReleaseSelectionContext?>(null);
 
-        return FetchReleaseAsync(mod.GitHubOwner!, mod.GitHubRepo!, mod.Name, mod.Id);
+        return FetchReleaseAsync(mod.RepoHost, mod.GitHubOwner!, mod.GitHubRepo!, mod.Name, mod.Id);
     }
 
+    public const string InvalidRepoMessage =
+        "Enter a repository or release link from GitHub, GitLab, Codeberg or git.gtahub.st.";
+
     private async Task<ReleaseSelectionContext?> FetchReleaseAsync(
+        string? host,
         string owner,
         string repo,
         string displayName,
@@ -757,9 +769,9 @@ public partial class MainWindowViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            SetStatus($"Fetching latest stable release from {owner}/{repo}…", "info");
-            var release = await _gitHub.GetLatestStableReleaseAsync(owner, repo);
-            _releaseCache[$"{owner}/{repo}"] = release;
+            SetStatus($"Fetching latest stable release from {RepoHosts.Label(host, owner, repo)}…", "info");
+            var release = await _gitHub.GetLatestStableReleaseAsync(owner, repo, host: host);
+            _releaseCache[RepoHosts.Key(host, owner, repo)] = release;
 
             if (release.Assets.Count == 0)
             {
@@ -767,7 +779,7 @@ public partial class MainWindowViewModel : ObservableObject
                 return null;
             }
 
-            return new ReleaseSelectionContext(owner, repo, displayName, release, targetModId);
+            return new ReleaseSelectionContext(owner, repo, displayName, release, targetModId, host);
         }
         catch (Exception ex)
         {
@@ -789,16 +801,16 @@ public partial class MainWindowViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            SetStatus($"Fetching releases from {mod.GitHubOwner}/{mod.GitHubRepo}…", "info");
-            var releases = await _gitHub.ListReleasesAsync(mod.GitHubOwner!, mod.GitHubRepo!);
+            SetStatus($"Fetching releases from {mod.GitHubLabel}…", "info");
+            var releases = await _gitHub.ListReleasesAsync(mod.GitHubOwner!, mod.GitHubRepo!, host: mod.RepoHost);
             if (releases.Count == 0)
             {
-                SetStatus($"{mod.GitHubOwner}/{mod.GitHubRepo} has no releases.", "error");
+                SetStatus($"{mod.GitHubLabel} has no releases.", "error");
                 return null;
             }
 
             if (releases.FirstOrDefault(r => !r.IsPrerelease) is { } stable)
-                _releaseCache[$"{mod.GitHubOwner}/{mod.GitHubRepo}"] = stable;
+                _releaseCache[RepoHosts.Key(mod.RepoHost, mod.GitHubOwner!, mod.GitHubRepo!)] = stable;
 
             SetStatus($"Found {releases.Count} release(s) for {mod.Name}.", "info");
             return releases;
@@ -821,7 +833,7 @@ public partial class MainWindowViewModel : ObservableObject
             var ext = Path.GetExtension(asset.Name).ToLowerInvariant();
             return ext switch
             {
-                ".zip" => 0,
+                ".zip" or ".7z" or ".rar" => 0,
                 ".asi" => 1,
                 ".dll" or ".so" => 2,
                 ".lua" or ".luau" or ".cs" or ".js" or ".ts" or ".ini" or ".xml" => 3,
@@ -834,28 +846,29 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task LinkModToGitHubAsync(string modId, string url, string? tag)
     {
-        if (!GitHubReleaseParser.TryParseRepository(url, out var owner, out var repo, out _))
+        if (!GitHubReleaseParser.TryParseRepository(url, out var host, out var owner, out var repo, out _))
         {
-            SetStatus("Enter a valid GitHub repository or release URL.", "error");
+            SetStatus(InvalidRepoMessage, "error");
             return;
         }
 
-        if (_manager.TryFindDuplicateGitHub(owner, repo, out var existing) &&
+        if (_manager.TryFindDuplicateGitHub(host, owner, repo, out var existing) &&
             !string.Equals(existing?.Id, modId, StringComparison.OrdinalIgnoreCase))
         {
-            SetStatus($"{owner}/{repo} is already linked to '{existing?.Name}'.", "error");
+            SetStatus($"{RepoHosts.Label(host, owner, repo)} is already linked to '{existing?.Name}'.", "error");
             return;
         }
 
         IsBusy = true;
         try
         {
-            var release = await _gitHub.GetLatestStableReleaseAsync(owner, repo);
-            _releaseCache[$"{owner}/{repo}"] = release;
+            var release = await _gitHub.GetLatestStableReleaseAsync(owner, repo, host: host);
+            _releaseCache[RepoHosts.Key(host, owner, repo)] = release;
 
             var downloadedTag = string.IsNullOrWhiteSpace(tag) ? release.Tag : tag.Trim();
             _manager.ApplyGitHubInfo(
                 modId,
+                host,
                 owner,
                 repo,
                 downloadedTag,
@@ -866,7 +879,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             await _manager.SaveAsync();
             Refresh();
-            SetStatus($"Linked '{_manager.GetMod(modId).Name}' to {owner}/{repo}.", "success");
+            SetStatus($"Linked '{_manager.GetMod(modId).Name}' to {RepoHosts.Label(host, owner, repo)}.", "success");
         }
         catch (Exception ex)
         {
@@ -906,7 +919,7 @@ public partial class MainWindowViewModel : ObservableObject
             Browse.UpdateInstalledFlags();
 
             var verb = preview.TargetModId is null ? "Installed" : "Updated";
-            SetStatus($"{verb} '{_manager.GetMod(modId).Name}' from {preview.Owner}/{preview.Repo} ({preview.Tag}), {request.Files.Count} file(s).", "success");
+            SetStatus($"{verb} '{_manager.GetMod(modId).Name}' from {preview.RepoLabel} ({preview.Tag}), {request.Files.Count} file(s).", "success");
         }
         catch (Exception ex)
         {
@@ -1050,11 +1063,12 @@ public partial class MainWindowViewModel : ObservableObject
     public int CountReposToCheck() =>
         _manager.ListMods().Where(m => m.HasGitHubLink).Select(RepoKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
+    // GitHub calls only: GitLab, Codeberg and git.gtahub.st don't share GitHub's 60-an-hour limit.
     // Repos checked in the last few minutes are answered from the cache and cost nothing.
     public int CountApiCallsNeeded() =>
-        _manager.ListMods().Where(m => m.HasGitHubLink)
+        _manager.ListMods().Where(m => m.HasGitHubLink && RepoHosts.IsGitHub(m.RepoHost))
             .GroupBy(RepoKey, StringComparer.OrdinalIgnoreCase)
-            .Count(g => !GitHubReleaseService.HasFreshLatestRelease(g.First().GitHubOwner!, g.First().GitHubRepo!));
+            .Count(g => !GitHubReleaseService.HasFreshLatestRelease(g.First().RepoHost, g.First().GitHubOwner!, g.First().GitHubRepo!));
 
     public static int GitHubCallsThisHour => GitHubRateTracker.Shared.CallsInLastHour;
 
@@ -1092,14 +1106,14 @@ public partial class MainWindowViewModel : ObservableObject
         await CheckUpdatesForAsync(_manager.ListMods().Where(m => m.HasGitHubLink).ToList(), quiet: true);
     }
 
-    private static string RepoKey(ModEntry mod) => $"{mod.GitHubOwner}/{mod.GitHubRepo}";
+    private static string RepoKey(ModEntry mod) => RepoHosts.Key(mod.RepoHost, mod.GitHubOwner!, mod.GitHubRepo!);
 
     private async Task CheckUpdatesForAsync(IReadOnlyList<ModEntry> targets, bool quiet)
     {
         if (targets.Count == 0)
         {
             if (!quiet)
-                SetStatus("No mods are linked to GitHub in this profile yet.", "info");
+                SetStatus("No mods are linked to a repository in this profile yet.", "info");
             return;
         }
 
@@ -1115,7 +1129,7 @@ public partial class MainWindowViewModel : ObservableObject
                 var first = group.First();
                 try
                 {
-                    var release = await _gitHub.GetLatestStableReleaseAsync(first.GitHubOwner!, first.GitHubRepo!);
+                    var release = await _gitHub.GetLatestStableReleaseAsync(first.GitHubOwner!, first.GitHubRepo!, host: first.RepoHost);
                     _releaseCache[group.Key] = release;
                     foreach (var mod in group)
                         _manager.ApplyLatestReleaseInfo(mod.Id, release);
@@ -1125,7 +1139,7 @@ public partial class MainWindowViewModel : ObservableObject
                     foreach (var mod in group)
                         _manager.ApplyGitHubError(mod.Id, ex.Message);
                     failed++;
-                    firstError ??= $"{group.Key}: {ex.Message}";
+                    firstError ??= $"{RepoHosts.Label(first.RepoHost, first.GitHubOwner!, first.GitHubRepo!)}: {ex.Message}";
                 }
             }
 
@@ -1166,11 +1180,15 @@ public partial class MainWindowViewModel : ObservableObject
     public async Task<DownloadPreview?> DownloadSelectedAssetAsync(ReleaseSelectionContext context, GitHubReleaseAsset asset)
     {
         IsBusy = true;
+        string? tempRoot = null;
         try
         {
             SetStatus($"Downloading {asset.Name}…", "info");
-            var tempRoot = Path.Combine(AppCache.TempRoot, "downloads", Guid.NewGuid().ToString("N"));
+            tempRoot = Path.Combine(AppCache.TempRoot, "downloads", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempRoot);
+
+            // The README's install section is fetched alongside the download and shown in the install dialog.
+            var installNotes = FetchInstallNotesAsync(context);
 
             var downloadedPath = await _gitHub.DownloadAssetAsync(asset, tempRoot);
             var files = new List<string> { downloadedPath };
@@ -1194,16 +1212,34 @@ public partial class MainWindowViewModel : ObservableObject
                 context.DisplayName,
                 files,
                 context.TargetModId,
-                context.TargetModId is null ? null : LocationOf(context.TargetModId));
+                context.TargetModId is null ? null : LocationOf(context.TargetModId),
+                context.Host,
+                tempRoot,
+                await installNotes);
         }
         catch (Exception ex)
         {
+            AppCache.DeleteTemp(tempRoot);
             SetStatus(ex.Message, "error");
             return null;
         }
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private async Task<ReadmeInstallSection?> FetchInstallNotesAsync(ReleaseSelectionContext context)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            return await _readmes.GetInstallSectionAsync(context.Host, context.Owner, context.Repo, cts.Token);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"No README install notes for {context.Owner}/{context.Repo}: {ex.Message}");
+            return null;
         }
     }
 
@@ -1277,8 +1313,14 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoMods));
     }
 
+    // Every message the status bar shows is also logged, so the log reads as a history of what happened.
     private void SetStatus(string message, string kind)
     {
+        if (kind == "error")
+            Log.Warn($"Status: {message}");
+        else
+            Log.Info($"Status: {message}");
+
         StatusMessage = message;
         StatusKind = kind;
     }

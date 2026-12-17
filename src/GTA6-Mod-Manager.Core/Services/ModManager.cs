@@ -268,6 +268,7 @@ public sealed class ModManager
         }
 
         Mods.Add(entry);
+        Log.Info($"Added mod '{entry.Name}' ({entry.Id}) to {LocationFolderName(location)}/: {string.Join(", ", entry.Files.Select(f => f.InstalledName))}");
         return entry;
     }
 
@@ -359,9 +360,14 @@ public sealed class ModManager
             if (!File.Exists(full))
                 throw new FileNotFoundException("Mod file not found.", full);
 
-            var installedName = Path.GetFileName((file.InstalledName ?? string.Empty).Replace('\\', '/'));
-            if (string.IsNullOrWhiteSpace(installedName))
+            // Installed names are paths relative to the destination folder ("MyMod/config/x.ini"),
+            // so files from an archive keep their folders.
+            string installedName;
+            if (string.IsNullOrWhiteSpace(file.InstalledName))
                 installedName = Path.GetFileName(full);
+            else
+                installedName = PathGuard.NormalizeRelative(file.InstalledName)
+                                ?? throw new InvalidOperationException($"'{file.InstalledName}' isn't a valid file name or path.");
 
             if (result.Any(r => string.Equals(r.InstalledName, installedName, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException($"Two files in this mod would be installed as '{installedName}'.");
@@ -381,7 +387,8 @@ public sealed class ModManager
         var stored = new List<ModFile>();
         foreach (var source in sources)
         {
-            var storedPath = PathGuard.Combine(storeDir, source.InstalledName);
+            var storedPath = PathGuard.CombineRelative(storeDir, source.InstalledName);
+            Directory.CreateDirectory(Path.GetDirectoryName(storedPath)!);
             File.Copy(source.SourcePath, storedPath, overwrite: true);
             stored.Add(new ModFile { StoredPath = storedPath, InstalledName = source.InstalledName });
         }
@@ -454,9 +461,10 @@ public sealed class ModManager
         return false;
     }
 
-    public bool TryFindDuplicateGitHub(string owner, string repo, out ModEntry? duplicate)
+    public bool TryFindDuplicateGitHub(string? host, string owner, string repo, out ModEntry? duplicate)
     {
         duplicate = Mods.FirstOrDefault(m =>
+            string.Equals(RepoHosts.Normalize(m.RepoHost), RepoHosts.Normalize(host), StringComparison.Ordinal) &&
             string.Equals(m.GitHubOwner, owner, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(m.GitHubRepo, repo, StringComparison.OrdinalIgnoreCase));
 
@@ -525,7 +533,7 @@ public sealed class ModManager
         // Check every file first so a conflict doesn't leave the mod half-installed.
         foreach (var file in mod.Files)
         {
-            var targetPath = PathGuard.Combine(installDir, file.InstalledName);
+            var targetPath = PathGuard.CombineRelative(installDir, file.InstalledName);
             if (File.Exists(targetPath) && !IsManagedTarget(IndexKey(mod.Location, file.InstalledName)))
                 throw new InvalidOperationException($"A file named '{file.InstalledName}' already exists in {LocationFolderName(mod.Location)}/ and is not managed by this tool. Move/rename it first.");
         }
@@ -534,11 +542,14 @@ public sealed class ModManager
         {
             if (!PathGuard.IsInside(GetManagedModsDir(), file.StoredPath))
                 throw new InvalidOperationException($"'{file.InstalledName}' isn't stored in the manager's folder; remove and re-add the mod.");
-            File.Copy(file.StoredPath, PathGuard.Combine(installDir, file.InstalledName), overwrite: true);
+            var target = PathGuard.CombineRelative(installDir, file.InstalledName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file.StoredPath, target, overwrite: true);
             MarkManagedTarget(IndexKey(mod.Location, file.InstalledName), mod.Id);
         }
 
         mod.Enabled = true;
+        Log.Info($"Enabled '{mod.Name}' ({mod.Id}): copied {mod.Files.Count} file(s) into {installDir}");
     }
 
     public void DisableMod(string id)
@@ -556,14 +567,20 @@ public sealed class ModManager
         foreach (var file in mod.Files)
         {
             var key = IndexKey(mod.Location, file.InstalledName);
-            var targetPath = installDir is null || !PathGuard.IsPlainName(file.InstalledName) ? null : Path.Combine(installDir, file.InstalledName);
+            var targetPath = installDir is null || PathGuard.NormalizeRelative(file.InstalledName) is null
+                ? null
+                : PathGuard.CombineRelative(installDir, file.InstalledName);
 
             if (targetPath is not null && File.Exists(targetPath) && (IsManagedTarget(key) || mod.Enabled))
+            {
                 File.Delete(targetPath);
+                PathGuard.RemoveEmptyParents(installDir!, targetPath); // folders the mod brought along
+            }
             UnmarkManagedTarget(key);
         }
 
         mod.Enabled = false;
+        Log.Info($"Disabled '{mod.Name}' ({mod.Id}).");
     }
 
     public void RemoveMod(string id, bool deleteInstalled = true)
@@ -589,6 +606,7 @@ public sealed class ModManager
 
         DeleteStoredFiles(mod);
         Mods.Remove(mod);
+        Log.Info($"Removed '{mod.Name}' ({mod.Id}){(deleteInstalled ? " and its installed files" : string.Empty)}.");
     }
 
     private void DeleteStoredFiles(ModEntry mod)
@@ -597,7 +615,10 @@ public sealed class ModManager
         {
             // Only ever delete inside the store, whatever config.json says.
             if (PathGuard.IsInside(GetManagedModsDir(), file.StoredPath) && File.Exists(file.StoredPath))
+            {
                 File.Delete(file.StoredPath);
+                PathGuard.RemoveEmptyParents(GetManagedModsDir(), file.StoredPath);
+            }
         }
 
         // Newer mods have their own folder in the store; remove it once empty.
@@ -631,7 +652,8 @@ public sealed class ModManager
         Directory.CreateDirectory(staging);
         var staged = sources.Select(s =>
         {
-            var path = PathGuard.Combine(staging, s.InstalledName);
+            var path = PathGuard.CombineRelative(staging, s.InstalledName);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.Copy(s.SourcePath, path, overwrite: true);
             return new ModFileSource(path, s.InstalledName);
         }).ToList();
@@ -647,11 +669,13 @@ public sealed class ModManager
         if (keepEnabled && wasEnabled)
             EnableMod(mod.Id);
 
+        Log.Info($"Replaced the files of '{mod.Name}' ({mod.Id}): {string.Join(", ", mod.Files.Select(f => f.InstalledName))}");
         return mod;
     }
 
     public void ApplyGitHubInfo(
         string modId,
+        string? host,
         string owner,
         string repo,
         string downloadedTag,
@@ -661,14 +685,15 @@ public sealed class ModManager
         GitHubUpdateStatus? status = null)
     {
         var mod = GetMod(modId);
+        mod.RepoHost = RepoHosts.IsGitHub(host) ? null : RepoHosts.Normalize(host); // older configs: null means GitHub
         mod.GitHubOwner = owner;
         mod.GitHubRepo = repo;
-        mod.GitHubRepoUrl = GitHubReleaseParser.NormalizeRepositoryUrl(owner, repo);
+        mod.GitHubRepoUrl = GitHubReleaseParser.NormalizeRepositoryUrl(host, owner, repo);
         mod.DownloadedTag = downloadedTag.Trim();
         mod.DownloadedAssetName = string.IsNullOrWhiteSpace(assetName) ? null : assetName.Trim();
         mod.GithubHasAssets = hasAssets;
         mod.LatestTag = string.IsNullOrWhiteSpace(latestTag) ? mod.DownloadedTag : latestTag!.Trim();
-        mod.LatestReleaseUrl = $"https://github.com/{owner}/{repo}/releases";
+        mod.LatestReleaseUrl = RepoHosts.ReleasesUrl(host, owner, repo);
         mod.UpdateStatus = status ?? GitHubUpdateStatus.UpToDate;
         mod.LastCheckedAt = DateTimeOffset.UtcNow;
         mod.LastError = null;

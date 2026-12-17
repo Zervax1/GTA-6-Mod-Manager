@@ -226,33 +226,44 @@ public partial class MainWindow : Window
 
     private async Task InstallLocalAsync(IReadOnlyList<string> paths)
     {
-        var entries = _vm.PrepareLocalSources(paths);
-        var defaultName = paths.Count == 1
-            ? MainWindowViewModel.StripArchiveExtension(Path.GetFileName(paths[0].TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
-            : Path.GetFileNameWithoutExtension(paths[0]);
-        if (File.Exists(paths[0]) && !MainWindowViewModel.IsArchive(paths[0]))
-            defaultName = Path.GetFileNameWithoutExtension(paths[0]);
-
-        switch (await OfferInstallerAsync(entries))
+        var (entries, tempDir) = _vm.PrepareLocalSources(paths);
+        var keepTemp = false;
+        try
         {
-            case null:
-                return;
-            case { Length: > 0 } installer:
-                await _vm.RunModInstallerAsync(installer, defaultName, preview: null);
-                return;
+            var defaultName = paths.Count == 1
+                ? MainWindowViewModel.StripArchiveExtension(Path.GetFileName(paths[0].TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
+                : Path.GetFileNameWithoutExtension(paths[0]);
+            if (File.Exists(paths[0]) && !MainWindowViewModel.IsArchive(paths[0]))
+                defaultName = Path.GetFileNameWithoutExtension(paths[0]);
+
+            switch (await OfferInstallerAsync(entries))
+            {
+                case null:
+                    return;
+                case { Length: > 0 } installer:
+                    // The installer may still be using its files; the temp sweep removes them later.
+                    keepTemp = true;
+                    await _vm.RunModInstallerAsync(installer, defaultName, preview: null);
+                    return;
+            }
+
+            var picker = new InstallFilesWindow(new InstallFilesOptions(
+                entries,
+                _vm.ActiveFileKind,
+                _vm.SelectedLocation,
+                _vm.IsViseCoreInstalled,
+                defaultName,
+                RepoUrl: null,
+                IsUpdate: false));
+
+            if (await picker.ShowDialog<bool>(this) && picker.Result is not null)
+                await _vm.AddLocalFilesAsync(picker.Result);
         }
-
-        var picker = new InstallFilesWindow(new InstallFilesOptions(
-            entries,
-            _vm.ActiveFileKind,
-            _vm.SelectedLocation,
-            _vm.IsViseCoreInstalled,
-            defaultName,
-            RepoUrl: null,
-            IsUpdate: false));
-
-        if (await picker.ShowDialog<bool>(this) && picker.Result is not null)
-            await _vm.AddLocalFilesAsync(picker.Result);
+        finally
+        {
+            if (!keepTemp)
+                MainWindowViewModel.DiscardTemp(tempDir);
+        }
     }
 
     private async Task InstallFromRepoAsync(string repoUrl, string? displayName)
@@ -274,10 +285,11 @@ public partial class MainWindow : Window
 
     private async void OnCatalogInstallClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: CatalogModViewModel mod } || string.IsNullOrWhiteSpace(mod.RepoUrl))
+        // CanInstall hides the button for launchers; this keeps it that way whatever the UI does.
+        if (sender is not Button { Tag: CatalogModViewModel mod } || !mod.CanInstall || mod.InstallSource is null)
             return;
 
-        await InstallFromRepoAsync(mod.RepoUrl, mod.Name);
+        await InstallFromRepoAsync(mod.InstallSource, mod.Name);
     }
 
     private async void OnUpdateClick(object? sender, RoutedEventArgs e)
@@ -332,7 +344,7 @@ public partial class MainWindow : Window
             return;
 
         await ShowAssetAndInstallDialogsAsync(
-            new ReleaseSelectionContext(mod.GitHubOwner!, mod.GitHubRepo!, mod.Name, picker.Result, mod.Id));
+            new ReleaseSelectionContext(mod.GitHubOwner!, mod.GitHubRepo!, mod.Name, picker.Result, mod.Id, mod.RepoHost));
     }
 
     private async Task ShowAssetAndInstallDialogsAsync(ReleaseSelectionContext context)
@@ -357,7 +369,24 @@ public partial class MainWindow : Window
     {
         var installer = InstallerDetector.Find(entries);
         if (installer is null)
+        {
+            // Only an installer for the other OS (e.g. install.cmd on Linux): say so instead of staying silent.
+            if (InstallerDetector.FindForOtherOsOnly(entries) is { } foreign)
+            {
+                var thisOs = InstallerDetector.OsName(OperatingSystem.IsWindows());
+                var otherOs = InstallerDetector.OsName(!OperatingSystem.IsWindows());
+                var notice = new ConfirmWindow(
+                    "This mod can't be installed automatically",
+                    $"It comes with {Path.GetFileName(foreign)}, an installer for {otherOs}, but has no installer for {thisOs}, " +
+                    "so it can't be run here.\n\nYou can still choose the files to install yourself; the mod's README " +
+                    "usually says which ones it needs.",
+                    "Choose files",
+                    "Cancel");
+                return await notice.ShowDialog<bool?>(this) == true ? string.Empty : null;
+            }
+
             return string.Empty;
+        }
 
         var prompt = new ConfirmWindow(
             "This mod has an installer",
@@ -376,26 +405,38 @@ public partial class MainWindow : Window
 
     private async Task ShowInstallDialogAsync(DownloadPreview preview)
     {
-        switch (await OfferInstallerAsync(preview.Files))
+        var keepTemp = false;
+        try
         {
-            case null:
-                return;
-            case { Length: > 0 } installer:
-                await _vm.RunModInstallerAsync(installer, preview.DisplayName, preview);
-                return;
-        }
-        var dialog = new InstallFilesWindow(new InstallFilesOptions(
-            preview.Files,
-            _vm.ActiveFileKind,
-            preview.TargetLocation ?? _vm.SelectedLocation,
-            _vm.IsViseCoreInstalled,
-            preview.DisplayName,
-            GitHubReleaseParser.NormalizeRepositoryUrl(preview.Owner, preview.Repo),
-            IsUpdate: preview.TargetModId is not null));
+            switch (await OfferInstallerAsync(preview.Files))
+            {
+                case null:
+                    return;
+                case { Length: > 0 } installer:
+                    // The installer may still be using its files; the temp sweep removes them later.
+                    keepTemp = true;
+                    await _vm.RunModInstallerAsync(installer, preview.DisplayName, preview);
+                    return;
+            }
+            var dialog = new InstallFilesWindow(new InstallFilesOptions(
+                preview.Files,
+                _vm.ActiveFileKind,
+                preview.TargetLocation ?? _vm.SelectedLocation,
+                _vm.IsViseCoreInstalled,
+                preview.DisplayName,
+                GitHubReleaseParser.NormalizeRepositoryUrl(preview.Host, preview.Owner, preview.Repo),
+                IsUpdate: preview.TargetModId is not null,
+                InstallNotes: preview.InstallNotes));
 
-        var accepted = await dialog.ShowDialog<bool>(this);
-        if (accepted && dialog.Result is not null)
-            await _vm.InstallDownloadedFilesAsync(preview, dialog.Result);
+            var accepted = await dialog.ShowDialog<bool>(this);
+            if (accepted && dialog.Result is not null)
+                await _vm.InstallDownloadedFilesAsync(preview, dialog.Result);
+        }
+        finally
+        {
+            if (!keepTemp)
+                MainWindowViewModel.DiscardTemp(preview.TempDir);
+        }
     }
 
     private async void OnLinkGitHubClick(object? sender, RoutedEventArgs e)

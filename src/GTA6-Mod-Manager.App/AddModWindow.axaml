@@ -12,10 +12,10 @@
 
   <Grid RowDefinitions="*,Auto" Margin="26">
     <TabControl Grid.Row="0" SelectedIndex="0">
-      <TabItem x:Name="GitHubTab" Header="GitHub Release">
+      <TabItem x:Name="GitHubTab" Header="From a repository">
         <StackPanel Margin="4,18,4,4" Spacing="14">
           <TextBlock x:Name="GitHubIntroText" Foreground="{DynamicResource TextSecondary}" FontSize="13" TextWrapping="Wrap"
-                     Text="Paste a GitHub repository or release link. The manager downloads the latest stable release and lets you choose which extracted files to install." />
+                     Text="Paste a repository or release link from GitHub, GitLab, Codeberg or git.gtahub.st. The manager downloads the latest stable release and lets you choose which extracted files to install." />
 
           <StackPanel Spacing="6">
             <TextBlock Text="GITHUB REPOSITORY / RELEASE URL" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" LetterSpacing="1"/>

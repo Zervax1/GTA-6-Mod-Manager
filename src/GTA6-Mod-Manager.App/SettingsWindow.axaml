@@ -103,10 +103,13 @@
               <Button x:Name="CustomDarkButton" Classes="platform-toggle" Content="Dark theme" Click="OnCustomBrightnessClick" />
               <Button x:Name="CustomLightButton" Grid.Column="1" Classes="platform-toggle" Content="Light theme" Click="OnCustomBrightnessClick" />
             </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Classes="secondary" Content="Start from the selected theme" Click="OnCopyThemeClick" />
-              <Button x:Name="UseCustomButton" Classes="primary" Content="Use custom theme" Click="OnUseCustomClick" />
-            </StackPanel>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <TextBlock Text="Start from" FontSize="13" VerticalAlignment="Center" />
+              <ComboBox x:Name="StartFromBox" Grid.Column="1" MinWidth="200" HorizontalAlignment="Left"
+                        PlaceholderText="Copy a built-in theme..." SelectionChanged="OnStartFromChanged"
+                        ToolTip.Tip="Copies that theme's colours into the editor, to tweak from there" />
+              <Button x:Name="UseCustomButton" Grid.Column="2" Classes="primary" Content="Use custom theme" Click="OnUseCustomClick" />
+            </Grid>
           </StackPanel>
         </Border>
 
@@ -128,6 +131,15 @@
                 <TextBlock x:Name="DataPathText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
               </StackPanel>
               <Button Grid.Column="1" Classes="secondary" Content="Open folder" Click="OnOpenDataFolderClick" VerticalAlignment="Center" />
+            </Grid>
+            <Border Height="1" Background="{DynamicResource Divider}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Logs" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                           Text="One file a day, kept for two weeks: what the app did, every download and install, and any errors. Attach today's file when reporting a problem. Start the app with --debug for more detail." />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="secondary" Content="Open logs" Click="OnOpenLogsClick" VerticalAlignment="Center" />
             </Grid>
             <TextBlock x:Name="StorageStatusText" FontSize="12" TextWrapping="Wrap" IsVisible="False" Classes="success" />
           </StackPanel>

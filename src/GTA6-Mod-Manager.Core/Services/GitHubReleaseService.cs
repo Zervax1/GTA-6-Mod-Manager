@@ -7,7 +7,8 @@ using Gta6ModManager.Core.Models;
 
 namespace Gta6ModManager.Core.Services;
 
-// Sha256 is GitHub's own digest of the uploaded file ("digest": "sha256:..."), when the API provides it.
+// Sha256 is the host's own digest of the uploaded file (GitHub's "digest": "sha256:..."), when it provides one.
+// Size is 0 when the host doesn't say (GitLab release links).
 public sealed record GitHubReleaseAsset(string Name, string BrowserDownloadUrl, long Size, string? Sha256 = null);
 
 public sealed record GitHubReleaseInfo(
@@ -20,8 +21,12 @@ public sealed record GitHubReleaseInfo(
 
 public static class GitHubReleaseParser
 {
-    public static bool TryParseRepository(string input, out string owner, out string repo, out string? releaseTag)
+    // Accepts repository and release links from GitHub, GitLab, Codeberg and git.gtahub.st, with or without
+    // https://, and the "owner/repo" shorthand for GitHub. GitLab projects may sit in subgroups
+    // (gitlab.com/group/sub/project): everything before the project name is the owner.
+    public static bool TryParseRepository(string input, out string host, out string owner, out string repo, out string? releaseTag)
     {
+        host = RepoHosts.GitHub;
         owner = string.Empty;
         repo = string.Empty;
         releaseTag = null;
@@ -30,43 +35,82 @@ public static class GitHubReleaseParser
         if (string.IsNullOrWhiteSpace(value))
             return false;
 
+        // "codeberg.org/owner/repo" without a scheme.
+        var firstSegment = value.Split('/', 2)[0];
+        if (!value.Contains("://", StringComparison.Ordinal) && RepoHosts.IsSupported(firstSegment) && firstSegment.Contains('.'))
+            value = "https://" + value;
+
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-            (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
-             uri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase)))
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
         {
-            var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length < 2)
+            if (!RepoHosts.IsSupported(uri.Host))
                 return false;
 
-            owner = segments[0];
-            repo = segments[1];
+            host = RepoHosts.Normalize(uri.Host);
+            var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Select(Uri.UnescapeDataString)
+                .ToArray();
 
-            // https://github.com/owner/repo/releases/tag/v1.2.3
-            if (segments.Length >= 5 &&
-                segments[2].Equals("releases", StringComparison.OrdinalIgnoreCase) &&
-                segments[3].Equals("tag", StringComparison.OrdinalIgnoreCase))
+            if (RepoHosts.KindOf(host) == RepoHostKind.GitLab)
             {
-                releaseTag = Uri.UnescapeDataString(segments[4]);
+                // gitlab.com/group/sub/project/-/releases/v1.0
+                var dash = Array.IndexOf(segments, "-");
+                var path = dash >= 0 ? segments[..dash] : segments;
+                if (path.Length < 2)
+                    return false;
+
+                owner = string.Join('/', path[..^1]);
+                repo = StripGit(path[^1]);
+                if (dash >= 0 && segments.Length > dash + 2 && segments[dash + 1].Equals("releases", StringComparison.OrdinalIgnoreCase))
+                    releaseTag = segments[dash + 2];
+            }
+            else
+            {
+                if (segments.Length < 2)
+                    return false;
+
+                owner = segments[0];
+                repo = StripGit(segments[1]);
+
+                // github.com/owner/repo/releases/tag/v1.2.3 (Forgejo uses the same form)
+                if (segments.Length >= 5 &&
+                    segments[2].Equals("releases", StringComparison.OrdinalIgnoreCase) &&
+                    segments[3].Equals("tag", StringComparison.OrdinalIgnoreCase))
+                {
+                    releaseTag = segments[4];
+                }
             }
 
-            return true;
+            return IsSafeName(owner, allowSlash: true) && IsSafeName(repo, allowSlash: false);
         }
 
-        // Also accept owner/repo shorthand.
+        // Also accept owner/repo shorthand (GitHub).
         var parts = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 2 && !value.Contains(' '))
+        if (parts.Length == 2 && !value.Contains(' ') && IsSafeName(parts[0], false) && IsSafeName(parts[1], false))
         {
             owner = parts[0];
-            repo = parts[1];
+            repo = StripGit(parts[1]);
             return true;
         }
 
         return false;
     }
 
-    public static string NormalizeRepositoryUrl(string owner, string repo) => $"https://github.com/{owner}/{repo}";
+    private static string StripGit(string name) =>
+        name.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+
+    // Owner and repo end up in API URLs and folder labels: letters, digits and . _ - only (and / between GitLab groups).
+    private static bool IsSafeName(string value, bool allowSlash) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        value.Split('/').All(part => part.Length > 0 && part is not "." and not ".." &&
+                                     part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')) &&
+        (allowSlash || !value.Contains('/'));
+
+    public static string NormalizeRepositoryUrl(string? host, string owner, string repo) => RepoHosts.WebUrl(host, owner, repo);
 }
 
+// Releases from GitHub, GitLab and Forgejo hosts (Codeberg, git.gtahub.st), in one shape.
+// The class keeps its old name; "GitHub" in the app's model means "the linked repository".
 public sealed class GitHubReleaseService
 {
     private readonly HttpClient _httpClient;
@@ -75,47 +119,69 @@ public sealed class GitHubReleaseService
     {
         _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("GTA6-Mod-Manager/0.1");
-        _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    // API answers younger than this are reused without asking GitHub again, so repeated checks
-    // (Check All, the hourly check, reopening dialogs) don't eat into the 60-calls-an-hour limit.
+    // API answers younger than this are reused without asking again, so repeated checks
+    // (Check All, the hourly check, reopening dialogs) don't eat into GitHub's 60-calls-an-hour limit.
     public static readonly TimeSpan ApiCacheAge = TimeSpan.FromMinutes(10);
 
-    private static string LatestUrl(string owner, string repo) =>
-        $"https://api.github.com/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/releases/latest";
+    private static string Esc(string value) => Uri.EscapeDataString(value);
+
+    private static string ListUrl(string host, string owner, string repo) => RepoHosts.KindOf(host) switch
+    {
+        RepoHostKind.GitLab => $"https://{host}/api/v4/projects/{Esc($"{owner}/{repo}")}/releases?per_page=50",
+        RepoHostKind.Forgejo => $"https://{host}/api/v1/repos/{Esc(owner)}/{Esc(repo)}/releases?limit=50",
+        _ => $"https://api.github.com/repos/{Esc(owner)}/{Esc(repo)}/releases?per_page=50"
+    };
+
+    // GitLab has no "latest stable" call that fits, so its latest comes from the (shared, cached) list.
+    private static string LatestUrl(string host, string owner, string repo) => RepoHosts.KindOf(host) switch
+    {
+        RepoHostKind.GitLab => ListUrl(host, owner, repo),
+        RepoHostKind.Forgejo => $"https://{host}/api/v1/repos/{Esc(owner)}/{Esc(repo)}/releases/latest",
+        _ => $"https://api.github.com/repos/{Esc(owner)}/{Esc(repo)}/releases/latest"
+    };
 
     private static string ApiCachePath(string url) => Path.Combine(AppCache.Directory("github"), AppCache.Key(url) + ".json");
 
     // True when checking this repo right now would be answered from the cache (no API call).
-    public static bool HasFreshLatestRelease(string owner, string repo) =>
-        AppCache.ReadText(ApiCachePath(LatestUrl(owner, repo)), ApiCacheAge) is not null;
+    public static bool HasFreshLatestRelease(string? host, string owner, string repo) =>
+        AppCache.ReadText(ApiCachePath(LatestUrl(RepoHosts.Normalize(host), owner, repo)), ApiCacheAge) is not null;
 
-    private async Task<string> GetApiJsonAsync(string url, CancellationToken cancellationToken, bool bypassCache = false)
+    private async Task<string> GetApiJsonAsync(string host, string url, CancellationToken cancellationToken, bool bypassCache = false)
     {
         var cachePath = ApiCachePath(url);
         if (!bypassCache && AppCache.ReadText(cachePath, ApiCacheAge) is { } fresh)
+        {
+            Log.Debug($"API {Log.Url(url)}: answered from cache");
             return fresh;
+        }
 
         HttpResponseMessage response;
         try
         {
-            GitHubRateTracker.Shared.RecordCall();
+            // Only GitHub has the tight anonymous limit the app warns about.
+            if (RepoHosts.IsGitHub(host))
+                GitHubRateTracker.Shared.RecordCall();
             response = await _httpClient.GetAsync(url, cancellationToken);
         }
-        catch (HttpRequestException) when (AppCache.ReadText(cachePath) is not null)
+        catch (HttpRequestException ex) when (AppCache.ReadText(cachePath) is not null)
         {
             // Offline: an older answer beats none.
+            Log.Warn($"API {Log.Url(url)} unreachable ({ex.Message}); using the cached answer.");
             return AppCache.ReadText(cachePath)!;
         }
 
         using (response)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            Log.Info($"API {Log.Url(url)}: {(int)response.StatusCode}");
             if (!response.IsSuccessStatusCode)
             {
-                var message = TryReadGitHubMessage(body);
-                throw new InvalidOperationException($"GitHub API returned {(int)response.StatusCode}: {message ?? response.ReasonPhrase}");
+                var message = TryReadApiMessage(body);
+                throw new InvalidOperationException(
+                    $"{RepoHosts.DisplayName(host)} returned {(int)response.StatusCode}: {message ?? response.ReasonPhrase}");
             }
 
             AppCache.WriteText(cachePath, body);
@@ -123,78 +189,130 @@ public sealed class GitHubReleaseService
         }
     }
 
-    // /releases/latest returns the latest non-prerelease, non-draft release by default.
+    // The newest release that isn't a draft or pre-release.
     public async Task<GitHubReleaseInfo> GetLatestStableReleaseAsync(
-        string owner, string repo, CancellationToken cancellationToken = default, bool bypassCache = false)
+        string owner, string repo, CancellationToken cancellationToken = default, bool bypassCache = false, string? host = null)
     {
-        var body = await GetApiJsonAsync(LatestUrl(owner, repo), cancellationToken, bypassCache);
+        var h = RepoHosts.Normalize(host);
+        var body = await GetApiJsonAsync(h, LatestUrl(h, owner, repo), cancellationToken, bypassCache);
         using var json = JsonDocument.Parse(body);
-        return ParseRelease(json.RootElement, owner, repo)
-            ?? throw new InvalidOperationException("GitHub release response did not include a tag name.");
+
+        if (RepoHosts.KindOf(h) == RepoHostKind.GitLab)
+        {
+            return ParseList(json.RootElement, h, owner, repo).FirstOrDefault(r => !r.IsPrerelease)
+                   ?? throw new InvalidOperationException($"{RepoHosts.Label(h, owner, repo)} has no releases.");
+        }
+
+        return ParseRelease(json.RootElement, h, owner, repo)
+            ?? throw new InvalidOperationException("The release response did not include a tag name.");
     }
 
     // Newest first, drafts excluded; pre-releases are included (and flagged) so users can pick them on purpose.
     // One API call, however many releases come back.
-    public async Task<IReadOnlyList<GitHubReleaseInfo>> ListReleasesAsync(string owner, string repo, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<GitHubReleaseInfo>> ListReleasesAsync(
+        string owner, string repo, CancellationToken cancellationToken = default, string? host = null)
     {
-        var body = await GetApiJsonAsync(
-            $"https://api.github.com/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/releases?per_page=50",
-            cancellationToken);
+        var h = RepoHosts.Normalize(host);
+        var body = await GetApiJsonAsync(h, ListUrl(h, owner, repo), cancellationToken);
         using var json = JsonDocument.Parse(body);
-        if (json.RootElement.ValueKind != JsonValueKind.Array)
-            return Array.Empty<GitHubReleaseInfo>();
+        return ParseList(json.RootElement, h, owner, repo);
+    }
 
+    private static List<GitHubReleaseInfo> ParseList(JsonElement root, string host, string owner, string repo)
+    {
         var releases = new List<GitHubReleaseInfo>();
-        foreach (var element in json.RootElement.EnumerateArray())
+        if (root.ValueKind != JsonValueKind.Array)
+            return releases;
+
+        foreach (var element in root.EnumerateArray())
         {
             if (element.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True)
                 continue;
-            if (ParseRelease(element, owner, repo) is { } release)
+            if (ParseRelease(element, host, owner, repo) is { } release)
                 releases.Add(release);
         }
 
         return releases;
     }
 
-    private static GitHubReleaseInfo? ParseRelease(JsonElement root, string owner, string repo)
+    private static string? Str(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static GitHubReleaseInfo? ParseRelease(JsonElement root, string host, string owner, string repo)
     {
-        var tag = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
+        var tag = Str(root, "tag_name");
         if (string.IsNullOrWhiteSpace(tag))
             return null;
 
-        var name = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
-        var htmlUrl = root.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() : null;
-        if (string.IsNullOrWhiteSpace(htmlUrl))
-            htmlUrl = $"https://github.com/{owner}/{repo}/releases";
+        var isGitLab = RepoHosts.KindOf(host) == RepoHostKind.GitLab;
+        var name = Str(root, "name");
 
-        DateTimeOffset? publishedAt = null;
-        if (root.TryGetProperty("published_at", out var publishedProp) &&
-            DateTimeOffset.TryParse(publishedProp.GetString(), out var parsed))
-        {
-            publishedAt = parsed;
-        }
+        var htmlUrl = isGitLab
+            ? (root.TryGetProperty("_links", out var links) ? Str(links, "self") : null)
+            : Str(root, "html_url");
+        if (string.IsNullOrWhiteSpace(htmlUrl) || !IsHttpsUrl(htmlUrl))
+            htmlUrl = RepoHosts.ReleasesUrl(host, owner, repo);
 
-        var assets = new List<GitHubReleaseAsset>();
-        if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var asset in assetsProp.EnumerateArray())
-            {
-                var assetName = asset.TryGetProperty("name", out var nameNode) ? nameNode.GetString() : null;
-                var downloadUrl = asset.TryGetProperty("browser_download_url", out var urlNode) ? urlNode.GetString() : null;
-                if (string.IsNullOrWhiteSpace(assetName) || string.IsNullOrWhiteSpace(downloadUrl))
-                    continue;
+        DateTimeOffset? publishedAt = DateTimeOffset.TryParse(Str(root, isGitLab ? "released_at" : "published_at"), out var parsed)
+            ? parsed
+            : null;
 
-                var size = asset.TryGetProperty("size", out var sizeNode) && sizeNode.TryGetInt64(out var parsedSize) ? parsedSize : 0;
-                var digest = asset.TryGetProperty("digest", out var digestNode) && digestNode.ValueKind == JsonValueKind.String ? digestNode.GetString() : null;
-                var sha256 = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && digest.Length == 7 + 64
-                    ? digest[7..].ToLowerInvariant()
-                    : null;
-                assets.Add(new GitHubReleaseAsset(assetName, downloadUrl, size, sha256));
-            }
-        }
+        var assets = isGitLab ? ParseGitLabAssets(root) : ParseAssets(root);
 
-        var prerelease = root.TryGetProperty("prerelease", out var preProp) && preProp.ValueKind == JsonValueKind.True;
+        // GitLab has no pre-release flag; an "upcoming" release (dated in the future) is the closest thing.
+        var prerelease = isGitLab
+            ? root.TryGetProperty("upcoming_release", out var upcoming) && upcoming.ValueKind == JsonValueKind.True
+            : root.TryGetProperty("prerelease", out var preProp) && preProp.ValueKind == JsonValueKind.True;
+
         return new GitHubReleaseInfo(tag.Trim(), string.IsNullOrWhiteSpace(name) ? null : name.Trim(), htmlUrl!, publishedAt, assets, prerelease);
+    }
+
+    // GitHub and Forgejo: "assets": [{ name, size, browser_download_url, digest? }]
+    private static List<GitHubReleaseAsset> ParseAssets(JsonElement root)
+    {
+        var assets = new List<GitHubReleaseAsset>();
+        if (!root.TryGetProperty("assets", out var assetsProp) || assetsProp.ValueKind != JsonValueKind.Array)
+            return assets;
+
+        foreach (var asset in assetsProp.EnumerateArray())
+        {
+            var assetName = Str(asset, "name");
+            var downloadUrl = Str(asset, "browser_download_url");
+            if (string.IsNullOrWhiteSpace(assetName) || string.IsNullOrWhiteSpace(downloadUrl))
+                continue;
+
+            var size = asset.TryGetProperty("size", out var sizeNode) && sizeNode.TryGetInt64(out var parsedSize) ? parsedSize : 0;
+            var digest = Str(asset, "digest");
+            var sha256 = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && digest.Length == 7 + 64
+                ? digest[7..].ToLowerInvariant()
+                : null;
+            assets.Add(new GitHubReleaseAsset(assetName, downloadUrl, size, sha256));
+        }
+
+        return assets;
+    }
+
+    // GitLab: "assets": { "links": [{ name, url, direct_asset_url }] } (source-code archives are left out).
+    private static List<GitHubReleaseAsset> ParseGitLabAssets(JsonElement root)
+    {
+        var assets = new List<GitHubReleaseAsset>();
+        if (!root.TryGetProperty("assets", out var assetsProp) || assetsProp.ValueKind != JsonValueKind.Object ||
+            !assetsProp.TryGetProperty("links", out var linksProp) || linksProp.ValueKind != JsonValueKind.Array)
+        {
+            return assets;
+        }
+
+        foreach (var link in linksProp.EnumerateArray())
+        {
+            var assetName = Str(link, "name");
+            var downloadUrl = Str(link, "direct_asset_url") ?? Str(link, "url");
+            if (!string.IsNullOrWhiteSpace(assetName) && !string.IsNullOrWhiteSpace(downloadUrl))
+                assets.Add(new GitHubReleaseAsset(assetName, downloadUrl, 0));
+        }
+
+        return assets;
     }
 
     // Largest single file taken out of a mod archive; guards against zip bombs filling the disk.
@@ -232,8 +350,13 @@ public sealed class GitHubReleaseService
 
         // Release files never change for a given URL, so a cached copy is reused (reinstalls, switching versions back).
         var cachedPath = Path.Combine(AppCache.Directory("github-assets"), AppCache.Key(asset.BrowserDownloadUrl), fileName);
-        if (!MatchesAsset(cachedPath, asset))
+        if (MatchesAsset(cachedPath, asset))
         {
+            Log.Info($"Download {asset.Name}: using the cached copy.");
+        }
+        else
+        {
+            Log.Info($"Downloading {asset.Name} from {Log.Url(asset.BrowserDownloadUrl)}");
             Directory.CreateDirectory(Path.GetDirectoryName(cachedPath)!);
             var partial = cachedPath + ".part";
             using (var response = await _httpClient.GetAsync(asset.BrowserDownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
@@ -246,47 +369,24 @@ public sealed class GitHubReleaseService
 
             if (!MatchesAsset(partial, asset))
             {
+                Log.Warn($"Download {asset.Name}: size or SHA-256 doesn't match the release ({new FileInfo(partial).Length} bytes); discarded.");
                 File.Delete(partial);
                 throw new InvalidDataException(
                     $"The download of {asset.Name} doesn't match the release (size or SHA-256 checksum differs). It was discarded; try again later.");
             }
 
             File.Move(partial, cachedPath, overwrite: true);
+            Log.Info($"Downloaded {asset.Name} ({new FileInfo(cachedPath).Length} bytes{(asset.Sha256 is null ? ", no checksum from the host" : ", SHA-256 verified")}).");
         }
 
-        var targetPath = Path.Combine(directory, fileName);
-        File.Copy(cachedPath, targetPath, overwrite: true);
-        return targetPath;
+        // Used straight from the cache: copying it into the temp folder as well doubled the disk use.
+        // Callers only read it (extract, or copy into the mod store). Touching it keeps it in the cache longest.
+        try { File.SetLastWriteTimeUtc(cachedPath, DateTime.UtcNow); } catch { /* only affects trimming order */ }
+        AppCache.Trim();
+        return cachedPath;
     }
 
-    public IReadOnlyList<string> ExtractSupportedFiles(string archivePath, string directory, ModFileKind fileKind = ModFileKind.Windows)
-    {
-        var extension = GetArchiveExtension(archivePath);
-        if (extension != ".zip")
-            throw new NotSupportedException("Only .zip mod archives can be extracted automatically. Download .7z/.rar releases manually.");
-
-        Directory.CreateDirectory(directory);
-        var extracted = new List<string>();
-        using var archive = ZipFile.OpenRead(archivePath);
-
-        foreach (var entry in archive.Entries)
-        {
-            // Only the file name is used, so no entry can land outside the folder ("..", absolute paths, backslashes).
-            var fileName = Path.GetFileName(entry.FullName.Replace('\\', '/'));
-            if (!PathGuard.IsPlainName(fileName) || !ModClassifier.IsSupportedInstallFile(fileName, fileKind))
-                continue;
-            if (entry.Length > MaxExtractedFileBytes)
-                throw new InvalidDataException($"'{fileName}' in the archive is larger than {MaxExtractedFileBytes / 1024 / 1024 / 1024} GB; refusing to extract it.");
-
-            var target = Path.Combine(directory, fileName);
-            entry.ExtractToFile(target, overwrite: true);
-            extracted.Add(target);
-        }
-
-        return extracted;
-    }
-
-    // Extracts every file (including installer scripts and libraries). Used for VISE bundles.
+    // Extracts every file, keeping the archive's folders. Used for mod downloads, local archives and VISE bundles.
     public IReadOnlyList<string> ExtractAllFiles(string archivePath, string directory)
     {
         Directory.CreateDirectory(directory);
@@ -307,13 +407,78 @@ public sealed class GitHubReleaseService
         {
             TarFile.ExtractToDirectory(archivePath, directory, overwriteFiles: true);
         }
+        else if (extension is ".7z" or ".rar")
+        {
+            ExtractWithSharpCompress(archivePath, directory);
+        }
         else
         {
-            throw new NotSupportedException($"Unsupported installer archive: {Path.GetFileName(archivePath)}");
+            throw new NotSupportedException($"Unsupported archive: {Path.GetFileName(archivePath)}");
         }
 
-        return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList();
+        var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList();
+        Log.Info($"Extracted {Path.GetFileName(archivePath)}: {files.Count} file(s) into {directory}");
+        return files;
     }
+
+    // .7z and .rar (RAR4 and RAR5). Every entry's path is checked like the rest of the app's file names,
+    // so nothing lands outside the folder; links are skipped and the total size is capped.
+    private static void ExtractWithSharpCompress(string archivePath, string directory)
+    {
+        using var archive = SharpCompress.Archives.ArchiveFactory.OpenArchive(archivePath, new SharpCompress.Readers.ReaderOptions());
+        if (archive.Entries.Any(e => e.IsEncrypted))
+            throw new InvalidDataException($"{Path.GetFileName(archivePath)} is password-protected. Extract it yourself, then add the files.");
+
+        long total = 0;
+        void Write(SharpCompress.Common.IEntry entry, Action<Stream> copyTo)
+        {
+            if (entry.IsDirectory || !string.IsNullOrEmpty(entry.LinkTarget))
+                return;
+
+            var relative = PathGuard.NormalizeRelative(entry.Key);
+            if (relative is null)
+                throw new InvalidDataException($"{Path.GetFileName(archivePath)} contains an unsafe path ('{entry.Key}'); refusing to extract it.");
+
+            total += Math.Max(entry.Size, 0);
+            if (total > MaxExtractedFileBytes)
+                throw new InvalidDataException($"{Path.GetFileName(archivePath)} would unpack to more than {MaxExtractedFileBytes / 1024 / 1024 / 1024} GB; refusing to extract it.");
+
+            var target = PathGuard.CombineRelative(directory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var output = File.Create(target);
+            copyTo(output);
+        }
+
+        if (archive.IsSolid || archive.Type == SharpCompress.Common.ArchiveType.SevenZip)
+        {
+            // Sequential: solid archives (and 7z) decompress as one stream, so entry-by-entry access would be slow.
+            using var reader = archive.ExtractAllEntries();
+            while (reader.MoveToNextEntry())
+                Write(reader.Entry, reader.WriteEntryTo);
+        }
+        else
+        {
+            foreach (var entry in archive.Entries)
+            {
+                Write(entry, output =>
+                {
+                    using var input = entry.OpenEntryStream();
+                    input.CopyTo(output);
+                });
+            }
+        }
+    }
+
+    // Archives the app can unpack.
+    public static readonly string[] ArchiveExtensions = { ".zip", ".7z", ".rar", ".tar.gz", ".tgz", ".tar" };
+
+    public static bool IsArchive(string path) =>
+        ArchiveExtensions.Any(ext => path.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
+
+    public static string StripArchiveExtension(string name) =>
+        ArchiveExtensions.FirstOrDefault(ext => name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) is { } ext
+            ? name[..^ext.Length]
+            : name;
 
     private static string GetArchiveExtension(string path)
     {
@@ -323,12 +488,15 @@ public sealed class GitHubReleaseService
         return Path.GetExtension(name).ToLowerInvariant();
     }
 
-    private static string? TryReadGitHubMessage(string body)
+    // GitHub, Forgejo and GitLab all put the reason in "message" (GitLab sometimes as an object).
+    private static string? TryReadApiMessage(string body)
     {
         try
         {
             using var json = JsonDocument.Parse(body);
-            return json.RootElement.TryGetProperty("message", out var message) ? message.GetString() : null;
+            if (!json.RootElement.TryGetProperty("message", out var message))
+                return null;
+            return message.ValueKind == JsonValueKind.String ? message.GetString() : message.ToString();
         }
         catch
         {

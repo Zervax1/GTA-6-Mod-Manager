@@ -96,6 +96,136 @@ public static class AppCache
         }
     }
 
+    // Limits, oldest first out. Release files are re-downloaded when needed again; images too.
+    private const long MaxAssetBytes = 100L * 1024 * 1024;
+    private const long MaxImageBytes = 30L * 1024 * 1024;
+    private static readonly TimeSpan MaxAssetAge = TimeSpan.FromDays(14);
+    private static readonly TimeSpan MaxImageAge = TimeSpan.FromDays(30);
+    private static readonly TimeSpan MaxTempAge = TimeSpan.FromHours(12);
+    private static readonly object TrimGate = new();
+
+    // Keeps the cache small: drops release files and images that are old or over the size limit,
+    // and temporary folders left behind (by a crash, or by a mod installer that was run from them).
+    public static void Trim()
+    {
+        lock (TrimGate)
+        {
+            try
+            {
+                var freed = TrimFolder(Path.Combine(Root, "github-assets"), MaxAssetBytes, MaxAssetAge, perSubfolder: true)
+                            + TrimFolder(Path.Combine(Root, "images"), MaxImageBytes, MaxImageAge, perSubfolder: false)
+                            + SweepTemp();
+                if (freed > 0)
+                    Log.Info($"Cache trimmed: freed {FormatSize(freed)}.");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Cache trim failed.", ex);
+            }
+        }
+    }
+
+    // One download (or extraction) is one folder; removes it once it's no longer needed.
+    public static void DeleteTemp(string? dir)
+    {
+        if (dir is null || !PathGuard.IsInside(TempRoot, dir) || !System.IO.Directory.Exists(dir))
+            return;
+
+        var size = FolderSize(dir);
+        try
+        {
+            System.IO.Directory.Delete(dir, recursive: true);
+            Log.Debug($"Removed temp folder {dir} ({FormatSize(size)}).");
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"Couldn't remove temp folder {dir} yet: {ex.Message}");
+        }
+    }
+
+    private static long SweepTemp()
+    {
+        long freed = 0;
+        foreach (var root in new[] { TempRoot, Path.Combine(Path.GetTempPath(), "Gta6ModManager") })
+        {
+            if (!System.IO.Directory.Exists(root))
+                continue;
+
+            // TempRoot/<kind>/<one folder per download>
+            foreach (var kind in System.IO.Directory.EnumerateDirectories(root))
+            {
+                foreach (var item in System.IO.Directory.EnumerateDirectories(kind).ToList())
+                {
+                    if (DateTime.UtcNow - System.IO.Directory.GetLastWriteTimeUtc(item) < MaxTempAge)
+                        continue;
+                    var size = FolderSize(item);
+                    try { System.IO.Directory.Delete(item, recursive: true); freed += size; }
+                    catch { /* in use */ }
+                }
+            }
+        }
+
+        return freed;
+    }
+
+    // Entries (files, or one folder per cached download) past maxAge go first, then the least recently
+    // used until the folder is under maxBytes.
+    private static long TrimFolder(string dir, long maxBytes, TimeSpan maxAge, bool perSubfolder)
+    {
+        if (!System.IO.Directory.Exists(dir))
+            return 0;
+
+        var entries = (perSubfolder
+                ? System.IO.Directory.EnumerateDirectories(dir).Select(d => (Path: d, Size: FolderSize(d), Time: NewestWrite(d), IsDir: true))
+                : System.IO.Directory.EnumerateFiles(dir).Select(f => (Path: f, Size: new FileInfo(f).Length, Time: File.GetLastWriteTimeUtc(f), IsDir: false)))
+            .OrderBy(e => e.Time)
+            .ToList();
+
+        var total = entries.Sum(e => e.Size);
+        long freed = 0;
+        foreach (var entry in entries)
+        {
+            var tooOld = DateTime.UtcNow - entry.Time > maxAge;
+            if (!tooOld && total <= maxBytes)
+                break;
+
+            // Anything used in the last hour may be part of an install happening right now.
+            if (DateTime.UtcNow - entry.Time < TimeSpan.FromHours(1))
+                continue;
+
+            try
+            {
+                if (entry.IsDir)
+                    System.IO.Directory.Delete(entry.Path, recursive: true);
+                else
+                    File.Delete(entry.Path);
+                total -= entry.Size;
+                freed += entry.Size;
+            }
+            catch
+            {
+                // In use; try again next time.
+            }
+        }
+
+        return freed;
+    }
+
+    private static DateTime NewestWrite(string dir)
+    {
+        try
+        {
+            return new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories)
+                .Select(f => f.LastWriteTimeUtc)
+                .DefaultIfEmpty(System.IO.Directory.GetLastWriteTimeUtc(dir))
+                .Max();
+        }
+        catch
+        {
+            return DateTime.MinValue;
+        }
+    }
+
     private static long FolderSize(string dir)
     {
         try

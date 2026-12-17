@@ -24,6 +24,7 @@ public partial class ModItemViewModel : ObservableObject
         Type = ModClassifier.DisplayName(entry.Type);
         Enabled = entry.Enabled;
         Notes = entry.Notes;
+        RepoHost = entry.RepoHost;
         GitHubOwner = entry.GitHubOwner;
         GitHubRepo = entry.GitHubRepo;
         DownloadedTag = entry.DownloadedTag;
@@ -65,6 +66,7 @@ public partial class ModItemViewModel : ObservableObject
     public ModLocation Location { get; }
     public string Type { get; }
     public string? Notes { get; }
+    public string? RepoHost { get; }
     public string? GitHubOwner { get; }
     public string? GitHubRepo { get; }
     public string? LatestReleaseUrl { get; }
@@ -109,7 +111,7 @@ public partial class ModItemViewModel : ObservableObject
     public string ToggleLabel => Enabled ? "Disable" : "Enable";
 
     public bool HasGitHubLink => !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
-    public string GitHubLabel => HasGitHubLink ? $"{GitHubOwner}/{GitHubRepo}" : "No GitHub link";
+    public string GitHubLabel => HasGitHubLink ? RepoHosts.Label(RepoHost, GitHubOwner!, GitHubRepo!) : "No repository link";
     public string VersionText => string.IsNullOrWhiteSpace(DownloadedTag) ? "" : DownloadedTag!;
 
     public bool HasUpdate => UpdateStatus == GitHubUpdateStatus.UpdateAvailable;

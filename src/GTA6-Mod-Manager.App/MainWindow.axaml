@@ -98,7 +98,7 @@
             <Button Classes="secondary small" Content="Enable All" Command="{Binding EnableAllCommand}" />
             <Button Classes="secondary small" Content="Disable All" Command="{Binding DisableAllCommand}" />
             <Button Classes="secondary small" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
-                    IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every GitHub-linked mod in this profile for a newer release" />
+                    IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every repository-linked mod in this profile for a newer release" />
           </StackPanel>
         </Grid>
 
@@ -193,7 +193,7 @@
                           <Button Classes="secondary small" Content="Releases" IsVisible="{Binding HasGitHubLink}"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenUrlCommand}"
                                   CommandParameter="{Binding LatestReleaseUrl}" />
-                          <Button Classes="secondary small" Content="Link GitHub" IsVisible="{Binding !HasGitHubLink}"
+                          <Button Classes="secondary small" Content="Link repository" IsVisible="{Binding !HasGitHubLink}"
                                   Tag="{Binding}" Click="OnLinkGitHubClick" />
                           <Button Classes="icon danger-icon" Width="30" Height="30" ToolTip.Tip="Remove this mod"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveModCommand}"
@@ -338,7 +338,7 @@
                                 CommandParameter="{Binding RepoUrl}" />
                       </StackPanel>
                       <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding CannotInstall}"
-                                 Text="Only GitHub-hosted mods can be installed from here. Open the repository to download it." />
+                                 Text="{Binding CannotInstallText}" />
 
                       <WrapPanel>
                         <Border Classes="pill" Margin="0,0,6,6"><TextBlock Text="{Binding CategoryLabel}" FontSize="11" /></Border>

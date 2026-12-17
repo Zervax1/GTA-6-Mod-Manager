@@ -99,6 +99,7 @@ public sealed class PortWatchCatalogService
     private async Task<JsonElement> FetchJsonAsync(string url, CancellationToken cancellationToken)
     {
         using var response = await _httpClient.GetAsync(url, cancellationToken);
+        Log.Info($"Catalogue {Log.Url(url)}: {(int)response.StatusCode}");
         response.EnsureSuccessStatusCode();
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         using var doc = JsonDocument.Parse(text);

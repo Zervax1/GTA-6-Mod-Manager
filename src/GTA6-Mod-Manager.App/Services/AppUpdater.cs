@@ -44,7 +44,10 @@ public sealed class AppUpdater
             throw new InvalidOperationException($"The latest release tag '{release.Tag}' isn't a version number.");
 
         if (Normalize(latest) <= Normalize(CurrentVersion))
+        {
+            Log.Info($"App update check: {release.Tag} is the latest; running {AppInstaller.Version}.");
             return null;
+        }
 
         var asset = FindSetupAsset(release.Assets)
                     ?? throw new InvalidOperationException(
@@ -89,6 +92,7 @@ public sealed class AppUpdater
             File.SetUnixFileMode(setup, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         progress($"Installing version {update.Version}…");
+        Log.Info($"App update: starting {setup} to install {update.Version}; this copy quits now.");
         var psi = new ProcessStartInfo(setup)
         {
             UseShellExecute = false,

@@ -1,3 +1,4 @@
+using Gta6ModManager.Core.Infrastructure;
 using System.Diagnostics;
 using System.Text.Json;
 using Avalonia.Platform;
@@ -89,6 +90,8 @@ public static class AppInstaller
 
     public static async Task<InstallManifest> InstallAsync(InstallOptions options, Action<string> progress)
     {
+        progress = Logged("Install", progress);
+        Log.Info($"Installing {Version} to {InstallDirectory} (desktop shortcut: {options.DesktopShortcut}, command: {options.CommandLineLink}).");
         if (!CanInstall)
             throw new InvalidOperationException("Only the standalone build can install itself. Build it with build.sh or build.ps1.");
 
@@ -327,8 +330,16 @@ public static class AppInstaller
 
     // Removes everything install.json lists. When this is the installed copy, the folder itself is
     // removed after the app exits (Windows can't delete a running .exe).
+    // Every step the installer reports also goes to the log.
+    private static Action<string> Logged(string what, Action<string> progress) => message =>
+    {
+        Log.Info($"{what}: {message}");
+        progress(message);
+    };
+
     public static async Task UninstallAsync(Action<string> progress)
     {
+        progress = Logged("Uninstall", progress);
         var manifest = ReadManifest() ?? new InstallManifest { InstallDirectory = InstallDirectory, Files = { InstalledExecutable, ManifestPath } };
 
         if (await SingleInstance.AskExistingToQuitAsync())

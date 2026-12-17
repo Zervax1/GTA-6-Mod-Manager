@@ -33,6 +33,49 @@ public static class PathGuard
         string.Equals(Path.GetFileName(name), name, StringComparison.Ordinal) &&
         name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 
+    // A path relative to a mod's folder, such as "MyMod/config/settings.ini": every part a plain name.
+    // Returns it with '/' separators (as stored in config.json), or null when any part is unsafe.
+    public static string? NormalizeRelative(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Length > 32 || !parts.All(IsPlainName))
+            return null;
+
+        return string.Join('/', parts);
+    }
+
+    // Path.Combine for a relative path (see NormalizeRelative) that must stay inside directory.
+    public static string CombineRelative(string directory, string relativePath)
+    {
+        var normalized = NormalizeRelative(relativePath)
+                         ?? throw new InvalidOperationException($"Refused an unsafe file path: '{relativePath}'.");
+        var full = Path.Combine(new[] { directory }.Concat(normalized.Split('/')).ToArray());
+        if (!IsInside(directory, full))
+            throw new InvalidOperationException($"Refused a file path outside its folder: '{relativePath}'.");
+        return full;
+    }
+
+    // After deleting a file: removes the folders it leaves empty, up to (not including) root.
+    public static void RemoveEmptyParents(string root, string filePath)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+            while (dir is not null && IsInside(root, dir) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+            {
+                Directory.Delete(dir);
+                dir = Path.GetDirectoryName(dir);
+            }
+        }
+        catch
+        {
+            // Best effort: a folder in use or with new contents stays.
+        }
+    }
+
     // Path.Combine for a name that must stay directly inside directory.
     public static string Combine(string directory, string name)
     {

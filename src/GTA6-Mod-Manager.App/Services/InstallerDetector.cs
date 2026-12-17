@@ -6,15 +6,27 @@ public static class InstallerDetector
 {
     private const int MaxDepth = 4;
 
-    public static string? Find(IEnumerable<string> entries)
+    public static string? Find(IEnumerable<string> entries) => Find(entries, OperatingSystem.IsWindows());
+
+    // An installer made only for the other OS (install.cmd but no install.sh, or the reverse), so the
+    // user can be told why the mod can't be installed automatically. Null when this OS has one too.
+    public static string? FindForOtherOsOnly(IEnumerable<string> entries)
+    {
+        var list = entries.ToList();
+        return Find(list) is null ? Find(list, !OperatingSystem.IsWindows()) : null;
+    }
+
+    public static string OsName(bool windows) => windows ? "Windows" : "Linux";
+
+    private static string? Find(IEnumerable<string> entries, bool windows)
     {
         var candidates = new List<(string Path, int Depth)>();
         foreach (var entry in entries)
         {
             if (File.Exists(entry))
-                Consider(entry, 0, candidates);
+                Consider(entry, 0, candidates, windows);
             else if (Directory.Exists(entry))
-                Walk(entry, 0, candidates);
+                Walk(entry, 0, candidates, windows);
         }
 
         // Shallowest first; then scripts before executables, and plain "install" before "setup".
@@ -27,7 +39,7 @@ public static class InstallerDetector
             .FirstOrDefault();
     }
 
-    private static void Walk(string dir, int depth, List<(string, int)> candidates)
+    private static void Walk(string dir, int depth, List<(string, int)> candidates, bool windows)
     {
         if (depth > MaxDepth || Path.GetFileName(dir).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
             return;
@@ -35,9 +47,9 @@ public static class InstallerDetector
         try
         {
             foreach (var file in Directory.EnumerateFiles(dir))
-                Consider(file, depth, candidates);
+                Consider(file, depth, candidates, windows);
             foreach (var sub in Directory.EnumerateDirectories(dir))
-                Walk(sub, depth + 1, candidates);
+                Walk(sub, depth + 1, candidates, windows);
         }
         catch (UnauthorizedAccessException)
         {
@@ -47,16 +59,18 @@ public static class InstallerDetector
         }
     }
 
-    private static void Consider(string file, int depth, List<(string, int)> candidates)
+    private static void Consider(string file, int depth, List<(string, int)> candidates, bool windows)
     {
-        if (IsInstaller(file))
+        if (IsInstaller(file, windows))
             candidates.Add((file, depth));
     }
 
-    public static bool IsInstaller(string path)
+    public static bool IsInstaller(string path) => IsInstaller(path, OperatingSystem.IsWindows());
+
+    private static bool IsInstaller(string path, bool windows)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        var matchesOs = OperatingSystem.IsWindows()
+        var matchesOs = windows
             ? ext is ".bat" or ".cmd" or ".ps1" or ".exe" or ".msi"
             : ext is ".sh";
         if (!matchesOs)

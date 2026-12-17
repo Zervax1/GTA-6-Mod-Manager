@@ -37,7 +37,10 @@ public sealed class ModEntry
     // The folder scan leaves these alone, and removing the mod deletes them.
     public List<string> InstallerFiles { get; set; } = new();
 
-    // GitHub tracking is now part of the mod itself.
+    // The linked repository. The "GitHub" names are kept so older config files still load; RepoHost says
+    // where it lives (github.com when empty, or gitlab.com, codeberg.org, git.gtahub.st). For GitLab the
+    // owner may include subgroups ("group/sub").
+    public string? RepoHost { get; set; }
     public string? GitHubOwner { get; set; }
     public string? GitHubRepo { get; set; }
     public string? GitHubRepoUrl { get; set; }

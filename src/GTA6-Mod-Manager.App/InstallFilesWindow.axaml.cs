@@ -16,7 +16,8 @@ public sealed record InstallFilesOptions(
     bool ViseInstalled,              // plugins/ and scripts/ are loaded by VISE
     string DefaultName,
     string? RepoUrl,                 // shown bottom-left so the user can read the mod's README
-    bool IsUpdate);                  // updates keep the mod's name and destination
+    bool IsUpdate,                   // updates keep the mod's name and destination
+    ReadmeInstallSection? InstallNotes = null); // the README's install section, shown above the files
 
 public partial class InstallFilesWindow : Window
 {
@@ -52,8 +53,119 @@ public partial class InstallFilesWindow : Window
             ToolTip.SetTip(RepoLinkButton, "Opens the repository in your browser");
         }
 
+        if (options.InstallNotes is { } notes)
+        {
+            NotesExpander.IsVisible = true;
+            NotesHeadingText.Text = notes.Heading;
+            NotesText.Text = notes.Text;
+        }
+
         FilesTree.ItemsSource = _roots;
         BuildTree();
+
+        SearchBox.TextChanged += (_, _) => ApplySearch();
+
+        // Type to search: typing anywhere outside a text field goes into the search box; Esc clears it.
+        AddHandler(TextInputEvent, OnWindowTextInput, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    private void OnWindowTextInput(object? sender, TextInputEventArgs e)
+    {
+        // Spaces still tick the selected rows (see OnTreeKeyDown).
+        if (e.Source is TextBox || string.IsNullOrWhiteSpace(e.Text) || e.Text.Any(char.IsControl))
+            return;
+
+        SearchBox.Text = (SearchBox.Text ?? string.Empty) + e.Text;
+        SearchBox.Focus();
+        SearchBox.CaretIndex = SearchBox.Text.Length;
+        e.Handled = true;
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && !string.IsNullOrEmpty(SearchBox.Text) && (e.Source == SearchBox || e.Source is not TextBox))
+        {
+            SearchBox.Text = string.Empty;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2 && e.Source is not TextBox && SelectedRows.Count == 1)
+        {
+            SelectedRows[0].BeginRename();
+            e.Handled = true;
+        }
+    }
+
+    private void ApplySearch()
+    {
+        var search = SearchBox.Text?.Trim() ?? string.Empty;
+        foreach (var root in _roots)
+            root.ApplyFilter(search);
+        UpdateCount();
+    }
+
+    // Rename: the Rename button, F2 or double-clicking the name. Enter keeps the new name, Esc cancels.
+    private void OnRenameClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: InstallFileItemViewModel item })
+            item.BeginRename();
+    }
+
+    private void OnNameDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: InstallFileItemViewModel item })
+            item.BeginRename();
+    }
+
+    private void OnRenameBoxAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is TextBox box)
+        {
+            box.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == IsVisibleProperty && box.IsVisible)
+                {
+                    box.Focus();
+                    box.SelectAll();
+                }
+            };
+        }
+    }
+
+    private void OnRenameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: InstallFileItemViewModel item })
+            return;
+
+        if (e.Key == Key.Enter)
+        {
+            CommitRename(item);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            item.CancelRename();
+            e.Handled = true;
+        }
+    }
+
+    private void OnRenameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: InstallFileItemViewModel { IsRenaming: true } item })
+            CommitRename(item);
+    }
+
+    private bool CommitRename(InstallFileItemViewModel item)
+    {
+        var error = item.CommitRename();
+        if (error is null)
+        {
+            ErrorText.IsVisible = false;
+            return true;
+        }
+
+        ShowError(error);
+        return false;
     }
 
     public InstallRequest? Result { get; private set; }
@@ -80,13 +192,18 @@ public partial class InstallFilesWindow : Window
             .ToList();
     }
 
-    // Rebuilt when the destination changes, since the recommended and pre-ticked files differ per folder.
+    // Built once; changing the destination only updates the rows (see OnDestinationClick).
     private void BuildTree()
     {
         _roots.Clear();
         foreach (var entry in TopLevelEntries(_options.Entries))
             _roots.Add(InstallFileItemViewModel.Create(entry, _location, _options.FileKind));
 
+        UpdateDestinationUi();
+    }
+
+    private void UpdateDestinationUi()
+    {
         MarkSelected(ModsDestButton, _location == ModLocation.Mods);
         MarkSelected(PluginsDestButton, _location == ModLocation.Plugins);
         MarkSelected(ScriptsDestButton, _location == ModLocation.Scripts);
@@ -94,8 +211,8 @@ public partial class InstallFilesWindow : Window
         var recommended = ModClassifier.RecommendedExtension(_location, _options.FileKind);
         var folder = ModManager.LocationFolderName(_location);
         RecommendText.Text =
-            $"{recommended} files are recommended for {folder}/. Everything in the download is listed; other files are copied " +
-            "as they are, without their folders. Tip: Ctrl/Shift-click to select several rows, then tick one (or press Space) to tick them all." +
+            $"{recommended} files are recommended for {folder}/. Everything in the download is listed, and ticked files keep their folders. " +
+            "Rename anything with its Rename button, F2 or a double-click. Tip: Ctrl/Shift-click to select several rows, then tick one (or press Space) to tick them all." +
             (_location != ModLocation.Mods && !_options.ViseInstalled
                 ? $" Note: VISE isn't installed in this runner, so files in {folder}/ won't load until it is."
                 : string.Empty);
@@ -116,7 +233,11 @@ public partial class InstallFilesWindow : Window
         _location = ReferenceEquals(sender, PluginsDestButton)
             ? ModLocation.Plugins
             : ReferenceEquals(sender, ScriptsDestButton) ? ModLocation.Scripts : ModLocation.Mods;
-        BuildTree();
+
+        // In place: no re-reading the download, no rebuilding the tree, so it's instant.
+        foreach (var root in _roots)
+            root.ApplyLocation(_location, _options.FileKind);
+        UpdateDestinationUi();
     }
 
     private IEnumerable<InstallFileItemViewModel> AllFiles => _roots.SelectMany(r => r.Files);
@@ -125,10 +246,20 @@ public partial class InstallFilesWindow : Window
 
     private void OnDeselectAllClick(object? sender, RoutedEventArgs e) => SetAll(false);
 
+    // While searching, only the files that are shown change.
     private void SetAll(bool value)
     {
-        foreach (var root in _roots)
-            root.SetChecked(value);
+        if (string.IsNullOrWhiteSpace(SearchBox.Text))
+        {
+            foreach (var root in _roots)
+                root.SetChecked(value);
+        }
+        else
+        {
+            foreach (var file in AllFiles.Where(f => f.IsVisible))
+                file.SetChecked(value);
+        }
+
         UpdateCount();
     }
 
@@ -155,7 +286,7 @@ public partial class InstallFilesWindow : Window
     // Space toggles every selected row.
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space)
+        if (e.Key != Key.Space || e.Source is TextBox) // a space typed while renaming stays a space
             return;
 
         var selected = SelectedRows;
@@ -174,7 +305,8 @@ public partial class InstallFilesWindow : Window
     {
         var files = AllFiles.ToList();
         var selected = files.Count(f => f.IsChecked == true);
-        CountText.Text = $"{selected} of {files.Count} file(s) selected";
+        var shown = string.IsNullOrWhiteSpace(SearchBox?.Text) ? string.Empty : $"  ·  {files.Count(f => f.IsVisible)} shown";
+        CountText.Text = $"{selected} of {files.Count} file(s) selected{shown}";
         ErrorText.IsVisible = false;
     }
 
@@ -200,35 +332,31 @@ public partial class InstallFilesWindow : Window
             return;
         }
 
-        var selections = new List<InstallSelection>();
+        // A name still being edited counts.
+        foreach (var editing in _roots.SelectMany(r => r.SelfAndDescendants).Where(r => r.IsRenaming).ToList())
+        {
+            if (!CommitRename(editing))
+                return;
+        }
 
+        var selections = new List<InstallSelection>();
         foreach (var item in AllFiles.Where(i => i.IsChecked == true))
         {
-            var fileName = item.CanRename ? (item.RenameText ?? string.Empty).Trim() : item.OriginalName;
-            if (string.IsNullOrWhiteSpace(fileName))
+            // Files keep the folders they're in (with any renames), relative to what the list shows at the top.
+            var relativePath = Gta6ModManager.Core.Infrastructure.PathGuard.NormalizeRelative(item.RelativePath);
+            if (relativePath is null)
             {
-                ShowError($"Enter a file name for '{item.OriginalName}'.");
+                ShowError($"'{item.RelativePath}' is not a valid file path.");
                 return;
             }
 
-            fileName = Path.GetFileName(fileName.Replace('\\', '/'));
-            if (string.IsNullOrWhiteSpace(fileName) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            if (selections.Any(s => string.Equals(s.InstalledFileName, relativePath, StringComparison.OrdinalIgnoreCase)))
             {
-                ShowError($"'{fileName}' is not a valid file name.");
+                ShowError($"Two selected files would be installed as '{relativePath}'. Deselect one or rename it.");
                 return;
             }
 
-            if (item.IsDll && !fileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                fileName += ".dll";
-
-            // Files are installed flat, so two files with the same name from different folders collide.
-            if (selections.Any(s => string.Equals(s.InstalledFileName, fileName, StringComparison.OrdinalIgnoreCase)))
-            {
-                ShowError($"Two selected files would be installed as '{fileName}'. Deselect one or rename it.");
-                return;
-            }
-
-            selections.Add(new InstallSelection(item.Path, fileName));
+            selections.Add(new InstallSelection(item.Path, relativePath));
         }
 
         if (selections.Count == 0)

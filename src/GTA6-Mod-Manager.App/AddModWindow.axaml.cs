@@ -69,7 +69,7 @@ public partial class AddModWindow : Window
     {
         GitHubErrorText.IsVisible = false;
 
-        if (GitHubReleaseParser.TryParseRepository(UrlBox.Text ?? string.Empty, out _, out var repo, out var tag))
+        if (GitHubReleaseParser.TryParseRepository(UrlBox.Text ?? string.Empty, out _, out _, out var repo, out var tag))
         {
             if (repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
                 repo = repo[..^4];
@@ -113,7 +113,7 @@ public partial class AddModWindow : Window
             {
                 new FilePickerFileType("All files") { Patterns = new[] { "*" } },
                 new FilePickerFileType("DLL mods (recommended)") { Patterns = new[] { "*.dll" } },
-                new FilePickerFileType("Archives") { Patterns = new[] { "*.zip", "*.tar", "*.tar.gz", "*.tgz" } },
+                new FilePickerFileType("Archives") { Patterns = new[] { "*.zip", "*.7z", "*.rar", "*.tar", "*.tar.gz", "*.tgz" } },
                 new FilePickerFileType("ASI plugins") { Patterns = new[] { "*.asi" } },
                 new FilePickerFileType("Script/config files") { Patterns = new[] { "*.lua", "*.cs", "*.js", "*.ts", "*.xml", "*.ini" } }
             }
@@ -162,9 +162,10 @@ public partial class AddModWindow : Window
         if (GitHubTab.IsSelected)
         {
             var url = UrlBox.Text?.Trim() ?? string.Empty;
-            if (!GitHubReleaseParser.TryParseRepository(url, out _, out _, out var parsedTag))
+            if (!GitHubReleaseParser.TryParseRepository(url, out _, out _, out _, out var parsedTag))
             {
-                GitHubErrorText.Text = "Enter a GitHub repository URL (https://github.com/owner/repo) or a release tag URL.";
+                GitHubErrorText.Text = MainWindowViewModel.InvalidRepoMessage +
+                                       " For example https://codeberg.org/owner/repo or a release tag link.";
                 GitHubErrorText.IsVisible = true;
                 return;
             }

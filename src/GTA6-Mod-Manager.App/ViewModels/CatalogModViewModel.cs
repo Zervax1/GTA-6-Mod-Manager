@@ -41,8 +41,21 @@ public sealed partial class CatalogModViewModel : ObservableObject
         _ => Mod.Forge
     };
     public string OpenRepoText => $"Open on {ForgeLabel}";
-    public bool CanInstall => Mod.IsGitHub && HasRepo;
+    // Launchers replace or wrap the game runner rather than being mods, so they're never installed from here.
+    public bool IsLauncher => string.Equals(Mod.Category, "launchers", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(Mod.Category, "launcher", StringComparison.OrdinalIgnoreCase);
+
+    // Installable when the repository is on a host the app can read releases from.
+    public bool IsSupportedHost => GitHubReleaseParser.TryParseRepository(InstallSource ?? string.Empty, out _, out _, out _, out _);
+
+    // RepoUrl names the host; the older catalogue only gives "owner/repo" (GitHub).
+    public string? InstallSource => Mod.RepoUrl ?? Mod.Repo;
+
+    public bool CanInstall => !IsLauncher && HasRepo && IsSupportedHost;
     public bool CannotInstall => !CanInstall;
+    public string CannotInstallText => IsLauncher
+        ? "Launchers can't be installed from here. Open the repository to read about it."
+        : "This mod's host isn't supported (GitHub, GitLab, Codeberg and git.gtahub.st are). Open the repository to download it.";
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : Name[..1].ToUpperInvariant();
     public DateTimeOffset ListedAt => Mod.ListedAt ?? DateTimeOffset.MinValue;
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Gta6ModManager.App.Services;
+using Gta6ModManager.Core.Infrastructure;
 
 namespace Gta6ModManager.App;
 
@@ -13,9 +14,16 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash(e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => LogCrash(e.Exception);
 
+        if (args.Contains("--debug", StringComparer.OrdinalIgnoreCase))
+            Log.DebugEnabled = true;
+
         App.LaunchMode = AppInstaller.IsUninstallLaunch(args) ? AppLaunchMode.Uninstall
             : AppInstaller.IsSetupLaunch(args) ? AppLaunchMode.Setup
             : AppLaunchMode.Normal;
+
+        Log.Info($"Starting GTA 6 Mod Manager {AppInstaller.Version} ({App.LaunchMode}) on {System.Runtime.InteropServices.RuntimeInformation.OSDescription}, " +
+                 $"{System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}, .NET {Environment.Version}" +
+                 (args.Length > 0 ? $", args: {string.Join(' ', args)}" : string.Empty));
 
         // Scripted install/uninstall with no window: --setup --silent / --uninstall --silent.
         if (App.LaunchMode != AppLaunchMode.Normal && args.Contains("--silent", StringComparer.OrdinalIgnoreCase))
@@ -31,13 +39,17 @@ internal static class Program
         // Already running (possibly hidden in the tray): bring that window forward instead.
         // The installer/uninstaller runs alongside it (and asks it to quit when needed).
         if (App.LaunchMode == AppLaunchMode.Normal && SingleInstance.TrySignalExisting())
+        {
+            Log.Info("Another copy is already running; asked it to show its window and exiting.");
             return;
+        }
 
         try
         {
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(
                 args,
                 App.LaunchMode == AppLaunchMode.Normal ? ShutdownMode.OnExplicitShutdown : ShutdownMode.OnMainWindowClose);
+            Log.Info("Exited normally.");
             App.RunAfterExit?.Invoke();
         }
         catch (Exception ex)
@@ -48,11 +60,13 @@ internal static class Program
 
     private static int RunSilent(bool uninstall, string[] args)
     {
+        static void Print(string line) => Console.WriteLine(line); // the installer logs its own steps
+
         try
         {
             if (uninstall)
             {
-                AppInstaller.UninstallAsync(Console.WriteLine).GetAwaiter().GetResult();
+                AppInstaller.UninstallAsync(Print).GetAwaiter().GetResult();
                 if (args.Contains("--delete-data", StringComparer.OrdinalIgnoreCase))
                     Console.WriteLine(DataReset.DeleteAllAsync(removeModsFromRunners: false).GetAwaiter().GetResult());
             }
@@ -62,7 +76,7 @@ internal static class Program
                 var options = AppInstaller.ExistingOptions() ?? new InstallOptions(
                     DesktopShortcut: args.Contains("--desktop-shortcut", StringComparer.OrdinalIgnoreCase),
                     CommandLineLink: !OperatingSystem.IsWindows());
-                var manifest = AppInstaller.InstallAsync(options, Console.WriteLine).GetAwaiter().GetResult();
+                var manifest = AppInstaller.InstallAsync(options, Print).GetAwaiter().GetResult();
                 foreach (var file in manifest.Files)
                     Console.WriteLine($"  {file}");
 
@@ -75,26 +89,18 @@ internal static class Program
         catch (Exception ex)
         {
             Console.Error.WriteLine(ex.Message);
+            Log.Error(uninstall ? "Silent uninstall failed." : "Silent install failed.", ex);
             return 1;
         }
     }
 
+    // Crashes go to the day's log like everything else (Settings → Storage → Open logs folder).
     private static void LogCrash(object? error)
     {
         var message = $"[{DateTimeOffset.Now:O}] {error}";
         Console.Error.WriteLine(message);
         Trace.WriteLine(message);
-
-        try
-        {
-            var path = Path.Combine(Gta6ModManager.Core.Infrastructure.ConfigStore.GetDefaultAppDataDir(), "crash.log");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.AppendAllText(path, message + Environment.NewLine);
-        }
-        catch
-        {
-            // Logging must never make a crash worse.
-        }
+        Log.Error("Unhandled error; the app may close.", error as Exception ?? new Exception(error?.ToString()));
     }
 
     public static AppBuilder BuildAvaloniaApp()

@@ -101,6 +101,7 @@ public partial class SettingsWindow : Window
             _colorEditors.Add((row, picker, hex));
         }
 
+        StartFromBox.ItemsSource = ThemeCatalog.Themes.Select(t => t.Name).ToList();
         LoadCustomIntoEditors();
     }
 
@@ -140,9 +141,14 @@ public partial class SettingsWindow : Window
         ScheduleCustomSave();
     }
 
-    private async void OnCopyThemeClick(object? sender, RoutedEventArgs e)
+    // Copies a built-in theme's colours into the editor (and into the custom theme, live if it's in use).
+    private async void OnStartFromChanged(object? sender, SelectionChangedEventArgs e)
     {
-        _custom = ThemeCatalog.ToColors(ThemeCatalog.Get(_vm.Theme));
+        if (StartFromBox.SelectedIndex < 0 || StartFromBox.SelectedIndex >= ThemeCatalog.Themes.Count)
+            return;
+
+        _saveCustomTimer?.Stop();
+        _custom = ThemeCatalog.ToColors(ThemeCatalog.Themes[StartFromBox.SelectedIndex]);
         LoadCustomIntoEditors();
         await _vm.SetCustomThemeAsync(Clone(_custom), makeActive: false);
     }
@@ -190,6 +196,12 @@ public partial class SettingsWindow : Window
             : "Cache cleared.";
         StorageStatusText.IsVisible = true;
         await RefreshCacheSizeAsync();
+    }
+
+    private void OnOpenLogsClick(object? sender, RoutedEventArgs e)
+    {
+        Log.Info("Opened the logs folder from Settings.");
+        ShellOpen.Folder(Log.Directory);
     }
 
     private void OnOpenDataFolderClick(object? sender, RoutedEventArgs e)

@@ -120,7 +120,7 @@ public sealed partial class BrowseViewModel : ObservableObject
     public void UpdateInstalledFlags()
     {
         foreach (var mod in _all)
-            mod.IsInstalled = mod.Mod.Repo is not null && _isInstalled(mod.Mod.Repo);
+            mod.IsInstalled = mod.InstallSource is not null && _isInstalled(mod.InstallSource);
     }
 
     private void ApplyFilter()

@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="24">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="24">
     <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,14">
       <TextBlock x:Name="HeadingText" Text="Choose files to install" FontSize="22" FontWeight="Bold"/>
       <TextBlock x:Name="SubtitleText" Classes="subtle" FontSize="13" TextWrapping="Wrap"
@@ -37,22 +37,39 @@
       <TextBlock x:Name="RecommendText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
     </Border>
 
-    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="0,0,0,10">
-      <Button Classes="secondary small" Content="Select all" Click="OnSelectAllClick" />
-      <Button Grid.Column="1" Classes="secondary small" Content="Deselect all" Click="OnDeselectAllClick" />
-      <TextBlock x:Name="CountText" Grid.Column="2" Classes="muted" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" />
+    <!-- The install section of the mod's README, when the repository has one. -->
+    <Expander x:Name="NotesExpander" Grid.Row="3" IsVisible="False" IsExpanded="True"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,10">
+      <Expander.Header>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="section" Text="FROM THE README" VerticalAlignment="Center"/>
+          <TextBlock x:Name="NotesHeadingText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </Expander.Header>
+      <ScrollViewer MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock x:Name="NotesText" FontSize="12" TextWrapping="Wrap" Margin="0,0,8,0"/>
+      </ScrollViewer>
+    </Expander>
+
+    <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,10">
+      <Button Classes="secondary small" Content="Select all" Click="OnSelectAllClick" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="secondary small" Content="Deselect all" Click="OnDeselectAllClick" VerticalAlignment="Center" />
+      <TextBox x:Name="SearchBox" Grid.Column="2" Watermark="Search files (just start typing)" Margin="8,0" />
+      <TextBlock x:Name="CountText" Grid.Column="3" Classes="muted" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" />
     </Grid>
 
-    <Border Grid.Row="4" Classes="card" Padding="6">
+    <Border Grid.Row="5" Classes="card" Padding="6">
       <TreeView x:Name="FilesTree" SelectionMode="Multiple" KeyDown="OnTreeKeyDown">
         <TreeView.Styles>
           <Style Selector="TreeViewItem" x:DataType="vm:InstallFileItemViewModel">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsVisible" Value="{Binding IsVisible}" />
           </Style>
         </TreeView.Styles>
         <TreeView.ItemTemplate>
           <TreeDataTemplate x:DataType="vm:InstallFileItemViewModel" ItemsSource="{Binding Children}">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,1">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30">
               <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" MinWidth="0"
                         Click="OnItemCheckClick" />
               <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
@@ -60,21 +77,25 @@
               <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
                         Data="{DynamicResource IconFile}" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding IsFile}" />
               <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding OriginalName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11"/>
+                <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding IsNotRenaming}" DoubleTapped="OnNameDoubleTapped" />
+                <TextBox Text="{Binding RenameText}" IsVisible="{Binding IsRenaming}" Padding="6,3" MinWidth="240"
+                         HorizontalAlignment="Left" KeyDown="OnRenameKeyDown" LostFocus="OnRenameLostFocus"
+                         AttachedToVisualTree="OnRenameBoxAttached" ToolTip.Tip="Enter to keep, Esc to cancel" />
+                <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11" IsVisible="{Binding HasDetail}"/>
               </StackPanel>
               <Border Grid.Column="3" Classes="badge" IsVisible="{Binding IsRecommended}">
                 <TextBlock Text="Recommended" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
               </Border>
-              <TextBox Grid.Column="4" Width="200" VerticalAlignment="Center" Padding="8,5"
-                       Text="{Binding RenameText}" IsVisible="{Binding CanRename}" ToolTip.Tip="Installed file name" />
+              <Button Grid.Column="4" Classes="secondary small" Content="Rename" VerticalAlignment="Center"
+                      IsVisible="{Binding IsNotRenaming}" Click="OnRenameClick" ToolTip.Tip="Rename (F2, or double-click the name)" />
             </Grid>
           </TreeDataTemplate>
         </TreeView.ItemTemplate>
       </TreeView>
     </Border>
 
-    <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
+    <Grid Grid.Row="6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
       <StackPanel VerticalAlignment="Center" Spacing="4">
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" IsVisible="False" TextWrapping="Wrap" />
         <!-- Bottom-left: the mod's repository, whose README usually says which files are needed. -->

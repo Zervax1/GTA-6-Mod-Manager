@@ -58,6 +58,10 @@ public static class ScriptRunner
             text = output.ToString();
 
         var logPath = WriteLog(logName, script, args, process.ExitCode, text);
+        if (process.ExitCode == 0)
+            Log.Info($"Script {Path.GetFileName(script)} {string.Join(' ', args)} finished (exit 0). Output: {logPath}");
+        else
+            Log.Warn($"Script {Path.GetFileName(script)} {string.Join(' ', args)} failed with exit code {process.ExitCode}. Output: {logPath}");
         return new ScriptResult(process.ExitCode, text, logPath);
     }
 
@@ -80,6 +84,7 @@ public static class ScriptRunner
     // The window stays open at the end so its result can be read.
     public static (Process? Process, string Note) RunVisible(string installer)
     {
+        Log.Info($"Running the mod installer {installer} in a visible window.");
         var workingDir = Path.GetDirectoryName(installer) ?? Environment.CurrentDirectory;
         var ext = Path.GetExtension(installer).ToLowerInvariant();
 

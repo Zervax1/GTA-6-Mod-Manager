@@ -38,6 +38,9 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+            Gta6ModManager.Core.Infrastructure.Log.Error("Unhandled error on the UI thread.", e.Exception);
+
         var theme = "gta6";
         try
         {
