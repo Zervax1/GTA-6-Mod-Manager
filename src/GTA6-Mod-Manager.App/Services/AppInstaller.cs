@@ -30,7 +30,7 @@ public static class AppInstaller
     private const string ManifestName = "install.json";
 
     public static string Version =>
-        typeof(AppInstaller).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.1.0";
+        typeof(AppInstaller).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.1.5";
 
     public static string InstallDirectory => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", FolderName)
