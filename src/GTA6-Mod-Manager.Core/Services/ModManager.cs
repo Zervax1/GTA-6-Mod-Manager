@@ -10,7 +10,7 @@ public sealed class DuplicateModException : InvalidOperationException
 }
 
 // A file to add to a mod: where it is now, and the file name it gets in the target folder.
-public sealed record ModFileSource(string SourcePath, string InstalledName);
+public sealed record ModFileSource(string SourcePath, string InstalledName, ModLocation? Location = null);
 
 public sealed class ModManager
 {
@@ -245,7 +245,7 @@ public sealed class ModManager
         bool markInstalled = false,
         bool skipDuplicateCheck = false)
     {
-        var sources = NormalizeSources(files);
+        var sources = NormalizeSources(files, location);
 
         if (!skipDuplicateCheck && TryFindDuplicateMod(sources, location, out var duplicate, out var reason))
             throw new DuplicateModException(reason ?? $"Duplicate mod detected: {duplicate?.Name}");
@@ -256,7 +256,7 @@ public sealed class ModManager
             Id = id,
             Name = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(sources[0].InstalledName) : name.Trim(),
             Type = ClassifyMod(sources.Select(f => f.InstalledName)),
-            Location = location,
+            Location = sources[0].Location ?? location,
             Files = StoreFiles(id, sources),
             Enabled = markInstalled
         };
@@ -264,11 +264,12 @@ public sealed class ModManager
         if (markInstalled)
         {
             foreach (var file in entry.Files)
-                MarkManagedTarget(IndexKey(location, file.InstalledName), id);
+                MarkManagedTarget(IndexKey(FileLocation(entry, file), file.InstalledName), id);
         }
 
         Mods.Add(entry);
-        Log.Info($"Added mod '{entry.Name}' ({entry.Id}) to {LocationFolderName(location)}/: {string.Join(", ", entry.Files.Select(f => f.InstalledName))}");
+        var targetFolders = string.Join(" and ", entry.Files.Select(f => LocationFolderName(FileLocation(entry, f))).Distinct());
+        Log.Info($"Added mod '{entry.Name}' ({entry.Id}) to {targetFolders}/: {string.Join(", ", entry.Files.Select(f => f.InstalledName))}");
         return entry;
     }
 
@@ -298,7 +299,7 @@ public sealed class ModManager
         if (!IsRunnerConfigured)
             return keys;
 
-        foreach (var location in Enum.GetValues<ModLocation>())
+        foreach (var location in new[] { ModLocation.Mods, ModLocation.Plugins, ModLocation.Scripts })
         {
             var dir = FindTargetDirectory(Current.RunnerDirectory!, location, create: false);
             if (dir is null || !Directory.Exists(dir))
@@ -348,7 +349,7 @@ public sealed class ModManager
         }
     }
 
-    private static List<ModFileSource> NormalizeSources(IReadOnlyList<ModFileSource> files)
+    private static List<ModFileSource> NormalizeSources(IReadOnlyList<ModFileSource> files, ModLocation defaultLocation)
     {
         if (files.Count == 0)
             throw new ArgumentException("A mod needs at least one file.", nameof(files));
@@ -369,10 +370,11 @@ public sealed class ModManager
                 installedName = PathGuard.NormalizeRelative(file.InstalledName)
                                 ?? throw new InvalidOperationException($"'{file.InstalledName}' isn't a valid file name or path.");
 
-            if (result.Any(r => string.Equals(r.InstalledName, installedName, StringComparison.OrdinalIgnoreCase)))
+            var location = file.Location ?? defaultLocation;
+            if (result.Any(r => r.Location == location && string.Equals(r.InstalledName, installedName, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException($"Two files in this mod would be installed as '{installedName}'.");
 
-            result.Add(new ModFileSource(full, installedName));
+            result.Add(new ModFileSource(full, installedName, location));
         }
 
         return result;
@@ -387,10 +389,11 @@ public sealed class ModManager
         var stored = new List<ModFile>();
         foreach (var source in sources)
         {
-            var storedPath = PathGuard.CombineRelative(storeDir, source.InstalledName);
+            var storedName = $"{LocationFolderName(source.Location ?? ModLocation.Mods)}/{source.InstalledName}";
+            var storedPath = PathGuard.CombineRelative(storeDir, storedName);
             Directory.CreateDirectory(Path.GetDirectoryName(storedPath)!);
             File.Copy(source.SourcePath, storedPath, overwrite: true);
-            stored.Add(new ModFile { StoredPath = storedPath, InstalledName = source.InstalledName });
+            stored.Add(new ModFile { StoredPath = storedPath, InstalledName = source.InstalledName, Location = source.Location });
         }
 
         return stored;
@@ -421,9 +424,11 @@ public sealed class ModManager
 
         foreach (var file in files)
         {
-            foreach (var mod in Mods.Where(m => m.Location == location))
+            var fileLocation = file.Location ?? location;
+            foreach (var mod in Mods.Where(m => IncludesLocation(m, fileLocation)))
             {
-                if (mod.Files.Any(f => string.Equals(f.InstalledName, file.InstalledName, StringComparison.OrdinalIgnoreCase)))
+                if (mod.Files.Any(f => FileLocation(mod, f) == fileLocation &&
+                                       string.Equals(f.InstalledName, file.InstalledName, StringComparison.OrdinalIgnoreCase)))
                 {
                     duplicate = mod;
                     reason = $"A file named '{file.InstalledName}' is already part of '{mod.Name}'.";
@@ -528,28 +533,31 @@ public sealed class ModManager
         if (missing is not null)
             throw new FileNotFoundException($"Stored file '{missing.InstalledName}' is missing. The mod may be corrupted.", missing.StoredPath);
 
-        var installDir = GetTargetDirectory(mod.Location);
-
         // Check every file first so a conflict doesn't leave the mod half-installed.
         foreach (var file in mod.Files)
         {
+            var location = FileLocation(mod, file);
+            var installDir = GetTargetDirectory(location);
             var targetPath = PathGuard.CombineRelative(installDir, file.InstalledName);
-            if (File.Exists(targetPath) && !IsManagedTarget(IndexKey(mod.Location, file.InstalledName)))
-                throw new InvalidOperationException($"A file named '{file.InstalledName}' already exists in {LocationFolderName(mod.Location)}/ and is not managed by this tool. Move/rename it first.");
+            if (File.Exists(targetPath) && !IsManagedTarget(IndexKey(location, file.InstalledName)))
+                throw new InvalidOperationException($"A file named '{file.InstalledName}' already exists in {LocationFolderName(location)}/ and is not managed by this tool. Move/rename it first.");
         }
 
         foreach (var file in mod.Files)
         {
+            var location = FileLocation(mod, file);
+            var installDir = GetTargetDirectory(location);
             if (!PathGuard.IsInside(GetManagedModsDir(), file.StoredPath))
                 throw new InvalidOperationException($"'{file.InstalledName}' isn't stored in the manager's folder; remove and re-add the mod.");
             var target = PathGuard.CombineRelative(installDir, file.InstalledName);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file.StoredPath, target, overwrite: true);
-            MarkManagedTarget(IndexKey(mod.Location, file.InstalledName), mod.Id);
+            MarkManagedTarget(IndexKey(location, file.InstalledName), mod.Id);
         }
 
         mod.Enabled = true;
-        Log.Info($"Enabled '{mod.Name}' ({mod.Id}): copied {mod.Files.Count} file(s) into {installDir}");
+        var targetFolders = string.Join(" and ", mod.Files.Select(f => LocationFolderName(FileLocation(mod, f))).Distinct());
+        Log.Info($"Enabled '{mod.Name}' ({mod.Id}): copied {mod.Files.Count} file(s) into {targetFolders}");
     }
 
     public void DisableMod(string id)
@@ -563,10 +571,11 @@ public sealed class ModManager
             return;
         }
 
-        var installDir = FindTargetDirectory(Current.RunnerDirectory!, mod.Location, create: false);
         foreach (var file in mod.Files)
         {
-            var key = IndexKey(mod.Location, file.InstalledName);
+            var location = FileLocation(mod, file);
+            var installDir = FindTargetDirectory(Current.RunnerDirectory!, location, create: false);
+            var key = IndexKey(location, file.InstalledName);
             var targetPath = installDir is null || PathGuard.NormalizeRelative(file.InstalledName) is null
                 ? null
                 : PathGuard.CombineRelative(installDir, file.InstalledName);
@@ -635,7 +644,7 @@ public sealed class ModManager
         bool keepEnabled = true)
     {
         var mod = GetMod(modId);
-        var sources = NormalizeSources(files);
+        var sources = NormalizeSources(files, mod.Location);
 
         // Switching an installer-managed mod to manager-managed files: there is nothing of ours to remove first.
         var fromInstaller = mod.ManagedByInstaller;
@@ -652,14 +661,16 @@ public sealed class ModManager
         Directory.CreateDirectory(staging);
         var staged = sources.Select(s =>
         {
-            var path = PathGuard.CombineRelative(staging, s.InstalledName);
+            var stagedName = $"{LocationFolderName(s.Location ?? mod.Location)}/{s.InstalledName}";
+            var path = PathGuard.CombineRelative(staging, stagedName);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.Copy(s.SourcePath, path, overwrite: true);
-            return new ModFileSource(path, s.InstalledName);
+            return new ModFileSource(path, s.InstalledName, s.Location);
         }).ToList();
 
         DeleteStoredFiles(mod);
         mod.Files = StoreFiles(mod.Id, staged);
+        mod.Location = staged[0].Location ?? mod.Location;
         mod.Type = ClassifyMod(staged.Select(f => f.InstalledName));
         if (!string.IsNullOrWhiteSpace(name))
             mod.Name = name.Trim();
@@ -750,6 +761,17 @@ public sealed class ModManager
 
         return FindTargetDirectory(Current.RunnerDirectory!, location, create: false)
                ?? Path.Combine(Current.RunnerDirectory!, LocationFolderName(location));
+    }
+
+    public static ModLocation FileLocation(ModEntry mod, ModFile file) => file.Location ?? mod.Location;
+
+    public static bool IncludesLocation(ModEntry mod, ModLocation location)
+    {
+        if (mod.Files.Count > 0)
+            return mod.Files.Any(file => FileLocation(mod, file) == location);
+        if (mod.InstallerFiles.Count > 0)
+            return mod.InstallerFiles.Any(key => ParseIndexKey(key).Location == location);
+        return mod.Location == location;
     }
 
     public static string LocationFolderName(ModLocation location) => location switch

@@ -16,6 +16,7 @@ public sealed class ModFile
 {
     public required string StoredPath { get; set; }
     public required string InstalledName { get; set; }
+    public ModLocation? Location { get; set; }
 }
 
 public sealed class ModEntry

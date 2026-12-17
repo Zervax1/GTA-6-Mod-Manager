@@ -44,12 +44,11 @@ public partial class InstallFilesWindow : Window
             ConfirmButton.Content = "Update";
         }
 
-        DestinationPanel.IsVisible = !options.IsUpdate;
+        DestinationPanel.IsVisible = true;
 
         if (!string.IsNullOrWhiteSpace(options.RepoUrl))
         {
             RepoPanel.IsVisible = true;
-            RepoLinkText.Text = options.RepoUrl.Replace("https://", string.Empty);
             ToolTip.SetTip(RepoLinkButton, "Opens the repository in your browser");
         }
 
@@ -66,8 +65,17 @@ public partial class InstallFilesWindow : Window
         SearchBox.TextChanged += (_, _) => ApplySearch();
 
         // Type to search: typing anywhere outside a text field goes into the search box; Esc clears it.
+        AddHandler(PointerPressedEvent, OnWindowPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnWindowTextInput, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is TextBox)
+            return;
+
+        FocusManager?.ClearFocus();
     }
 
     private void OnWindowTextInput(object? sender, TextInputEventArgs e)
@@ -204,14 +212,9 @@ public partial class InstallFilesWindow : Window
 
     private void UpdateDestinationUi()
     {
-        MarkSelected(ModsDestButton, _location == ModLocation.Mods);
-        MarkSelected(PluginsDestButton, _location == ModLocation.Plugins);
-        MarkSelected(ScriptsDestButton, _location == ModLocation.Scripts);
-
-        var recommended = ModClassifier.RecommendedExtension(_location, _options.FileKind);
         var folder = ModManager.LocationFolderName(_location);
         RecommendText.Text =
-            $"{recommended} files are recommended for {folder}/. Everything in the download is listed, and ticked files keep their folders. " +
+            $"Each file shows its destination. Select files or folders, then choose a destination above to move them. Clear Keep folder structure to place files directly in {folder}/. " +
             "Rename anything with its Rename button, F2 or a double-click. Tip: Ctrl/Shift-click to select several rows, then tick one (or press Space) to tick them all." +
             (_location != ModLocation.Mods && !_options.ViseInstalled
                 ? $" Note: VISE isn't installed in this runner, so files in {folder}/ won't load until it is."
@@ -220,24 +223,24 @@ public partial class InstallFilesWindow : Window
         UpdateCount();
     }
 
-    private static void MarkSelected(Button button, bool selected)
-    {
-        if (selected && !button.Classes.Contains("selected"))
-            button.Classes.Add("selected");
-        else if (!selected)
-            button.Classes.Remove("selected");
-    }
-
     private void OnDestinationClick(object? sender, RoutedEventArgs e)
     {
-        _location = ReferenceEquals(sender, PluginsDestButton)
-            ? ModLocation.Plugins
-            : ReferenceEquals(sender, ScriptsDestButton) ? ModLocation.Scripts : ModLocation.Mods;
+        var location = ReferenceEquals(sender, ModsDestButton)
+            ? ModLocation.Mods
+            : ReferenceEquals(sender, PluginsDestButton) ? ModLocation.Plugins : ModLocation.Scripts;
+        var selected = SelectedRows;
+        if (selected.Count == 0)
+        {
+            ShowError("Select one or more files or folders to move first.");
+            return;
+        }
 
-        // In place: no re-reading the download, no rebuilding the tree, so it's instant.
-        foreach (var root in _roots)
-            root.ApplyLocation(_location, _options.FileKind);
+        foreach (var item in selected)
+            item.SetLocation(location, _options.FileKind);
+
+        _location = location;
         UpdateDestinationUi();
+        ErrorText.IsVisible = false;
     }
 
     private IEnumerable<InstallFileItemViewModel> AllFiles => _roots.SelectMany(r => r.Files);
@@ -342,21 +345,22 @@ public partial class InstallFilesWindow : Window
         var selections = new List<InstallSelection>();
         foreach (var item in AllFiles.Where(i => i.IsChecked == true))
         {
-            // Files keep the folders they're in (with any renames), relative to what the list shows at the top.
-            var relativePath = Gta6ModManager.Core.Infrastructure.PathGuard.NormalizeRelative(item.RelativePath);
+            var installPath = KeepFolderStructureCheckBox.IsChecked == true ? item.RelativePath : item.CommittedName;
+            var relativePath = Gta6ModManager.Core.Infrastructure.PathGuard.NormalizeRelative(installPath);
             if (relativePath is null)
             {
-                ShowError($"'{item.RelativePath}' is not a valid file path.");
+                ShowError($"'{installPath}' is not a valid file path.");
                 return;
             }
 
-            if (selections.Any(s => string.Equals(s.InstalledFileName, relativePath, StringComparison.OrdinalIgnoreCase)))
+            if (selections.Any(s => s.Location == item.Location &&
+                                    string.Equals(s.InstalledFileName, relativePath, StringComparison.OrdinalIgnoreCase)))
             {
                 ShowError($"Two selected files would be installed as '{relativePath}'. Deselect one or rename it.");
                 return;
             }
 
-            selections.Add(new InstallSelection(item.Path, relativePath));
+            selections.Add(new InstallSelection(item.Path, relativePath, item.Location));
         }
 
         if (selections.Count == 0)

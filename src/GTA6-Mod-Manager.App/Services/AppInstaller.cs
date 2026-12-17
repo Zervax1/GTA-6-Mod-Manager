@@ -30,7 +30,7 @@ public static class AppInstaller
     private const string ManifestName = "install.json";
 
     public static string Version =>
-        typeof(AppInstaller).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.1.5";
+        typeof(AppInstaller).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.2.0";
 
     public static string InstallDirectory => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", FolderName)
@@ -287,6 +287,7 @@ public static class AppInstaller
 
     private static string LinuxDesktopFileName => $"{FolderName}.desktop";
     private static string LinuxLauncherPath => Path.Combine(LinuxDataHome, "applications", LinuxDesktopFileName);
+    private static string LinuxDefaultLauncherPath => Path.Combine(Home, ".local", "share", "applications", LinuxDesktopFileName);
     private static string LinuxCommandLink => Path.Combine(Home, ".local", "bin", CommandName);
 
     // Every path the installer can create; uninstalling deletes nothing outside this list.
@@ -307,6 +308,7 @@ public static class AppInstaller
         else
         {
             paths.Add(LinuxLauncherPath);
+            paths.Add(LinuxDefaultLauncherPath);
             if (LinuxDesktopDirectory() is { } desktop)
                 paths.Add(Path.Combine(desktop, LinuxDesktopFileName));
             // The command is only removed while it is still a link (see InstallLinux).
@@ -349,7 +351,11 @@ public static class AppInstaller
         // there (a damaged or edited manifest) is ignored, so uninstalling can never delete other files.
         var known = KnownInstallPaths();
         progress("Removing shortcuts and files…");
-        foreach (var file in manifest.Files.Append(ManifestPath).Distinct(PathComparer))
+        var filesToRemove = manifest.Files.Append(ManifestPath);
+        if (!OperatingSystem.IsWindows())
+            filesToRemove = filesToRemove.Append(LinuxLauncherPath).Append(LinuxDefaultLauncherPath);
+
+        foreach (var file in filesToRemove.Distinct(PathComparer))
         {
             if (!known.Contains(file))
                 continue;
@@ -380,8 +386,13 @@ public static class AppInstaller
 
         if (!OperatingSystem.IsWindows())
         {
-            var dataHome = LinuxDataHome;
-            RunQuietly("update-desktop-database", Path.Combine(dataHome, "applications"));
+            var applicationsDirectories = new[]
+            {
+                Path.Combine(LinuxDataHome, "applications"),
+                Path.Combine(Home, ".local", "share", "applications")
+            }.Distinct(PathComparer);
+            foreach (var applicationsDirectory in applicationsDirectories)
+                RunQuietly("update-desktop-database", applicationsDirectory);
         }
 
         var dir = InstallDirectory; // the fixed location, not install.json's copy of it

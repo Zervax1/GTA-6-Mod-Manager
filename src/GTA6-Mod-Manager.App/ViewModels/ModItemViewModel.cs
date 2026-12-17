@@ -15,7 +15,7 @@ public sealed record ModFileItemViewModel(string Name, string InstalledPath, str
 // One mod in the library list, shown as a folder that expands to the files installed with it.
 public partial class ModItemViewModel : ObservableObject
 {
-    public ModItemViewModel(ModEntry entry, string? targetDirectory, bool isExpanded, Func<ModLocation, string?>? directoryFor = null)
+    public ModItemViewModel(ModEntry entry, string? targetDirectory, bool isExpanded, ModLocation selectedLocation, Func<ModLocation, string?>? directoryFor = null)
     {
         ManagedByInstaller = entry.ManagedByInstaller;
         Id = entry.Id;
@@ -34,22 +34,24 @@ public partial class ModItemViewModel : ObservableObject
         UpdateStatus = entry.UpdateStatus;
         _isExpanded = isExpanded;
 
-        Files = entry.Files.Select(f =>
+        Files = entry.Files.Where(f => ModManager.FileLocation(entry, f) == selectedLocation).Select(f =>
         {
-            var installedPath = targetDirectory is null ? f.InstalledName : Path.Combine(targetDirectory, f.InstalledName);
+            var fileLocation = ModManager.FileLocation(entry, f);
+            var fileDirectory = directoryFor?.Invoke(fileLocation) ?? targetDirectory;
+            var installedPath = fileDirectory is null ? f.InstalledName : Path.Combine(fileDirectory, f.InstalledName);
             var stored = new FileInfo(f.StoredPath);
             return new ModFileItemViewModel(
                 f.InstalledName,
                 installedPath,
                 stored.Exists ? FormatSize(stored.Length) : "missing",
-                targetDirectory is not null && File.Exists(installedPath),
+                fileDirectory is not null && File.Exists(installedPath),
                 !stored.Exists);
         }).ToList();
 
         // Installer-managed mods have no stored copies: list what their installer put in place.
         if (entry.ManagedByInstaller)
         {
-            Files = entry.InstallerFiles.Select(key =>
+            Files = entry.InstallerFiles.Where(key => ModManager.ParseIndexKey(key).Location == selectedLocation).Select(key =>
             {
                 var (location, fileName) = ModManager.ParseIndexKey(key);
                 var dir = directoryFor?.Invoke(location);

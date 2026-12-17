@@ -6,7 +6,7 @@ using Gta6ModManager.Core.Services;
 namespace Gta6ModManager.App.ViewModels;
 
 // InstalledFileName is a path relative to the destination folder, e.g. "MyMod/config/settings.ini".
-public sealed record InstallSelection(string SourcePath, string InstalledFileName);
+public sealed record InstallSelection(string SourcePath, string InstalledFileName, ModLocation Location);
 
 // What the install dialog returns: the files, grouped as one mod, and where they go.
 public sealed record InstallRequest(string Name, ModLocation Location, IReadOnlyList<InstallSelection> Files);
@@ -56,6 +56,8 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     }
 
     public string Path { get; }
+    public ModLocation Location { get; private set; }
+    public string LocationLabel => ModManager.LocationFolderName(Location);
     public string OriginalName { get; }
     public bool IsFolder { get; }
     public bool IsFile => !IsFolder;
@@ -111,6 +113,7 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     // so switching mods/ plugins/ scripts/ stays instant even for big downloads.
     public void ApplyLocation(ModLocation location, ModFileKind fileKind)
     {
+        Location = location;
         if (IsFolder)
         {
             foreach (var child in Children)
@@ -123,6 +126,16 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
         _syncing = true;
         IsChecked = ModClassifier.IsDefaultInstallFile(Path, location, fileKind);
         _syncing = false;
+    }
+
+    public void SetLocation(ModLocation location, ModFileKind fileKind)
+    {
+        Location = location;
+        OnPropertyChanged(nameof(LocationLabel));
+        if (IsFile)
+            IsRecommended = ModClassifier.IsRecommendedInstallFile(Path, location, fileKind);
+        foreach (var child in Children)
+            child.SetLocation(location, fileKind);
     }
 
     public void BeginRename()

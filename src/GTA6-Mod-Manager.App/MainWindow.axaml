@@ -26,8 +26,6 @@
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <Button Classes="primary" Content="{Binding AppUpdateButtonText}" IsVisible="{Binding IsAppUpdateAvailable}"
                 Click="OnAppUpdateClick" ToolTip.Tip="A new version of GTA 6 Mod Manager is available" />
-        <Button Classes="secondary" Classes.selected="{Binding IsBrowsing}" Content="{Binding BrowseButtonText}"
-                Command="{Binding ToggleBrowseCommand}" ToolTip.Tip="Browse the mod catalogue at portwatch-vi.xyz" />
         <Button Classes="secondary" Content="Refresh" Command="{Binding RefreshCommand}"
                 ToolTip.Tip="Reload and look for new files in the runner's mods, plugins and scripts folders" />
         <Button Classes="secondary" Name="SettingsButton" ToolTip.Tip="App settings">
@@ -36,6 +34,8 @@
             <TextBlock Text="Settings" Foreground="{DynamicResource SecondaryText}" />
           </StackPanel>
         </Button>
+        <Button Classes="secondary" Classes.selected="{Binding IsBrowsing}" Content="{Binding BrowseButtonText}"
+                Command="{Binding ToggleBrowseCommand}" ToolTip.Tip="Browse the mod catalogue at portwatch-vi.xyz" />
         <Button Classes="primary" Name="AddModButton" Content="＋  Add Mod" />
       </StackPanel>
     </Grid>

@@ -172,7 +172,7 @@ public partial class SettingsWindow : Window
         finally { CheckUpdatesButton.IsEnabled = true; }
     }
 
-    private async void OnAppUpdateClick(object? sender, RoutedEventArgs e) => await MainWindow.ConfirmAndUpdateAppAsync(this, _vm);
+    private async void OnAppUpdateClick(object? sender, RoutedEventArgs e) => await _vm.UpdateAppAsync();
 
     private async void OnAutoUpdateChanged(object? sender, RoutedEventArgs e)
     {

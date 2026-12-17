@@ -16,6 +16,14 @@ public partial class MainWindow : Window
 
     private TextBox ActiveSearchBox => _vm.IsBrowsing ? BrowseSearchBox : LibrarySearchBox;
 
+    private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is TextBox)
+            return;
+
+        FocusManager?.ClearFocus();
+    }
+
     private void OnWindowTextInput(object? sender, TextInputEventArgs e)
     {
         // Leave text fields, and plain spaces (they press the focused button), alone.
@@ -56,6 +64,7 @@ public partial class MainWindow : Window
         SettingsButton.Click += OnSettingsClick;
 
         // Type to search: typing anywhere outside a text field goes into the visible search box.
+        AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnWindowTextInput, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         _vm.GitHubLimitWarning += OnGitHubLimitWarning;
@@ -454,23 +463,7 @@ public partial class MainWindow : Window
 
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => ShowSettings();
 
-    private async void OnAppUpdateClick(object? sender, RoutedEventArgs e) => await ConfirmAndUpdateAppAsync(this, _vm);
-
-    // Shared with Settings: the app closes and reopens on the new version.
-    public static async Task ConfirmAndUpdateAppAsync(Window owner, MainWindowViewModel vm)
-    {
-        if (vm.AvailableAppUpdate is not { } update)
-            return;
-
-        var confirm = new ConfirmWindow(
-            $"Update to {update.Version}?",
-            $"GTA 6 Mod Manager will download version {update.Version}, close, and reopen on the new version. " +
-            "Your profiles, mods and settings are kept.",
-            "Update now",
-            "Later");
-        if (await confirm.ShowDialog<bool?>(owner) == true)
-            await vm.UpdateAppAsync();
-    }
+    private async void OnAppUpdateClick(object? sender, RoutedEventArgs e) => await _vm.UpdateAppAsync();
 
     private void OnModRowTapped(object? sender, Avalonia.Input.TappedEventArgs e)
     {

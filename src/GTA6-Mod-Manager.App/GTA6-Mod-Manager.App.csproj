@@ -14,7 +14,7 @@
     <AssemblyName>GTA6-Mod-Manager</AssemblyName>
     <RootNamespace>Gta6ModManager.App</RootNamespace>
     <Product>GTA 6 Mod Manager</Product>
-    <Version>0.1.5</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <!-- Standalone executables (see build.sh / build.ps1): one file that needs no .NET install.

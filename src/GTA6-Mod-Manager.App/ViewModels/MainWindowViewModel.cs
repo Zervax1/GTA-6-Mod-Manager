@@ -716,7 +716,7 @@ public partial class MainWindowViewModel : ObservableObject
             }
 
             await _manager.SaveAsync();
-            ShowLocation(request.Location);
+            ShowLocation(request.Files.FirstOrDefault()?.Location ?? request.Location);
             Refresh();
             SetStatus($"Added '{mod.Name}' ({mod.Files.Count} file(s)).{note}", note.Length > 0 ? "error" : "success");
         }
@@ -728,7 +728,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private static List<ModFileSource> ToSources(IEnumerable<InstallSelection> selections) =>
-        selections.Select(s => new ModFileSource(s.SourcePath, s.InstalledFileName)).ToList();
+        selections.Select(s => new ModFileSource(s.SourcePath, s.InstalledFileName, s.Location)).ToList();
 
     public async Task<ReleaseSelectionContext?> FetchReleaseFromUrlAsync(string url, string? name)
     {
@@ -1025,7 +1025,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // Enable/Disable All act on the tab being shown.
-    [RelayCommand]
+        [RelayCommand]
     private async Task EnableAllAsync()
     {
         if (!_manager.IsRunnerConfigured)
@@ -1035,9 +1035,9 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         var errors = 0;
-        foreach (var mod in _manager.ListMods().Where(m => !m.Enabled && m.Location == SelectedLocation).ToList())
+        foreach (var mod in _manager.ListMods().Where(m => !m.Enabled && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
         {
-            try { _manager.EnableMod(mod.Id); }
+                try { _manager.EnableMod(mod.Id); }
             catch { errors++; }
         }
         await _manager.SaveAsync();
@@ -1046,9 +1046,9 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task DisableAllAsync()
+        private async Task DisableAllAsync()
     {
-        foreach (var mod in _manager.ListMods().Where(m => m.Enabled && m.Location == SelectedLocation).ToList())
+        foreach (var mod in _manager.ListMods().Where(m => m.Enabled && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
         {
             try { _manager.DisableMod(mod.Id); }
             catch { /* ignore */ }
@@ -1066,7 +1066,7 @@ public partial class MainWindowViewModel : ObservableObject
     // GitHub calls only: GitLab, Codeberg and git.gtahub.st don't share GitHub's 60-an-hour limit.
     // Repos checked in the last few minutes are answered from the cache and cost nothing.
     public int CountApiCallsNeeded() =>
-        _manager.ListMods().Where(m => m.HasGitHubLink && RepoHosts.IsGitHub(m.RepoHost))
+            _manager.ListMods().Where(m => m.HasGitHubLink && RepoHosts.IsGitHub(m.RepoHost))
             .GroupBy(RepoKey, StringComparer.OrdinalIgnoreCase)
             .Count(g => !GitHubReleaseService.HasFreshLatestRelease(g.First().RepoHost, g.First().GitHubOwner!, g.First().GitHubRepo!));
 
@@ -1258,9 +1258,9 @@ public partial class MainWindowViewModel : ObservableObject
         RefreshThemeSelection();
 
         var all = _manager.ListMods();
-        ModsCount = all.Count(m => m.Location == ModLocation.Mods);
-        PluginsCount = all.Count(m => m.Location == ModLocation.Plugins);
-        ScriptsCount = all.Count(m => m.Location == ModLocation.Scripts);
+        ModsCount = all.Count(m => ModManager.IncludesLocation(m, ModLocation.Mods));
+        PluginsCount = all.Count(m => ModManager.IncludesLocation(m, ModLocation.Plugins));
+        ScriptsCount = all.Count(m => ModManager.IncludesLocation(m, ModLocation.Scripts));
         OnPropertyChanged(nameof(ShowViseTabs));
 
         if (!ShowViseTabs && SelectedLocation != ModLocation.Mods)
@@ -1305,8 +1305,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         var search = LibrarySearchText.Trim();
         Mods.Clear();
-        foreach (var entry in all.Where(m => m.Location == SelectedLocation && (search.Length == 0 || MatchesSearch(m, search))))
-            Mods.Add(new ModItemViewModel(entry, targetDir, _expandedModIds.Contains(entry.Id),
+        foreach (var entry in all.Where(m => ModManager.IncludesLocation(m, SelectedLocation) && (search.Length == 0 || MatchesSearch(m, search))))
+            Mods.Add(new ModItemViewModel(entry, targetDir, _expandedModIds.Contains(entry.Id), SelectedLocation,
                 location => IsRunnerConfigured ? _manager.TargetDirectoryDisplay(location) : null));
 
         OnPropertyChanged(nameof(HasMods));

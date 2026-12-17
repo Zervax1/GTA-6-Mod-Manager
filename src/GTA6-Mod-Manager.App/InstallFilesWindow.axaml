@@ -24,17 +24,20 @@
         <TextBox x:Name="NameBox" Watermark="Name shown in your library" />
       </StackPanel>
       <StackPanel x:Name="DestinationPanel" Grid.Column="1" Spacing="6" IsVisible="False">
-        <TextBlock Classes="section" Text="INSTALL TO"/>
+        <TextBlock Classes="section" Text="MOVE SELECTED FILES TO"/>
         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" Width="330">
-          <Button x:Name="ModsDestButton" Classes="platform-toggle" Content="mods/" Click="OnDestinationClick" />
-          <Button x:Name="PluginsDestButton" Grid.Column="1" Classes="platform-toggle" Content="plugins/" Click="OnDestinationClick" />
-          <Button x:Name="ScriptsDestButton" Grid.Column="2" Classes="platform-toggle" Content="scripts/" Click="OnDestinationClick" />
+          <Button x:Name="ModsDestButton" Classes="platform-toggle" Content="Mods" Click="OnDestinationClick" />
+          <Button x:Name="PluginsDestButton" Grid.Column="1" Classes="platform-toggle" Content="Plugins" Click="OnDestinationClick" />
+          <Button x:Name="ScriptsDestButton" Grid.Column="2" Classes="platform-toggle" Content="Scripts" Click="OnDestinationClick" />
         </Grid>
       </StackPanel>
     </Grid>
 
     <Border Grid.Row="2" Classes="card" Padding="14,10" Margin="0,0,0,10" BorderBrush="{DynamicResource Accent}">
-      <TextBlock x:Name="RecommendText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
+      <StackPanel Spacing="6">
+        <TextBlock x:Name="RecommendText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
+        <CheckBox x:Name="KeepFolderStructureCheckBox" Content="Keep folder structure" IsChecked="True" />
+      </StackPanel>
     </Border>
 
     <!-- The install section of the mod's README, when the repository has one. -->
@@ -69,7 +72,7 @@
         </TreeView.Styles>
         <TreeView.ItemTemplate>
           <TreeDataTemplate x:DataType="vm:InstallFileItemViewModel" ItemsSource="{Binding Children}">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30">
               <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" MinWidth="0"
                         Click="OnItemCheckClick" />
               <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
@@ -84,10 +87,12 @@
                          AttachedToVisualTree="OnRenameBoxAttached" ToolTip.Tip="Enter to keep, Esc to cancel" />
                 <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11" IsVisible="{Binding HasDetail}"/>
               </StackPanel>
-              <Border Grid.Column="3" Classes="badge" IsVisible="{Binding IsRecommended}">
+              <TextBlock Grid.Column="3" Text="{Binding LocationLabel}" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                         IsVisible="{Binding IsFile}" />
+              <Border Grid.Column="4" Classes="badge" IsVisible="{Binding IsRecommended}">
                 <TextBlock Text="Recommended" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
               </Border>
-              <Button Grid.Column="4" Classes="secondary small" Content="Rename" VerticalAlignment="Center"
+              <Button Grid.Column="5" Classes="secondary small" Content="Rename" VerticalAlignment="Center"
                       IsVisible="{Binding IsNotRenaming}" Click="OnRenameClick" ToolTip.Tip="Rename (F2, or double-click the name)" />
             </Grid>
           </TreeDataTemplate>
@@ -99,11 +104,9 @@
       <StackPanel VerticalAlignment="Center" Spacing="4">
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" IsVisible="False" TextWrapping="Wrap" />
         <!-- Bottom-left: the mod's repository, whose README usually says which files are needed. -->
-        <StackPanel x:Name="RepoPanel" Spacing="2" IsVisible="False">
-          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Not sure which files you need? Read the README at" />
-          <Button x:Name="RepoLinkButton" Classes="link" FontSize="12" HorizontalAlignment="Left" Click="OnRepoLinkClick">
-            <TextBlock x:Name="RepoLinkText" TextWrapping="Wrap" />
-          </Button>
+        <StackPanel x:Name="RepoPanel" Orientation="Horizontal" Spacing="4" IsVisible="False">
+          <TextBlock Classes="muted" FontSize="12" Text="Not sure which files you need? Read the" VerticalAlignment="Center" />
+          <Button x:Name="RepoLinkButton" Classes="link" FontSize="12" Content="README" Click="OnRepoLinkClick" />
         </StackPanel>
       </StackPanel>
       <Button Grid.Column="1" Classes="secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
