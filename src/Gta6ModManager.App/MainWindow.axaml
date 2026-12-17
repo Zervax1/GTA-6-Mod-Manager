@@ -1,0 +1,154 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Gta6ModManager.App.ViewModels"
+        x:Class="Gta6ModManager.App.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="GTA 6 Mod Manager"
+        Width="1180"
+        Height="760"
+        MinWidth="980"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28" >
+    <!-- Header -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,22">
+      <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Background="#2A214A" BorderBrush="#5E46C9" BorderThickness="1" CornerRadius="12" Padding="10,8">
+            <TextBlock Text="VI" FontSize="16" FontWeight="Bold" Foreground="#C9BDFF"/>
+          </Border>
+          <TextBlock Classes="h1" Text="GTA 6 Mod Manager" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBlock Classes="subtle" FontSize="14"
+                   Text="Manage .asi plugins, .dll mods, and script files with a clean, safe workflow."/>
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Button Classes="secondary" Content="Refresh" Command="{Binding RefreshCommand}" />
+        <Button Classes="primary" Name="AddModsButton" Content="＋  Add Mods" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Top cards -->
+    <Grid Grid.Row="1" ColumnDefinitions="2*,*" ColumnSpacing="16" Margin="0,0,0,16">
+      <Border Classes="card">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="6">
+            <TextBlock Text="GAME DIRECTORY" Foreground="#9AA4BA" FontSize="12" FontWeight="SemiBold" LetterSpacing="1"/>
+            <TextBlock Text="{Binding GameDirectory}" FontSize="16" Foreground="#F2F5FB" TextWrapping="Wrap"/>
+            <TextBlock Classes="subtle" FontSize="12" Text="Set this to your GTA 6 install folder (or Proton prefix game folder on Linux)." />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="secondary" Name="BrowseGameButton" Content="Browse Folder" VerticalAlignment="Top"/>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+        <Border Classes="stat">
+          <StackPanel Spacing="4">
+            <TextBlock Text="TOTAL" Foreground="#9AA4BA" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding TotalMods}" FontSize="28" FontWeight="Bold" Foreground="#F5F7FF"/>
+            <TextBlock Text="mods" Classes="subtle" FontSize="12"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="stat">
+          <StackPanel Spacing="4">
+            <TextBlock Text="ENABLED" Foreground="#9AA4BA" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding EnabledMods}" FontSize="28" FontWeight="Bold" Foreground="#62E3A1"/>
+            <TextBlock Text="active" Classes="subtle" FontSize="12"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="stat">
+          <StackPanel Spacing="4">
+            <TextBlock Text="DISABLED" Foreground="#9AA4BA" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding DisabledMods}" FontSize="28" FontWeight="Bold" Foreground="#FFBE7A"/>
+            <TextBlock Text="idle" Classes="subtle" FontSize="12"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Main content -->
+    <Border Grid.Row="2" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,18,20,14">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Mod Library" FontSize="20" FontWeight="SemiBold" Foreground="#F3F6FC"/>
+            <TextBlock Classes="subtle" Text="Enable a mod to copy it into the game folder. Disable to remove the managed copy."/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button Classes="secondary" Content="Enable All" Command="{Binding EnableAllCommand}" />
+            <Button Classes="secondary" Content="Disable All" Command="{Binding DisableAllCommand}" />
+          </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="#2A3040" Margin="0,0,0,0"/>
+
+        <Grid Grid.Row="1">
+          <!-- Empty state -->
+          <StackPanel IsVisible="{Binding !Mods.Count}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="40">
+            <TextBlock Text="No mods yet" FontSize="24" FontWeight="SemiBold" Foreground="#E8ECF7" HorizontalAlignment="Center"/>
+            <TextBlock Classes="subtle" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center"
+                       Text="Click “Add Mods” to import .asi, .dll, or script files.&#x0a;They’ll be stored safely and only copied into the game when enabled."/>
+            <Button Classes="primary" Name="EmptyAddModsButton" Content="Add your first mod" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+          </StackPanel>
+
+          <ScrollViewer IsVisible="{Binding Mods.Count}">
+            <ItemsControl ItemsSource="{Binding Mods}" Margin="14">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ModItemViewModel">
+                  <Border Background="#141926" BorderBrush="#2A3144" BorderThickness="1" CornerRadius="14" Padding="16" Margin="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                      <Border Width="44" Height="44" CornerRadius="12" Background="#25203A" BorderBrush="#4A3B7A" BorderThickness="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Type}" Foreground="#D6CCFF" FontSize="10" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                      </Border>
+
+                      <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                          <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" Foreground="#F2F5FB"/>
+                          <Border Classes="pill" Background="#1E2638" BorderBrush="#34405A" BorderThickness="1">
+                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontSize="12" FontWeight="SemiBold"/>
+                          </Border>
+                        </StackPanel>
+                        <TextBlock Classes="subtle" FontSize="13">
+                          <Run Text="{Binding FileName}" />
+                          <Run Text="  •  " />
+                          <Run Text="{Binding Type}" />
+                          <Run Text="  •  ID " />
+                          <Run Text="{Binding Id}" />
+                        </TextBlock>
+                        <TextBlock Classes="subtle" FontSize="12" Text="{Binding SourcePath}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Button Classes="secondary"
+                                Content="{Binding ToggleLabel}"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleModCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Classes="danger"
+                                Content="Remove"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveModCommand}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- Status bar -->
+    <Border Grid.Row="3" Margin="0,14,0,0" Background="#141824" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="12" Padding="14,10">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" Background="#7C5CFF"/>
+        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Foreground="#DCE3F2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="{Binding ConfigPath}" Foreground="#7F8AA3" FontSize="12" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
