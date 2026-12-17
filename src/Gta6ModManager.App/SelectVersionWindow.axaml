@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Gta6ModManager.App.ViewModels"
+        x:Class="Gta6ModManager.App.SelectVersionWindow"
+        Title="Change Version"
+        Width="760"
+        Height="620"
+        MinWidth="560"
+        MinHeight="420"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="24">
+    <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,16">
+      <TextBlock x:Name="HeaderText" Text="Change version" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+      <TextBlock x:Name="SubtitleText" Classes="muted" FontSize="13" TextWrapping="Wrap"
+                 Text="Pick the release to install. Its files replace this mod's current files."/>
+      <CheckBox x:Name="PrereleaseBox" Content="Show pre-releases" FontSize="12" IsCheckedChanged="OnPrereleaseChanged"/>
+    </StackPanel>
+
+    <ListBox x:Name="ReleasesList" Grid.Row="1" SelectionMode="Single" DoubleTapped="OnListDoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ReleaseItemViewModel">
+          <StackPanel Spacing="3" Margin="6,4">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{Binding Tag}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+              <Border Classes="badge" IsVisible="{Binding IsInstalled}" Background="{DynamicResource AccentSoft}">
+                <TextBlock Text="Installed" FontSize="11" Foreground="{DynamicResource Accent}"/>
+              </Border>
+              <Border Classes="badge" IsVisible="{Binding IsLatestStable}">
+                <TextBlock Text="Latest" FontSize="11" Classes="success"/>
+              </Border>
+              <Border Classes="badge" IsVisible="{Binding IsPrerelease}">
+                <TextBlock Text="Pre-release" FontSize="11" Classes="warning"/>
+              </Border>
+              <TextBlock Text="{Binding Title}" IsVisible="{Binding HasTitle}" Classes="muted" FontSize="12"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+            </StackPanel>
+            <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11"/>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
+      <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" VerticalAlignment="Center"
+                 IsVisible="False" TextWrapping="Wrap"/>
+      <Button Grid.Column="1" Classes="secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
+      <Button Grid.Column="2" Classes="primary" Content="Choose files" MinWidth="130" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
+    </Grid>
+  </Grid>
+</Window>

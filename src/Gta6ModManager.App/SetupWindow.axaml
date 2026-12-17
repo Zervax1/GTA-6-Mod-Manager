@@ -1,0 +1,69 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Gta6ModManager.App.SetupWindow"
+        Title="GTA 6 Mod Manager Setup"
+        Icon="/Assets/icon-1024.png"
+        Width="640"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBg}">
+
+  <StackPanel Margin="28" Spacing="18">
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <Image Source="/Assets/icon-1024.png" Width="64" Height="64" RenderOptions.BitmapInterpolationMode="HighQuality" />
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+        <TextBlock x:Name="HeaderText" Text="Install GTA 6 Mod Manager" FontSize="24" FontWeight="Bold" />
+        <TextBlock x:Name="VersionText" Classes="muted" FontSize="12" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Install -->
+    <StackPanel x:Name="InstallPanel" Spacing="14">
+      <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
+                 Text="Installs for your user account only, so no administrator password is needed. Your profiles and mods are kept when you update or reinstall." />
+
+      <Border Classes="card" Padding="14,12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="section" Text="INSTALL LOCATION" />
+          <TextBlock x:Name="LocationText" FontSize="13" TextWrapping="Wrap" />
+          <TextBlock x:Name="ExtrasText" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="ExistingBanner" Classes="card" Padding="14,10" BorderBrush="{DynamicResource Accent}" IsVisible="False">
+        <TextBlock x:Name="ExistingText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
+      </Border>
+
+      <StackPanel Spacing="6">
+        <CheckBox x:Name="DesktopBox" Content="Create a desktop shortcut" />
+        <CheckBox x:Name="CommandBox" Content="Add the gta6-mod-manager command (~/.local/bin)" IsChecked="True" />
+        <CheckBox x:Name="LaunchBox" Content="Open GTA 6 Mod Manager when setup finishes" IsChecked="True" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Uninstall -->
+    <StackPanel x:Name="UninstallPanel" Spacing="14" IsVisible="False">
+      <TextBlock x:Name="UninstallIntro" FontSize="13" TextWrapping="Wrap"
+                 Text="This removes the app, its shortcuts and its launcher entry." />
+      <Border Classes="card" Padding="14,12">
+        <StackPanel Spacing="8">
+          <CheckBox x:Name="DeleteDataBox" Content="Also delete my settings, profiles, stored mod copies and cache"
+                    IsCheckedChanged="OnDeleteDataChanged" />
+          <CheckBox x:Name="RemoveModsBox" Margin="26,0,0,0" IsEnabled="False"
+                    Content="…and remove the mods this app installed from my runner folders" />
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="Leave these unticked to keep everything for a later reinstall. Your game and runner folders are never deleted." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <TextBlock x:Name="ProgressText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" IsVisible="False" />
+    <TextBlock x:Name="ErrorText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource ErrorText}" IsVisible="False" />
+
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
+      <Button x:Name="ActionButton" Classes="primary" Content="Install" MinWidth="130" HorizontalContentAlignment="Center" Click="OnActionClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

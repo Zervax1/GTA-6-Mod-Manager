@@ -1,13 +1,64 @@
+using System.Text.Json.Serialization;
+
 namespace Gta6ModManager.Core.Models;
+
+// Where in the runner a mod's files are installed. Plugins and Scripts are VISE folders.
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ModLocation
+{
+    Mods,
+    Plugins,
+    Scripts
+}
+
+// One file belonging to a mod: the manager's stored copy, and the name it gets in the target folder.
+public sealed class ModFile
+{
+    public required string StoredPath { get; set; }
+    public required string InstalledName { get; set; }
+}
 
 public sealed class ModEntry
 {
     public required string Id { get; init; }
     public required string Name { get; set; }
-    public required string SourcePath { get; set; }
     public required ModType Type { get; set; }
+    public ModLocation Location { get; set; } = ModLocation.Mods;
+    public List<ModFile> Files { get; set; } = new();
     public bool Enabled { get; set; }
     public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.UtcNow;
-    public string? InstalledFileName { get; set; }
     public string? Notes { get; set; }
+
+    // Installed by the mod's own installer script rather than by copying files, so the manager
+    // tracks it (name, GitHub link, updates) but can't enable, disable or uninstall its files.
+    public bool ManagedByInstaller { get; set; }
+
+    // Files that appeared in mods/, plugins/ or scripts/ while the installer ran (index keys, e.g. "x.dll", "plugins/y.asi").
+    // The folder scan leaves these alone, and removing the mod deletes them.
+    public List<string> InstallerFiles { get; set; } = new();
+
+    // GitHub tracking is now part of the mod itself.
+    public string? GitHubOwner { get; set; }
+    public string? GitHubRepo { get; set; }
+    public string? GitHubRepoUrl { get; set; }
+    public string? DownloadedTag { get; set; }
+    public string? DownloadedAssetName { get; set; }
+    public bool GithubHasAssets { get; set; }
+    public string? LatestTag { get; set; }
+    public string? LatestReleaseUrl { get; set; }
+    public GitHubUpdateStatus UpdateStatus { get; set; } = GitHubUpdateStatus.Unknown;
+    public DateTimeOffset? LastCheckedAt { get; set; }
+    public string? LastError { get; set; }
+
+    // Legacy single-file fields, only read to migrate older config files into Files.
+    [JsonPropertyName("sourcePath")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacySourcePath { get; set; }
+
+    [JsonPropertyName("installedFileName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyInstalledFileName { get; set; }
+
+    [JsonIgnore]
+    public bool HasGitHubLink => !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
 }

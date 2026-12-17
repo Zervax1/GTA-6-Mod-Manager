@@ -1,138 +1,222 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Gta6ModManager.App.ViewModels"
+        xmlns:imaging="using:Avalonia.Media.Imaging"
         x:Class="Gta6ModManager.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="GTA 6 Mod Manager"
-        Width="1180"
-        Height="760"
+        Icon="/Assets/icon-1024.png"
+        Width="1240"
+        Height="860"
         MinWidth="980"
-        MinHeight="640"
+        MinHeight="620"
         WindowStartupLocation="CenterScreen">
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28" >
+  <Grid RowDefinitions="Auto,*,Auto" Margin="24">
     <!-- Header -->
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,22">
-      <StackPanel Spacing="6">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Border Background="#2A214A" BorderBrush="#5E46C9" BorderThickness="1" CornerRadius="12" Padding="10,8">
-            <TextBlock Text="VI" FontSize="16" FontWeight="Bold" Foreground="#C9BDFF"/>
-          </Border>
-          <TextBlock Classes="h1" Text="GTA 6 Mod Manager" VerticalAlignment="Center"/>
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Image Source="/Assets/icon-1024.png" Width="44" Height="44" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Classes="h1" Text="GTA 6 Mod Manager"/>
+          <TextBlock Classes="subtle" FontSize="13" Text="Mods, VISE plugins and scripts for your GTA VI runners."/>
         </StackPanel>
-        <TextBlock Classes="subtle" FontSize="14"
-                   Text="Manage .asi plugins, .dll mods, and script files with a clean, safe workflow."/>
       </StackPanel>
 
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-        <Button Classes="secondary" Content="Refresh" Command="{Binding RefreshCommand}" />
-        <Button Classes="primary" Name="AddModsButton" Content="＋  Add Mods" />
+        <Button Classes="secondary" Classes.selected="{Binding IsBrowsing}" Content="{Binding BrowseButtonText}"
+                Command="{Binding ToggleBrowseCommand}" ToolTip.Tip="Browse the mod catalogue at portwatch-vi.xyz" />
+        <Button Classes="secondary" Content="Refresh" Command="{Binding RefreshCommand}"
+                ToolTip.Tip="Reload and look for new files in the runner's mods, plugins and scripts folders" />
+        <Button Classes="secondary" Name="SettingsButton" ToolTip.Tip="App settings">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource IconCog}" Width="14" Height="14" />
+            <TextBlock Text="Settings" Foreground="{DynamicResource SecondaryText}" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary" Name="AddModButton" Content="＋  Add Mod" />
       </StackPanel>
     </Grid>
 
-    <!-- Top cards -->
-    <Grid Grid.Row="1" ColumnDefinitions="2*,*" ColumnSpacing="16" Margin="0,0,0,16">
-      <Border Classes="card">
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
-          <StackPanel Spacing="6">
-            <TextBlock Text="GAME DIRECTORY" Foreground="#9AA4BA" FontSize="12" FontWeight="SemiBold" LetterSpacing="1"/>
-            <TextBlock Text="{Binding GameDirectory}" FontSize="16" Foreground="#F2F5FB" TextWrapping="Wrap"/>
-            <TextBlock Classes="subtle" FontSize="12" Text="Set this to your GTA 6 install folder (or Proton prefix game folder on Linux)." />
+    <!-- Library -->
+    <Border Grid.Row="1" Classes="card" Padding="0" IsVisible="{Binding IsLibraryVisible}">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="16,14,16,8">
+          <DropDownButton x:Name="ProfileDropDownButton" Content="{Binding ActiveProfileName}" MinWidth="220">
+            <DropDownButton.Flyout>
+              <Flyout Placement="Bottom">
+                <StackPanel Width="380" MinWidth="340" MaxHeight="560">
+                  <ScrollViewer MaxHeight="460" Padding="8,8,8,4">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="section" Text="PROFILES" Margin="6,2,6,6"/>
+                      <ItemsControl ItemsSource="{Binding Profiles}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ProfileItemViewModel">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" Margin="0,1">
+                              <Button Classes="profile-item" Tag="{Binding Id}" Click="OnProfileSelectClick">
+                                <StackPanel Spacing="2">
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                  <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondary}">
+                                    <Run Text="{Binding PlatformLabel}" />
+                                    <Run Text="  ·  " />
+                                    <Run Text="{Binding FileKindLabel}" />
+                                  </TextBlock>
+                                </StackPanel>
+                              </Button>
+                              <Button Grid.Column="1" Classes="icon" Tag="{Binding Id}"
+                                      Click="OnProfileSettingsClick" ToolTip.Tip="Profile settings">
+                                <PathIcon Data="{StaticResource IconCog}" />
+                              </Button>
+                              <Button Grid.Column="2" Classes="icon danger-icon" Tag="{Binding Id}"
+                                      Click="OnProfileDeleteClick" ToolTip.Tip="Delete this profile">
+                                <PathIcon Data="{StaticResource IconClose}" Foreground="{DynamicResource ErrorText}" />
+                              </Button>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+
+                  <Border Height="1" Background="{DynamicResource BorderBrushColor}" Margin="8,4,8,8" />
+
+                  <Button Classes="secondary" Content="＋  Create New Profile" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left" Margin="8,0,8,8" Click="OnCreateProfileClick" />
+                </StackPanel>
+              </Flyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <Button Grid.Column="1" Classes="icon" Width="38" Height="38" Click="OnActiveProfileSettingsClick"
+                  ToolTip.Tip="Profile settings (runner folder, platform, VISE)">
+            <PathIcon Data="{StaticResource IconCog}" />
+          </Button>
+          <TextBlock Grid.Column="2" Classes="muted" FontSize="12" Text="{Binding CurrentFolder}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Margin="6,0" ToolTip.Tip="{Binding CurrentFolder}" />
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="secondary small" Content="Enable All" Command="{Binding EnableAllCommand}" />
+            <Button Classes="secondary small" Content="Disable All" Command="{Binding DisableAllCommand}" />
+            <Button Classes="secondary small" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
+                    IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every GitHub-linked mod in this profile for a newer release" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="secondary" Name="BrowseGameButton" Content="Browse Folder" VerticalAlignment="Top"/>
         </Grid>
-      </Border>
 
-      <Grid Grid.Column="1" ColumnDefinitions="*,*,*" ColumnSpacing="12">
-        <Border Classes="stat">
-          <StackPanel Spacing="4">
-            <TextBlock Text="TOTAL" Foreground="#9AA4BA" FontSize="11" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding TotalMods}" FontSize="28" FontWeight="Bold" Foreground="#F5F7FF"/>
-            <TextBlock Text="mods" Classes="subtle" FontSize="12"/>
+        <!-- Tabs: Plugins and Scripts are VISE's folders and only appear when VISE is installed. -->
+        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,0,0,1" Padding="10,0">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="tab" Classes.selected="{Binding IsModsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Mods">
+              <TextBlock><Run Text="Mods  " /><Run Text="{Binding ModsCount}" Foreground="{DynamicResource TextMuted}" /></TextBlock>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding IsPluginsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Plugins"
+                    IsVisible="{Binding ShowViseTabs}" ToolTip.Tip="VISE plugins folder">
+              <TextBlock><Run Text="Plugins  " /><Run Text="{Binding PluginsCount}" Foreground="{DynamicResource TextMuted}" /></TextBlock>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding IsScriptsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Scripts"
+                    IsVisible="{Binding ShowViseTabs}" ToolTip.Tip="VISE Luau scripts folder">
+              <TextBlock><Run Text="Scripts  " /><Run Text="{Binding ScriptsCount}" Foreground="{DynamicResource TextMuted}" /></TextBlock>
+            </Button>
           </StackPanel>
         </Border>
-        <Border Grid.Column="1" Classes="stat">
-          <StackPanel Spacing="4">
-            <TextBlock Text="ENABLED" Foreground="#9AA4BA" FontSize="11" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding EnabledMods}" FontSize="28" FontWeight="Bold" Foreground="#62E3A1"/>
-            <TextBlock Text="active" Classes="subtle" FontSize="12"/>
-          </StackPanel>
-        </Border>
-        <Border Grid.Column="2" Classes="stat">
-          <StackPanel Spacing="4">
-            <TextBlock Text="DISABLED" Foreground="#9AA4BA" FontSize="11" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding DisabledMods}" FontSize="28" FontWeight="Bold" Foreground="#FFBE7A"/>
-            <TextBlock Text="idle" Classes="subtle" FontSize="12"/>
-          </StackPanel>
-        </Border>
-      </Grid>
-    </Grid>
 
-    <!-- Main content -->
-    <Border Grid.Row="2" Classes="card" Padding="0">
-      <Grid RowDefinitions="Auto,*">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,18,20,14">
-          <StackPanel Spacing="4">
-            <TextBlock Text="Mod Library" FontSize="20" FontWeight="SemiBold" Foreground="#F3F6FC"/>
-            <TextBlock Classes="subtle" Text="Enable a mod to copy it into the game folder. Disable to remove the managed copy."/>
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button Classes="secondary" Content="Enable All" Command="{Binding EnableAllCommand}" />
-            <Button Classes="secondary" Content="Disable All" Command="{Binding DisableAllCommand}" />
-          </StackPanel>
-        </Grid>
-
-        <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="#2A3040" Margin="0,0,0,0"/>
-
-        <Grid Grid.Row="1">
-          <!-- Empty state -->
-          <StackPanel IsVisible="{Binding !Mods.Count}"
-                      HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="40">
-            <TextBlock Text="No mods yet" FontSize="24" FontWeight="SemiBold" Foreground="#E8ECF7" HorizontalAlignment="Center"/>
-            <TextBlock Classes="subtle" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center"
-                       Text="Click “Add Mods” to import .asi, .dll, or script files.&#x0a;They’ll be stored safely and only copied into the game when enabled."/>
-            <Button Classes="primary" Name="EmptyAddModsButton" Content="Add your first mod" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+        <Grid Grid.Row="2">
+          <StackPanel IsVisible="{Binding HasNoMods}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="40">
+            <TextBlock Text="{Binding EmptyTitle}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBlock Classes="subtle" FontSize="13" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460"
+                       Text="{Binding EmptyText}"/>
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,8,0,0">
+              <Button Classes="primary" Name="EmptyAddModButton" Content="Add a mod" />
+              <Button Classes="secondary" Content="Browse Mods" Command="{Binding ToggleBrowseCommand}" />
+            </StackPanel>
           </StackPanel>
 
-          <ScrollViewer IsVisible="{Binding Mods.Count}">
-            <ItemsControl ItemsSource="{Binding Mods}" Margin="14">
+          <ScrollViewer IsVisible="{Binding HasMods}">
+            <ItemsControl ItemsSource="{Binding Mods}" Margin="12,10,12,6">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ModItemViewModel">
-                  <Border Background="#141926" BorderBrush="#2A3144" BorderThickness="1" CornerRadius="14" Padding="16" Margin="6">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-                      <Border Width="44" Height="44" CornerRadius="12" Background="#25203A" BorderBrush="#4A3B7A" BorderThickness="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Type}" Foreground="#D6CCFF" FontSize="10" FontWeight="Bold"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
-                      </Border>
+                  <Border Classes="mod-row">
+                    <StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <!-- Clicking the row opens the mod's folder to show its files. -->
+                        <Border Classes="row-toggle" Tapped="OnModRowTapped"
+                                ToolTip.Tip="Show the files installed with this mod">
+                          <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                            <Panel Width="14" VerticalAlignment="Center">
+                              <PathIcon Data="{StaticResource IconChevronRight}" Width="14" Height="14" Foreground="{DynamicResource TextMuted}"
+                                        IsVisible="{Binding !IsExpanded}" />
+                              <PathIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" Foreground="{DynamicResource TextMuted}"
+                                        IsVisible="{Binding IsExpanded}" />
+                            </Panel>
+                            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" VerticalAlignment="Center"
+                                    Background="{Binding InitialsBrush}">
+                              <TextBlock Text="{Binding Initials}" Foreground="White" FontSize="12" FontWeight="Bold"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
+                                <TextBlock Text="●" FontSize="9" VerticalAlignment="Center" Classes.success="{Binding Enabled}" Classes.muted="{Binding IsDisabled}" />
+                                <TextBlock Text="{Binding StatusText}" FontSize="11" VerticalAlignment="Center"
+                                           Classes.success="{Binding Enabled}" Classes.muted="{Binding IsDisabled}" />
+                                <TextBlock Text="{Binding UpdateStatusText}" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasGitHubLink}"
+                                           Classes.muted="{Binding IsStatusNeutral}" Classes.warning="{Binding HasUpdate}" Classes.success="{Binding IsUpToDate}" Classes.error="{Binding HasCheckError}" />
+                              </StackPanel>
+                              <TextBlock Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis">
+                                <Run Text="{Binding Type}" />
+                                <Run Text="  ·  " />
+                                <Run Text="{Binding FilesSummary}" />
+                                <Run Text="  ·  " />
+                                <Run Text="{Binding GitHubLabel}" />
+                                <Run Text=" " />
+                                <Run Text="{Binding VersionText}" />
+                              </TextBlock>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
 
-                      <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                          <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" Foreground="#F2F5FB"/>
-                          <Border Classes="pill" Background="#1E2638" BorderBrush="#34405A" BorderThickness="1">
-                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontSize="12" FontWeight="SemiBold"/>
-                          </Border>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Button Classes="secondary small" MinWidth="70" HorizontalContentAlignment="Center"
+                                  Content="{Binding ToggleLabel}" IsVisible="{Binding CanToggle}"
+                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleModCommand}"
+                                  CommandParameter="{Binding}" />
+                          <Button Classes="primary small" Content="Update" IsVisible="{Binding HasUpdate}"
+                                  Tag="{Binding}" Click="OnUpdateClick" />
+                          <Button Classes="secondary small" Content="Versions" IsVisible="{Binding HasGitHubLink}"
+                                  Tag="{Binding}" Click="OnVersionsClick" ToolTip.Tip="Install a different release (older, newer or a pre-release)" />
+                          <Button Classes="secondary small" Content="Check" IsVisible="{Binding HasGitHubLink}"
+                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CheckModUpdateCommand}"
+                                  CommandParameter="{Binding}" ToolTip.Tip="Check this mod for a newer release" />
+                          <Button Classes="secondary small" Content="Releases" IsVisible="{Binding HasGitHubLink}"
+                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenUrlCommand}"
+                                  CommandParameter="{Binding LatestReleaseUrl}" />
+                          <Button Classes="secondary small" Content="Link GitHub" IsVisible="{Binding !HasGitHubLink}"
+                                  Tag="{Binding}" Click="OnLinkGitHubClick" />
+                          <Button Classes="icon danger-icon" Width="30" Height="30" ToolTip.Tip="Remove this mod"
+                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveModCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconDelete}" Width="15" Height="15" Foreground="{DynamicResource ErrorText}" />
+                          </Button>
                         </StackPanel>
-                        <TextBlock Classes="subtle" FontSize="13">
-                          <Run Text="{Binding FileName}" />
-                          <Run Text="  •  " />
-                          <Run Text="{Binding Type}" />
-                          <Run Text="  •  ID " />
-                          <Run Text="{Binding Id}" />
-                        </TextBlock>
-                        <TextBlock Classes="subtle" FontSize="12" Text="{Binding SourcePath}" TextTrimming="CharacterEllipsis"/>
-                      </StackPanel>
+                      </Grid>
 
-                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Button Classes="secondary"
-                                Content="{Binding ToggleLabel}"
-                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleModCommand}"
-                                CommandParameter="{Binding}" />
-                        <Button Classes="danger"
-                                Content="Remove"
-                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveModCommand}"
-                                CommandParameter="{Binding}" />
-                      </StackPanel>
-                    </Grid>
+                      <!-- The mod's files. -->
+                      <TextBlock Text="{Binding Notes}" Classes="muted" FontSize="11" FontStyle="Italic" TextWrapping="Wrap"
+                                 Margin="50,2,8,0" IsVisible="{Binding ShowInstallerNote}" />
+                      <ItemsControl ItemsSource="{Binding Files}" IsVisible="{Binding IsExpanded}" Margin="50,2,8,6">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ModFileItemViewModel">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
+                              <PathIcon Data="{StaticResource IconFile}" Width="13" Height="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="2" Text="{Binding InstalledPath}" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding InstalledPath}" />
+                              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="not installed" Classes="muted" FontSize="11" FontStyle="Italic" IsVisible="{Binding IsNotInstalled}" />
+                                <TextBlock Text="{Binding SizeText}" Classes="muted" FontSize="11" Classes.error="{Binding IsMissing}" />
+                              </StackPanel>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -142,12 +226,150 @@
       </Grid>
     </Border>
 
+    <!-- Browse Mods: the portwatch-vi.xyz catalogue -->
+    <Border Grid.Row="1" Classes="card" Padding="0" IsVisible="{Binding IsBrowsing}">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10" Margin="16,14,16,12">
+          <TextBox Watermark="Search mods" Text="{Binding Browse.SearchText}" />
+          <ComboBox Grid.Column="1" MinWidth="170" VerticalAlignment="Stretch"
+                    ItemsSource="{Binding Browse.Categories}" SelectedItem="{Binding Browse.SelectedCategory}" />
+          <ComboBox Grid.Column="2" MinWidth="140" VerticalAlignment="Stretch"
+                    ItemsSource="{Binding Browse.Sorts}" SelectedItem="{Binding Browse.SelectedSort}" />
+          <Button Grid.Column="3" Classes="secondary" Content="Open website"
+                  Command="{Binding OpenUrlCommand}" CommandParameter="https://portwatch-vi.xyz/mods/" />
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+          <ScrollViewer Grid.Column="0">
+            <StackPanel Margin="12,0,12,12" Spacing="8">
+              <TextBlock Text="{Binding Browse.StatusText}" Classes="muted" FontSize="12" Margin="4,0" />
+              <ItemsControl ItemsSource="{Binding Browse.Visible}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CatalogModViewModel">
+                    <Button Classes="catalog-card" Width="270" Height="282" Margin="4"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Browse.SelectCommand}"
+                            CommandParameter="{Binding}">
+                      <Grid RowDefinitions="152,*">
+                        <Border Grid.Row="0" Background="{DynamicResource AccentSoft}" CornerRadius="11,11,0,0" ClipToBounds="True">
+                          <Panel>
+                            <TextBlock Text="{Binding Initial}" FontSize="48" FontWeight="Bold" Foreground="{DynamicResource Accent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoBanner}" />
+                            <Image Source="{Binding Banner}" Stretch="UniformToFill" IsVisible="{Binding HasBanner}" />
+                            <Border Classes="pill" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top">
+                              <TextBlock Text="{Binding CategoryLabel}" FontSize="11" FontWeight="SemiBold" />
+                            </Border>
+                            <Border Classes="pill" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="{Binding IsInstalled}">
+                              <TextBlock Text="Installed" FontSize="11" FontWeight="SemiBold" Classes="success" />
+                            </Border>
+                          </Panel>
+                        </Border>
+                        <StackPanel Grid.Row="1" Margin="12,10,12,10" Spacing="5">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border Width="22" Height="22" CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasIcon}">
+                              <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                            </Border>
+                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="210"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding Summary}" Classes="subtle" FontSize="12" TextWrapping="Wrap" MaxLines="3"
+                                     TextTrimming="CharacterEllipsis" />
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                              <PathIcon Data="{StaticResource IconHeart}" Width="11" Height="11" Foreground="{DynamicResource Accent}" />
+                              <TextBlock Text="{Binding LikesText}" Classes="muted" FontSize="11" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding VersionText}" Classes="muted" FontSize="11" IsVisible="{Binding HasVersion}" />
+                            <TextBlock Text="{Binding ForgeLabel}" Classes="muted" FontSize="11" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Classes="secondary" Content="Show more" HorizontalAlignment="Center" IsVisible="{Binding Browse.HasMore}"
+                      Command="{Binding Browse.ShowMoreCommand}" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Details of the selected catalogue mod -->
+          <Border Grid.Column="1" Width="440" IsVisible="{Binding Browse.HasSelection}"
+                  BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="1,0,0,0">
+            <ContentControl Content="{Binding Browse.SelectedMod}">
+              <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:CatalogModViewModel">
+                  <ScrollViewer>
+                    <StackPanel Spacing="12" Margin="18,4,18,18">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                          <Border Width="36" Height="36" CornerRadius="8" ClipToBounds="True" IsVisible="{Binding HasIcon}">
+                            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                          </Border>
+                          <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="300" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Close"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Browse.CloseDetailsCommand}">
+                          <PathIcon Data="{StaticResource IconClose}" />
+                        </Button>
+                      </Grid>
+
+                      <Border CornerRadius="10" ClipToBounds="True" IsVisible="{Binding HasBanner}">
+                        <Image Source="{Binding Banner}" Stretch="Uniform" MaxHeight="240" />
+                      </Border>
+
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Classes="primary" Content="Install" IsVisible="{Binding ShowInstall}" Tag="{Binding}" Click="OnCatalogInstallClick" />
+                        <Border Classes="pill" IsVisible="{Binding IsInstalled}" VerticalAlignment="Center">
+                          <TextBlock Text="Installed in this profile" FontSize="12" Classes="success" />
+                        </Border>
+                        <Button Classes="secondary" Content="{Binding OpenRepoText}" IsVisible="{Binding HasRepo}"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenUrlCommand}"
+                                CommandParameter="{Binding RepoUrl}" />
+                      </StackPanel>
+                      <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding CannotInstall}"
+                                 Text="Only GitHub-hosted mods can be installed from here. Open the repository to download it." />
+
+                      <WrapPanel>
+                        <Border Classes="pill" Margin="0,0,6,6"><TextBlock Text="{Binding CategoryLabel}" FontSize="11" /></Border>
+                        <Border Classes="pill" Margin="0,0,6,6"><TextBlock Text="{Binding LikesText}" FontSize="11" /></Border>
+                        <Border Classes="pill" Margin="0,0,6,6" IsVisible="{Binding HasVersion}"><TextBlock Text="{Binding VersionText}" FontSize="11" /></Border>
+                        <Border Classes="pill" Margin="0,0,6,6" IsVisible="{Binding HasRepo}"><TextBlock Text="{Binding RepoLabel}" FontSize="11" /></Border>
+                      </WrapPanel>
+
+                      <TextBlock Text="{Binding Summary}" FontSize="13" TextWrapping="Wrap" />
+
+                      <ItemsControl ItemsSource="{Binding Gallery}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="imaging:Bitmap">
+                            <Border CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8">
+                              <Image Source="{Binding}" Stretch="Uniform" MaxHeight="260" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <TextBlock Text="{Binding BodyText}" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasBody}" />
+                    </StackPanel>
+                  </ScrollViewer>
+                </DataTemplate>
+              </ContentControl.ContentTemplate>
+            </ContentControl>
+          </Border>
+        </Grid>
+      </Grid>
+    </Border>
+
     <!-- Status bar -->
-    <Border Grid.Row="3" Margin="0,14,0,0" Background="#141824" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="12" Padding="14,10">
+    <Border Grid.Row="2" Margin="0,14,0,0" Background="{DynamicResource FooterBg}" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="1" CornerRadius="10" Padding="14,8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" Background="#7C5CFF"/>
-        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Foreground="#DCE3F2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" Text="{Binding ConfigPath}" Foreground="#7F8AA3" FontSize="12" VerticalAlignment="Center"/>
+        <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" Background="{DynamicResource Accent}"/>
+        <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="{Binding ConfigPath}" Classes="muted" FontSize="11" VerticalAlignment="Center"/>
       </Grid>
     </Border>
   </Grid>

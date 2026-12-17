@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Gta6ModManager.App.ViewModels"
+        x:Class="Gta6ModManager.App.InstallFilesWindow"
+        Title="Choose Files to Install"
+        Width="860"
+        Height="720"
+        MinWidth="680"
+        MinHeight="520"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="24">
+    <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,14">
+      <TextBlock x:Name="HeadingText" Text="Choose files to install" FontSize="22" FontWeight="Bold"/>
+      <TextBlock x:Name="SubtitleText" Classes="subtle" FontSize="13" TextWrapping="Wrap"
+                 Text="Every ticked file is installed together as one mod."/>
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,12">
+      <StackPanel x:Name="NamePanel" Spacing="6">
+        <TextBlock Classes="section" Text="MOD NAME"/>
+        <TextBox x:Name="NameBox" Watermark="Name shown in your library" />
+      </StackPanel>
+      <StackPanel x:Name="DestinationPanel" Grid.Column="1" Spacing="6" IsVisible="False">
+        <TextBlock Classes="section" Text="INSTALL TO"/>
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" Width="330">
+          <Button x:Name="ModsDestButton" Classes="platform-toggle" Content="mods/" Click="OnDestinationClick" />
+          <Button x:Name="PluginsDestButton" Grid.Column="1" Classes="platform-toggle" Content="plugins/" Click="OnDestinationClick" />
+          <Button x:Name="ScriptsDestButton" Grid.Column="2" Classes="platform-toggle" Content="scripts/" Click="OnDestinationClick" />
+        </Grid>
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="2" Classes="card" Padding="14,10" Margin="0,0,0,10" BorderBrush="{DynamicResource Accent}">
+      <TextBlock x:Name="RecommendText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
+    </Border>
+
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="0,0,0,10">
+      <Button Classes="secondary small" Content="Select all" Click="OnSelectAllClick" />
+      <Button Grid.Column="1" Classes="secondary small" Content="Deselect all" Click="OnDeselectAllClick" />
+      <TextBlock x:Name="CountText" Grid.Column="2" Classes="muted" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" />
+    </Grid>
+
+    <Border Grid.Row="4" Classes="card" Padding="6">
+      <TreeView x:Name="FilesTree" SelectionMode="Multiple" KeyDown="OnTreeKeyDown">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem" x:DataType="vm:InstallFileItemViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate x:DataType="vm:InstallFileItemViewModel" ItemsSource="{Binding Children}">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,1">
+              <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" MinWidth="0"
+                        Click="OnItemCheckClick" />
+              <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
+                        Data="{DynamicResource IconFolder}" Foreground="{DynamicResource AccentAlt}" IsVisible="{Binding IsFolder}" />
+              <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
+                        Data="{DynamicResource IconFile}" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding IsFile}" />
+              <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding OriginalName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="11"/>
+              </StackPanel>
+              <Border Grid.Column="3" Classes="badge" IsVisible="{Binding IsRecommended}">
+                <TextBlock Text="Recommended" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+              </Border>
+              <TextBox Grid.Column="4" Width="200" VerticalAlignment="Center" Padding="8,5"
+                       Text="{Binding RenameText}" IsVisible="{Binding CanRename}" ToolTip.Tip="Installed file name" />
+            </Grid>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+    </Border>
+
+    <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
+      <StackPanel VerticalAlignment="Center" Spacing="4">
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" IsVisible="False" TextWrapping="Wrap" />
+        <!-- Bottom-left: the mod's repository, whose README usually says which files are needed. -->
+        <StackPanel x:Name="RepoPanel" Spacing="2" IsVisible="False">
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Not sure which files you need? Read the README at" />
+          <Button x:Name="RepoLinkButton" Classes="link" FontSize="12" HorizontalAlignment="Left" Click="OnRepoLinkClick">
+            <TextBlock x:Name="RepoLinkText" TextWrapping="Wrap" />
+          </Button>
+        </StackPanel>
+      </StackPanel>
+      <Button Grid.Column="1" Classes="secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
+      <Button x:Name="ConfirmButton" Grid.Column="2" Classes="primary" Content="Install selected" MinWidth="150" HorizontalContentAlignment="Center" Click="OnConfirmClick" />
+    </Grid>
+  </Grid>
+</Window>

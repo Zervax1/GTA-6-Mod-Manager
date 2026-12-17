@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Gta6ModManager.App.ConfirmWindow"
+        Title="Confirm"
+        Width="520"
+        MinWidth="420"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <Grid RowDefinitions="*,Auto" Margin="24">
+    <StackPanel Spacing="12" VerticalAlignment="Center" Margin="0,0,0,20">
+      <TextBlock x:Name="TitleText" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+      <TextBlock x:Name="MessageText" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/>
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
+      <Button x:Name="ConfirmButton" Classes="primary" Content="Confirm" MinWidth="120" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
+    </StackPanel>
+  </Grid>
+</Window>
