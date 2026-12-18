@@ -13,8 +13,8 @@ public partial class ProfileSetupWindow : Window
     private readonly MainWindowViewModel _vm;
     private readonly ProfileItemViewModel? _existing;
     private RunnerPlatform _platform;
-    private ModFileKind _fileKind;
-    private bool _fileKindNotSure;
+    // Windows and Proton runners load Windows mods; only native Linux runners load Linux files.
+    private ModFileKind FileKind => _platform == RunnerPlatform.LinuxNative ? ModFileKind.Linux : ModFileKind.Windows;
     private string? _runnerDirectory;
 
     // The last name we filled in from the runner folder. While the name box still holds it,
@@ -28,7 +28,6 @@ public partial class ProfileSetupWindow : Window
     // Guided mode (first start): speech bubbles beside each field explain what to do, step by step.
     private readonly bool _guided;
     private bool _platformConfirmed;
-    private bool _fileKindConfirmed;
 
     public ProfileSetupWindow(MainWindowViewModel vm, ProfileItemViewModel? existing = null, bool guided = false)
     {
@@ -43,7 +42,6 @@ public partial class ProfileSetupWindow : Window
             HeadingText.Text = $"{existing.Name} settings";
             ProfileNameBox.Text = existing.Name;
             _platform = existing.Platform;
-            _fileKind = existing.FileKind;
             _runnerDirectory = existing.RunnerDirectory;
 
             // A profile that never had a runner (e.g. the initial "Default") still gets its name from the folder.
@@ -55,15 +53,11 @@ public partial class ProfileSetupWindow : Window
 
                 if (guided)
                     _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
-
-                if (guided)
-                    _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
             }
         }
         else
         {
             _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
-            _fileKind = ModFileKind.Windows;
         }
 
         if (guided)
@@ -167,43 +161,10 @@ public partial class ProfileSetupWindow : Window
                 ? RunnerPlatform.LinuxProton
                 : RunnerPlatform.LinuxNative;
 
-        if (_platform == RunnerPlatform.Windows)
-            _fileKind = ModFileKind.Windows;
-        else if (_platform == RunnerPlatform.LinuxNative)
-            _fileKind = ModFileKind.Linux;
-
-        _fileKindNotSure = false;
         _platformConfirmed = true;
         HideError();
         RefreshSelectionUi();
         RefreshViseUi();
-    }
-
-    private async void OnFileKindClick(object? sender, RoutedEventArgs e)
-    {
-        if (ReferenceEquals(sender, NotSureButton))
-        {
-            var prompt = new ConfirmWindow(
-                "Not sure which mod files to use?",
-                "Most Proton setups run the Windows version of the game, so mods are Windows .asi/.dll files. That is the safe choice.\n\n" +
-                "Choose Linux files only if your runner is a native Linux build that loads .so libraries.\n\n" +
-                "You can change this later with the cog button next to the profile.",
-                "Use Windows files",
-                "Use Linux files");
-
-            var choice = await prompt.ShowDialog<bool?>(this);
-            _fileKind = choice == false ? ModFileKind.Linux : ModFileKind.Windows;
-            _fileKindNotSure = true;
-        }
-        else
-        {
-            _fileKind = ReferenceEquals(sender, LinuxFilesButton) ? ModFileKind.Linux : ModFileKind.Windows;
-            _fileKindNotSure = false;
-        }
-
-        _fileKindConfirmed = true;
-        HideError();
-        RefreshSelectionUi();
     }
 
     private void RefreshSelectionUi()
@@ -211,17 +172,6 @@ public partial class ProfileSetupWindow : Window
         MarkSelected(WindowsButton, _platform == RunnerPlatform.Windows);
         MarkSelected(ProtonButton, _platform == RunnerPlatform.LinuxProton);
         MarkSelected(LinuxNativeButton, _platform == RunnerPlatform.LinuxNative);
-
-        var isProton = _platform == RunnerPlatform.LinuxProton;
-        FileKindCard.IsVisible = isProton;
-        MarkSelected(WindowsFilesButton, isProton && !_fileKindNotSure && _fileKind == ModFileKind.Windows);
-        MarkSelected(LinuxFilesButton, isProton && !_fileKindNotSure && _fileKind == ModFileKind.Linux);
-        MarkSelected(NotSureButton, isProton && _fileKindNotSure);
-
-        NotSureText.IsVisible = isProton && _fileKindNotSure;
-        NotSureText.Text = _fileKind == ModFileKind.Linux
-            ? "Using Linux (.so) files for now. You can change this later."
-            : "Using Windows (.asi/.dll) files for now. You can change this later.";
         RefreshGuide();
     }
 
@@ -240,7 +190,7 @@ public partial class ProfileSetupWindow : Window
 
         RunnerBubble.Step = "Step 1";
         RunnerBubble.Title = "Pick your runner folder";
-        RunnerBubble.Body = "Click Browse and choose the folder the game's runner lives in.";
+        RunnerBubble.Body = "Click the folder button and choose the folder the game's runner lives in.";
 
         NameBubble.Step = "Step 2";
         NameBubble.Title = "Name this profile";
@@ -252,10 +202,6 @@ public partial class ProfileSetupWindow : Window
             ? "Click Windows to confirm."
             : "Click Linux (Proton) if you play the Windows version through Steam Proton or Wine, or Linux (native) if your runner loads .so plugins.";
 
-        FileKindBubble.Step = "Step 4";
-        FileKindBubble.Title = "Windows or Linux mod files?";
-        FileKindBubble.Body = "Most Proton setups use Windows files (.dll, .asi). If you're not sure, choose those.";
-
         ViseBubble.Step = "Optional";
         ViseBubble.Title = "Install VISE";
         ViseBubble.Body = "A plugin loader that adds plugins and Luau scripts. Many mods need it.";
@@ -264,7 +210,7 @@ public partial class ProfileSetupWindow : Window
             bubble.IsVisible = true;
 
         // Same bubble column width in every row, so the cards line up.
-        foreach (var bubble in new[] { RunnerBubble, NameBubble, PlatformBubble, FileKindBubble, ViseBubble })
+        foreach (var bubble in new[] { RunnerBubble, NameBubble, PlatformBubble, ViseBubble })
         {
             if (bubble.Parent is Grid row && row.ColumnDefinitions.Count > 1)
                 row.ColumnDefinitions[1].Width = new GridLength(282);
@@ -277,26 +223,21 @@ public partial class ProfileSetupWindow : Window
         if (!_guided)
             return;
 
-        var isProton = _platform == RunnerPlatform.LinuxProton;
-        FileKindBubble.IsVisible = isProton;
-
         var runnerDone = !string.IsNullOrWhiteSpace(_runnerDirectory) && Directory.Exists(_runnerDirectory);
         var nameDone = runnerDone && !string.IsNullOrWhiteSpace(ProfileNameBox.Text);
         var platformDone = nameDone && _platformConfirmed;
-        var fileKindDone = platformDone && (!isProton || _fileKindConfirmed);
         var viseInstalled = runnerDone && ModManager.HasViseCoreIn(_runnerDirectory);
 
         RunnerBubble.SetState(current: !runnerDone, done: runnerDone);
         NameBubble.SetState(current: runnerDone && !nameDone, done: nameDone);
         PlatformBubble.SetState(current: nameDone && !platformDone, done: platformDone);
-        FileKindBubble.SetState(current: platformDone && !fileKindDone, done: fileKindDone);
-        ViseBubble.SetState(current: fileKindDone && !viseInstalled, done: viseInstalled);
+        ViseBubble.SetState(current: platformDone && !viseInstalled, done: viseInstalled);
         ViseBubble.Title = viseInstalled ? "VISE is installed" : "Install VISE";
 
-        var ready = fileKindDone;
+        var ready = platformDone;
         FinishBubble.BorderBrush = ready ? this.FindResource("Accent") as Avalonia.Media.IBrush : this.FindResource("BorderBrushColor") as Avalonia.Media.IBrush;
         FinishText.Text = ready
-            ? "All set! Save to open your library, then use Add Mod or Browse Mods at the top to install your first mod."
+            ? "All set! Save to open your library, then use the + button or Browse at the top to install your first mod."
             : "Fill in the steps above, then save here. Skip if you'd rather set it up later with the cog button next to the profile.";
     }
 
@@ -388,8 +329,8 @@ public partial class ProfileSetupWindow : Window
 
         SaveButton.IsEnabled = false;
         var saved = _existing is null
-            ? await _vm.CreateProfileAsync(name, _platform, _fileKind, _runnerDirectory)
-            : await _vm.UpdateProfileAsync(_existing.Id, name, _platform, _fileKind, _runnerDirectory);
+            ? await _vm.CreateProfileAsync(name, _platform, FileKind, _runnerDirectory)
+            : await _vm.UpdateProfileAsync(_existing.Id, name, _platform, FileKind, _runnerDirectory);
         SaveButton.IsEnabled = true;
 
         if (!saved)

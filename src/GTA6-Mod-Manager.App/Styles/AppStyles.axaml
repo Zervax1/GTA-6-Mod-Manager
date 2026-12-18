@@ -21,6 +21,21 @@
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
 
+  <!-- Lists (release assets, versions) sit on a card instead of Fluent's gray. -->
+  <Style Selector="ListBox">
+    <Setter Property="Background" Value="{DynamicResource CardBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushColor}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="ListBoxItem">
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ItemHoverBg}" />
+  </Style>
+
   <Style Selector="Border.card">
     <Setter Property="Background" Value="{DynamicResource CardBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushColor}" />

@@ -83,10 +83,6 @@ public sealed partial class BrowseViewModel : ObservableObject
             await LoadCoreAsync(forceRefresh: false);
     }
 
-    // The Reload/Retry button skips the 30-minute catalogue cache.
-    [RelayCommand]
-    private Task LoadAsync() => LoadCoreAsync(forceRefresh: true);
-
     private async Task LoadCoreAsync(bool forceRefresh)
     {
         IsLoading = true;
@@ -151,9 +147,7 @@ public sealed partial class BrowseViewModel : ObservableObject
         ShowMore();
 
         if (_loaded)
-            StatusText = _filtered.Count == _all.Count
-                ? $"{_all.Count} mods from portwatch-vi.xyz"
-                : $"{_filtered.Count} of {_all.Count} mods";
+            StatusText = _filtered.Count == 0 && _all.Count > 0 ? "No mods match your search." : string.Empty;
     }
 
     // Cards load their images as they're added, a page at a time.

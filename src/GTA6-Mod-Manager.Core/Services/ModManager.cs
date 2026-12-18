@@ -185,8 +185,6 @@ public sealed class ModManager
         return dir;
     }
 
-    public string GetModsInstallDirectory() => GetTargetDirectory(ModLocation.Mods);
-
     // mods/ (any casing) for Mods; VISE's plugins/ and scripts/ next to the runner executable otherwise.
     public string GetTargetDirectory(ModLocation location)
     {
@@ -844,15 +842,6 @@ public sealed class ModManager
         mod.UpdateStatus = GitHubUpdateStatus.Error;
         mod.LastCheckedAt = DateTimeOffset.UtcNow;
         mod.LastError = error;
-    }
-
-    public (int total, int enabled, int missing, int updates) GetStatus()
-    {
-        return (
-            Mods.Count,
-            Mods.Count(m => m.Enabled),
-            Mods.Count(m => m.Files.Any(f => !File.Exists(f.StoredPath))),
-            Mods.Count(m => m.UpdateStatus == GitHubUpdateStatus.UpdateAvailable));
     }
 
     public bool IsRunnerConfigured => !string.IsNullOrWhiteSpace(Current.RunnerDirectory) && Directory.Exists(Current.RunnerDirectory);

@@ -25,8 +25,10 @@
               <TextBlock Classes="section" Text="RUNNER DIRECTORY"/>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBox x:Name="RunnerPathBox" IsReadOnly="True" Watermark="Choose the folder your runner / game lives in" />
-                <Button x:Name="BrowseRunnerButton" Grid.Column="1" Classes="secondary" Content="Browse…" VerticalAlignment="Stretch"
-                        Click="OnBrowseRunnerClick" />
+                <Button x:Name="BrowseRunnerButton" Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch"
+                        Click="OnBrowseRunnerClick" ToolTip.Tip="Choose a folder">
+                  <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
+                </Button>
               </Grid>
               <TextBlock x:Name="ModsPathText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
                          Text="The manager looks for a mods folder inside it (any casing) and creates one if missing. Existing mod files are tracked automatically."/>
@@ -61,23 +63,6 @@
             </StackPanel>
           </Border>
           <local:GuideBubble x:Name="PlatformBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
-        </Grid>
-
-        <Grid ColumnDefinitions="*,Auto">
-          <Border x:Name="FileKindCard" Classes="card" VerticalAlignment="Top" IsVisible="False">
-            <StackPanel Spacing="12">
-              <TextBlock Classes="section" Text="PROTON MOD FILES"/>
-              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
-                         Text="Proton can load Windows mods, but some runners use native Linux files. Which should this profile track?"/>
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                <Button x:Name="WindowsFilesButton" Grid.Column="0" Classes="platform-toggle" Content="Windows files" Click="OnFileKindClick" />
-                <Button x:Name="LinuxFilesButton" Grid.Column="1" Classes="platform-toggle" Content="Linux files" Click="OnFileKindClick" />
-                <Button x:Name="NotSureButton" Grid.Column="2" Classes="platform-toggle" Content="Not sure" Click="OnFileKindClick" />
-              </Grid>
-              <TextBlock x:Name="NotSureText" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
-            </StackPanel>
-          </Border>
-          <local:GuideBubble x:Name="FileKindBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
         <Grid ColumnDefinitions="*,Auto">

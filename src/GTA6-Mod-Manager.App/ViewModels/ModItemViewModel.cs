@@ -106,6 +106,7 @@ public partial class ModItemViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUpdate))]
+    [NotifyPropertyChangedFor(nameof(ShowCheckButton))]
     [NotifyPropertyChangedFor(nameof(IsUpToDate))]
     [NotifyPropertyChangedFor(nameof(HasCheckError))]
     [NotifyPropertyChangedFor(nameof(UpdateStatusText))]
@@ -125,6 +126,8 @@ public partial class ModItemViewModel : ObservableObject
     public bool HasVersion => !string.IsNullOrWhiteSpace(VersionText);
 
     public bool HasUpdate => UpdateStatus == GitHubUpdateStatus.UpdateAvailable;
+    // The row's check-for-updates button; the update arrow takes its place once there's an update.
+    public bool ShowCheckButton => HasGitHubLink && !HasUpdate;
     public bool IsUpToDate => UpdateStatus == GitHubUpdateStatus.UpToDate;
     public bool HasCheckError => UpdateStatus == GitHubUpdateStatus.Error;
     public bool IsStatusNeutral => !HasUpdate && !IsUpToDate && !HasCheckError;

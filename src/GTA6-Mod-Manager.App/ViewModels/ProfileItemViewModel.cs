@@ -30,17 +30,8 @@ public sealed partial class ProfileItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isActive;
 
-    public string PlatformLabel => Platform switch
-    {
-        RunnerPlatform.LinuxProton => "Linux (Proton)",
-        RunnerPlatform.LinuxNative => "Linux (native)",
-        _ => "Windows"
-    };
-
-    // Shown on the profile's tile in the sidebar.
+    // Shown on the profile's chip.
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
-
-    public string FileKindLabel => FileKind == ModFileKind.Linux ? "Linux files" : "Windows files";
 
     public string DisplayName
     {

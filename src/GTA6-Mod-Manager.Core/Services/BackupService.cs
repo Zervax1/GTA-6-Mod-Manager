@@ -11,18 +11,10 @@ namespace Gta6ModManager.Core.Services;
 // covers mods added from local files as well as from repositories.
 public sealed class BackupService
 {
-    public const string FileExtension = ".zip";
     private const string ManifestName = "backup.json";
     private const int FormatVersion = 1;
     private const long MaxManifestBytes = 16L * 1024 * 1024;
     private const long MaxTotalBytes = 8L * 1024 * 1024 * 1024;
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() }
-    };
 
     private readonly ModManager _manager;
 
@@ -116,7 +108,7 @@ public sealed class BackupService
 
                 var entry = zip.CreateEntry(ManifestName, CompressionLevel.Optimal);
                 using var stream = entry.Open();
-                JsonSerializer.Serialize(stream, manifest, JsonOptions);
+                JsonSerializer.Serialize(stream, manifest, CoreJsonContext.Default.BackupManifest);
             }
 
             File.Move(temp, zipPath, overwrite: true);
@@ -290,7 +282,7 @@ public sealed class BackupService
 
         BackupManifest? manifest;
         using (var stream = entry.Open())
-            manifest = JsonSerializer.Deserialize<BackupManifest>(stream, JsonOptions);
+            manifest = JsonSerializer.Deserialize(stream, CoreJsonContext.Default.BackupManifest);
 
         if (manifest is null || manifest.Format < 1)
             throw new InvalidDataException("The backup's backup.json couldn't be read.");
@@ -302,7 +294,7 @@ public sealed class BackupService
     private sealed class BackupTooLargeException()
         : IOException("The backup would unpack to more than 8 GB, so it wasn't restored.");
 
-    private sealed class BackupManifest
+    internal sealed class BackupManifest
     {
         public int Format { get; set; }
         public DateTimeOffset ExportedAt { get; set; }
@@ -312,7 +304,7 @@ public sealed class BackupService
         public List<BackupProfile> Profiles { get; set; } = new();
     }
 
-    private sealed class BackupProfile
+    internal sealed class BackupProfile
     {
         public string Name { get; set; } = "";
         public string? RunnerDirectory { get; set; }
@@ -322,7 +314,7 @@ public sealed class BackupService
         public List<string> InstallerMods { get; set; } = new();
     }
 
-    private sealed class BackupMod
+    internal sealed class BackupMod
     {
         public string Name { get; set; } = "";
         public ModLocation Location { get; set; }
@@ -338,7 +330,7 @@ public sealed class BackupService
         public List<BackupFile> Files { get; set; } = new();
     }
 
-    private sealed class BackupFile
+    internal sealed class BackupFile
     {
         public string Entry { get; set; } = "";
         public string InstalledName { get; set; } = "";

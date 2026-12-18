@@ -70,12 +70,6 @@ public partial class MainWindowViewModel : ObservableObject
     private string _activeProfileId = string.Empty;
 
     [ObservableProperty]
-    private string _activePlatformLabel = "Windows";
-
-    [ObservableProperty]
-    private string _activeFileKindLabel = "Windows files";
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowViseTabs))]
     private bool _isViseCoreInstalled;
 
@@ -702,6 +696,33 @@ public partial class MainWindowViewModel : ObservableObject
             GitHubReleaseComparer.Compare(preview.Tag, latestTag));
     }
 
+    // After a mod is installed from a repository, compares it with the latest stable release. The release
+    // list was just fetched for the download, so this is normally answered from the cache. Returns the
+    // newer tag when there's an update; leaves the status line to the caller.
+    private async Task<string?> CheckAddedModAsync(string modId)
+    {
+        ModEntry mod;
+        try { mod = _manager.GetMod(modId); }
+        catch { return null; }
+        if (!mod.HasGitHubLink)
+            return null;
+
+        try
+        {
+            var release = await _gitHub.GetLatestStableReleaseAsync(mod.GitHubOwner!, mod.GitHubRepo!, host: mod.RepoHost);
+            _releaseCache[RepoKey(mod)] = release;
+            _manager.ApplyLatestReleaseInfo(mod.Id, release);
+        }
+        catch (Exception ex)
+        {
+            _manager.ApplyGitHubError(mod.Id, ex.Message);
+        }
+
+        await _manager.SaveAsync();
+        Refresh();
+        return mod.UpdateStatus == GitHubUpdateStatus.UpdateAvailable ? mod.LatestTag : null;
+    }
+
     // Runs a mod's bundled installer in a visible terminal and lists the mod in the library.
     // Files that appear in mods/, plugins/ or scripts/ before it exits are recorded as the mod's.
     public async Task<bool> RunModInstallerAsync(string installer, string name, DownloadPreview? preview)
@@ -739,6 +760,8 @@ public partial class MainWindowViewModel : ObservableObject
 
             if (process is not null)
                 _ = WatchInstallerAsync(process, modId, before, installerName);
+            if (preview is not null)
+                await CheckAddedModAsync(modId);
             return true;
         }
         catch (Exception ex)
@@ -1048,7 +1071,12 @@ public partial class MainWindowViewModel : ObservableObject
             Browse.UpdateInstalledFlags();
 
             var verb = preview.TargetModId is null ? "Installed" : "Updated";
-            SetStatus($"{verb} '{_manager.GetMod(modId).Name}' from {preview.RepoLabel} ({preview.Tag}), {request.Files.Count} file(s).", "success");
+            var installed = $"{verb} '{_manager.GetMod(modId).Name}' from {preview.RepoLabel} ({preview.Tag}), {request.Files.Count} file(s).";
+            SetStatus(installed, "success");
+
+            // An older version (a release link or Install version) shows its update straight away.
+            if (await CheckAddedModAsync(modId) is { } newer)
+                SetStatus($"{installed} {newer} is available.", "success");
         }
         catch (Exception ex)
         {
@@ -1171,8 +1199,8 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // Enable/Disable All act on the tab being shown.
-        [RelayCommand]
+    // Enable/Disable All act on the tab being shown, skipping mods run by their own installer.
+    [RelayCommand]
     private async Task EnableAllAsync()
     {
         if (!_manager.IsRunnerConfigured)
@@ -1182,9 +1210,9 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         var errors = 0;
-        foreach (var mod in _manager.ListMods().Where(m => !m.Enabled && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
+        foreach (var mod in _manager.ListMods().Where(m => !m.Enabled && !m.ManagedByInstaller && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
         {
-                try { _manager.EnableMod(mod.Id); }
+            try { _manager.EnableMod(mod.Id); }
             catch { errors++; }
         }
         await _manager.SaveAsync();
@@ -1193,9 +1221,9 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-        private async Task DisableAllAsync()
+    private async Task DisableAllAsync()
     {
-        foreach (var mod in _manager.ListMods().Where(m => m.Enabled && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
+        foreach (var mod in _manager.ListMods().Where(m => m.Enabled && !m.ManagedByInstaller && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
         {
             try { _manager.DisableMod(mod.Id); }
             catch { /* ignore */ }
@@ -1397,8 +1425,6 @@ public partial class MainWindowViewModel : ObservableObject
         InstallDirectory = _manager.InstallDirectoryDisplay;
         ActiveProfileId = profile.Id;
         ActiveProfileName = profile.Name;
-        ActivePlatformLabel = ProfilePlatformLabel(profile.Platform);
-        ActiveFileKindLabel = profile.FileKind == ModFileKind.Linux ? "Linux files" : "Windows files";
         IsViseCoreInstalled = _manager.HasViseCore;
         Theme = ThemeCatalog.Normalize(_manager.Config.Theme);
         CloseToTray = _manager.Config.CloseToTray;
@@ -1459,7 +1485,24 @@ public partial class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasMods));
         OnPropertyChanged(nameof(HasNoMods));
+
+        // The header checkbox covers the whole tab (not just search results), like Enable/Disable All.
+        var toggleable = all.Where(m => !m.ManagedByInstaller && ModManager.IncludesLocation(m, SelectedLocation)).ToList();
+        CanToggleAll = toggleable.Count > 0;
+        AllModsEnabled = toggleable.Count > 0 && toggleable.All(m => m.Enabled) ? true
+            : toggleable.Any(m => m.Enabled) ? null
+            : false;
+        // Raised even when unchanged, so a click that changed nothing is put back.
+        OnPropertyChanged(nameof(AllModsEnabled));
+        OnPropertyChanged(nameof(AllModsTip));
     }
+
+    public bool? AllModsEnabled { get; private set; } = false;
+
+    [ObservableProperty]
+    private bool _canToggleAll;
+
+    public string AllModsTip => AllModsEnabled == true ? "Disable all" : AllModsEnabled == null ? "Some are on: click to disable all" : "Enable all";
 
     // Every message the status bar shows is also logged, so the log reads as a history of what happened.
     private void SetStatus(string message, string kind)

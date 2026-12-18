@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Gta6ModManager.Core.Models;
 
 // Where in the runner a mod's files are installed. Plugins and Scripts are VISE folders.
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<ModLocation>))]
 public enum ModLocation
 {
     Mods,

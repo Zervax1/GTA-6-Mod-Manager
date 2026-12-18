@@ -5,6 +5,47 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+### Added
+- A mod installed from a repository is checked for updates right away, so an older version (from a
+  release link or Install version) shows its update without waiting for the next check.
+- Mod rows: a refresh button before the cog checks that mod for updates (mods linked to a
+  repository, shown on hover). Once an update is found, the update arrow takes its place.
+- Updating a mod that ships an update script for your system (`update.sh`, `update.cmd` and so on)
+  offers to run that instead of its installer. New installs still use the installer.
+
+### Changed
+- The installers are about half the size (Linux 51 to 22 MB, Windows 54 to 24 MB): release builds
+  now leave out the parts of .NET the app doesn't use. Settings, backups and install records are
+  read and written by code generated at build time, in the same format as before.
+- Choose Files: the README heading no longer has a second arrow beside it.
+- Settings measures the cache size again each time it's opened, so it shows what's there now.
+- The Add Mod button is a plus icon.
+- Profile banner: Add Mod and the profile's buttons sit on the right, level with the profile name,
+  and the profile chips use the full width. When there are more than fit, they scroll sideways
+  (a slim scrollbar, or the mouse wheel).
+- The My Mods, Browse and Settings tabs sit on the right of the top bar.
+- Browse: the mod counter above the catalogue is gone (it now only shows while loading, on errors,
+  or when nothing matches), and Open PortWatch is a globe icon.
+- Mods list: a checkbox at the left of the tabs enables or disables every mod in the tab (a dash
+  when some are on), replacing the Enable All and Disable All buttons.
+- Choose Files: Select all and Deselect all are one checkbox above the file tree (a dash when some
+  files are ticked; while searching it covers the shown files).
+- Choose Files: the "X of Y file(s) selected" counter is gone.
+- Uninstall: "Also delete" is a heading above the box, and the Select all button is now a
+  "Select:" checkbox at the top of the box, separated from the items by a line (a dash when some
+  are ticked).
+- Profile banner: "New profile" is a plus icon button, and the "Active profile" heading and the
+  platform and file-type line under the name are gone.
+- Profile setup: the runner folder's Browse button is a folder icon.
+- Renaming a file (double-click or F2) selects its name but not its extension.
+- Lists in the release asset and version dialogs use the app's card background instead of gray.
+
+### Removed
+- Unused code and resources: an old footer colour, an unused icon, catalogue reload command, profile
+  labels and several unused helper methods. The tray icon's source drawing is no longer bundled.
+- Profile setup: the Proton mod files section. Proton runners use Windows mod files; only Linux
+  (native) runners use Linux files.
+
 ## [0.3.0] - 2026-12-17
 
 A client overhaul: a cleaner mods list with checkboxes and a per-mod options dialog, a reworked

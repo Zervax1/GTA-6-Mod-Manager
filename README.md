@@ -43,7 +43,7 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
 ## What it does
 
 - **Launcher-style layout**: a banner for the active profile with the other profiles as chips to switch
-  to, a big Add Mod button beside the profile's options, and tabs for My Mods, Browse and Settings.
+  to, the Add Mod (+) button and the profile's options on the right, and tabs for My Mods, Browse and Settings.
 - **Backups**: Settings, Backup, Export saves profiles, settings and every mod's files in one `.zip`.
   Import restores them as new profiles, offline, without touching what you already have.
 - **Profiles**: one per runner folder, each with its own platform (Windows, Linux with Proton, Linux
@@ -59,7 +59,8 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
   section (Install, Setup, Getting started, Usage), it's shown above the files.
 - **Bundled installers**: if a mod ships an `install`/`setup` script for your system, you can run it
   instead. If it only has one for the other system (an `install.cmd` but no `install.sh`, or the
-  reverse), you're told why it can't be installed automatically.
+  reverse), you're told why it can't be installed automatically. When you update a mod that ships an
+  `update` script for your system (`update.sh`, `update.cmd`), that's offered instead of the installer.
 - **Browse Mods**: the [PortWatch](https://portwatch-vi.xyz/mods/) catalogue with search, categories and
   sorting. Launchers are listed but can't be installed from here.
 - **Updates**: check one mod or all of them, and get an hourly background check. GitHub's limit of 60
@@ -115,7 +116,7 @@ dotnet run --project src/GTA6-Mod-Manager.App      # run from source
 ```
 
 On Windows, `.\build.ps1` takes the same targets and also builds both by default. Each installer is a
-single self-contained file (about 50 MB) that needs no .NET installed. The Linux build runs on any x64
+single self-contained file (about 25 MB) that needs no .NET installed. The Linux build runs on any x64
 glibc distribution.
 
 The installer is the app itself: run it, choose where it goes, and it copies itself into place.
@@ -160,7 +161,7 @@ commits.
 
 1. **First start**: pick the runner folder, name the profile, and say how the runner is run. Speech
    bubbles beside each field explain what's needed. VISE can be installed now or later.
-2. **Add Mod**: paste a repository link, or choose files, folders or archives.
+2. **Add Mod** (the + button): paste a repository link, or choose files, folders or archives.
 3. **Choose files**: tick what to install, choose `mods/`, `plugins/` or `scripts/`, and rename
    anything (the Rename button, F2, or double-click the name). Recommended files for the chosen
    folder are ticked for you.
@@ -223,8 +224,8 @@ left empty.
 - Works on X11, and on Wayland through XWayland (Plasma, GNOME and others run it by default).
 - The tray icon uses StatusNotifierItem: native on KDE Plasma, and on GNOME with the AppIndicator
   extension. Without a tray, starting the app again brings its window back.
-- With a Proton runner, the profile decides whether Windows (`.asi`, `.dll`) or Linux (`.so`) files
-  are recommended.
+- Proton runners use Windows mod files (`.asi`, `.dll`); only Linux (native) runners use Linux (`.so`)
+  files.
 
 ## Project layout
 

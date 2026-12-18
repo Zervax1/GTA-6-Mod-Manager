@@ -6,13 +6,6 @@ namespace Gta6ModManager.Core.Infrastructure;
 
 public sealed class ConfigStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     public string ConfigPath { get; }
 
     public const string AppFolderName = "GTA6-Mod-Manager";
@@ -122,7 +115,7 @@ public sealed class ConfigStore
             return CreateEmptyConfig();
 
         var json = File.ReadAllText(ConfigPath);
-        var config = JsonSerializer.Deserialize<ManagerConfig>(json, JsonOptions) ?? CreateEmptyConfig();
+        var config = JsonSerializer.Deserialize(json, CoreJsonContext.Default.ManagerConfig) ?? CreateEmptyConfig();
         MigrateLegacyConfig(config);
         MigrateRenamedFolders(config);
 
@@ -149,7 +142,7 @@ public sealed class ConfigStore
         config.LegacyGitHubReleases = null;
 
         await using var stream = File.Create(ConfigPath);
-        await JsonSerializer.SerializeAsync(stream, config, JsonOptions, cancellationToken);
+        await JsonSerializer.SerializeAsync(stream, config, CoreJsonContext.Default.ManagerConfig, cancellationToken);
     }
 
     private static ManagerConfig CreateEmptyConfig()

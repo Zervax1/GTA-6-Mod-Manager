@@ -59,7 +59,7 @@ public partial class InstallDestinationWindow : Window
                 if (args.Property == IsVisibleProperty && box.IsVisible)
                 {
                     box.Focus();
-                    box.SelectAll();
+                    Services.RenameSelection.SelectName(box, box.DataContext is ViewModels.InstallDestinationItemViewModel { IsFolder: true });
                 }
             };
         }

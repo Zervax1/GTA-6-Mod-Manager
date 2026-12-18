@@ -35,14 +35,14 @@
   <Border Background="{DynamicResource BackdropVignette}" IsHitTestVisible="False" />
 
   <Grid RowDefinitions="Auto,*,Auto">
-    <!-- Top bar: app mark and section tabs on the left, app update on the right. -->
+    <!-- Top bar: app mark on the left, section tabs and app update on the right. -->
     <Border Grid.Row="0" Classes="topbar">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="28">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <Image Source="/Assets/icon.png" Width="28" Height="28" RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Classes="wordmark" Text="GTA 6 MOD MANAGER" VerticalAlignment="Center" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
           <Button Classes="nav-tab" Classes.selected="{Binding IsMyModsVisible}" Content="MY MODS" Click="OnMyModsTabClick" />
           <Button Classes="nav-tab" Classes.selected="{Binding IsBrowsing}" Content="BROWSE" Click="OnBrowseTabClick" />
           <Button Classes="nav-tab" Classes.selected="{Binding IsSettingsVisible}" Content="SETTINGS" Click="OnSettingsClick" />
@@ -56,13 +56,17 @@
     <!-- Library -->
     <Grid Classes="view-panel" Margin="20,20,20,0" RowDefinitions="Auto,*" RowSpacing="14"
           IsVisible="{Binding IsLibraryVisible}" Opacity="{Binding LibraryOpacity}">
-      <!-- Hero: the active profile and its options, the other profiles to switch to, and the big
-           Add Mod button where a launcher puts Play. -->
+      <!-- Hero: the profiles to switch between, the active profile's name, and the Add Mod (+)
+           button beside the profile's options. -->
       <Border Classes="hero">
-        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="14">
-          <!-- Profiles: one chip each; the highlighted one is active. -->
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <StackPanel Orientation="Horizontal" Spacing="6">
+        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="14" ColumnSpacing="16">
+          <!-- Profiles: one chip each; the highlighted one is active. They use the banner's full width and
+               scroll sideways (scrollbar or mouse wheel) when there are more than fit. -->
+          <ScrollViewer x:Name="ProfilesScroller" Grid.ColumnSpan="2" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled" PointerWheelChanged="OnProfilesWheel"
+                        ScrollChanged="OnProfilesScrollChanged">
+            <!-- Gets room below it for the slim scrollbar only when the chips overflow. -->
+            <StackPanel x:Name="ProfileChips" Orientation="Horizontal" Spacing="6">
               <ItemsControl ItemsSource="{Binding Profiles}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -85,22 +89,20 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Button Classes="profile-chip" Content="＋  New profile" Click="OnCreateProfileClick" />
+              <Button Classes="profile-chip" Width="34" Padding="0" HorizontalContentAlignment="Center"
+                      VerticalContentAlignment="Center" Click="OnCreateProfileClick" ToolTip.Tip="New profile">
+                <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" />
+              </Button>
             </StackPanel>
           </ScrollViewer>
 
-          <StackPanel Grid.Row="1" Spacing="3">
-            <TextBlock Classes="section" Text="ACTIVE PROFILE" />
-            <TextBlock Text="{Binding ActiveProfileName}" FontSize="30" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Classes="subtle" FontSize="12">
-              <Run Text="{Binding ActivePlatformLabel}" />
-              <Run Text="  ·  " />
-              <Run Text="{Binding ActiveFileKindLabel}" />
-            </TextBlock>
-          </StackPanel>
+          <TextBlock Grid.Row="1" Text="{Binding ActiveProfileName}" FontSize="30" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
 
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-            <Button Classes="primary play" x:Name="AddModButton" Content="ADD MOD" />
+          <!-- Add Mod and the profile's options, level with the profile name. -->
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="primary play-side" x:Name="AddModButton" ToolTip.Tip="Add a mod">
+              <PathIcon Data="{StaticResource IconPlus}" Width="22" Height="22" />
+            </Button>
             <Button Classes="secondary play-side" Click="OnActiveProfileSettingsClick"
                     ToolTip.Tip="Profile settings (runner folder, platform, VISE)">
               <PathIcon Data="{StaticResource IconCog}" Width="18" Height="18" />
@@ -120,11 +122,16 @@
       </Border>
 
     <Border Grid.Row="1" Classes="card" Padding="0">
-      <Grid RowDefinitions="Auto,*,Auto">
+      <Grid RowDefinitions="Auto,*">
         <!-- Tabs: Plugins and Scripts are VISE's folders and only appear when VISE is installed. -->
         <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,0,0,1" Padding="10,0">
           <Grid ColumnDefinitions="*,560,*">
           <StackPanel Orientation="Horizontal" Spacing="2">
+            <!-- Enables or disables every mod in this tab; a dash when some are on and some off.
+                 Lined up with the checkboxes on the rows below. -->
+            <CheckBox x:Name="AllModsBox" VerticalAlignment="Center" MinWidth="0" Margin="13,0,14,0"
+                      IsChecked="{Binding AllModsEnabled, Mode=OneWay}" IsEnabled="{Binding CanToggleAll}"
+                      Click="OnAllModsClick" ToolTip.Tip="{Binding AllModsTip}" />
             <Button Classes="tab" Classes.selected="{Binding IsModsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Mods">
               <TextBlock><Run Text="Mods  " /><Run Text="{Binding ModsCount}" Foreground="{DynamicResource TextMuted}" /></TextBlock>
             </Button>
@@ -184,12 +191,20 @@
                         </Border>
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                          <!-- Always shown when there's a newer release. -->
+                          <!-- Check, cog and trash show while the row is hovered (see Border.mod-row .row-action).
+                               Check is only for mods linked to a repository; once a newer release is found,
+                               the update arrow takes its place and stays shown. -->
                           <Button Classes="icon update-icon" Width="30" Height="30" IsVisible="{Binding HasUpdate}"
                                   Tag="{Binding}" Click="OnUpdateClick" ToolTip.Tip="{Binding UpdateTip}">
                             <PathIcon Data="{StaticResource IconArrowUp}" Width="16" Height="16" Foreground="{DynamicResource Accent}" />
                           </Button>
-                          <!-- Cog and trash show while the row is hovered (see Border.mod-row .row-action). -->
+                          <Button Classes="icon row-action" Width="30" Height="30" ToolTip.Tip="Check for updates"
+                                  IsVisible="{Binding ShowCheckButton}"
+                                  IsEnabled="{Binding !$parent[Window].((vm:MainWindowViewModel)DataContext).IsBusy}"
+                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CheckModUpdateCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" />
+                          </Button>
                           <Button Classes="icon row-action" Width="30" Height="30" ToolTip.Tip="Mod options: details, versions, updates, repository"
                                   Tag="{Binding}" Click="OnModOptionsClick">
                             <PathIcon Data="{StaticResource IconCog}" Width="15" Height="15" />
@@ -229,12 +244,6 @@
           </ScrollViewer>
         </Grid>
 
-        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,1,0,0" Padding="12,10">
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-            <Button Classes="secondary small" Content="Enable All" Command="{Binding EnableAllCommand}" />
-            <Button Classes="secondary small" Content="Disable All" Command="{Binding DisableAllCommand}" />
-          </StackPanel>
-        </Border>
       </Grid>
     </Border>
     </Grid>
@@ -259,15 +268,19 @@
                     ItemsSource="{Binding Browse.Categories}" SelectedItem="{Binding Browse.SelectedCategory}" />
             <ComboBox MinWidth="120" VerticalAlignment="Stretch"
                     ItemsSource="{Binding Browse.Sorts}" SelectedItem="{Binding Browse.SelectedSort}" />
-            <Button Classes="secondary small" Content="Open PortWatch"
-                  Command="{Binding OpenUrlCommand}" CommandParameter="https://portwatch-vi.xyz/mods/" />
+            <Button Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" ToolTip.Tip="Open PortWatch"
+                    Command="{Binding OpenUrlCommand}" CommandParameter="https://portwatch-vi.xyz/mods/">
+              <PathIcon Data="{StaticResource IconWeb}" Width="18" Height="18" />
+            </Button>
           </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
           <ScrollViewer Grid.Column="0">
             <StackPanel Margin="12,0,12,12" Spacing="8">
-              <TextBlock Text="{Binding Browse.StatusText}" Classes="muted" FontSize="12" Margin="4,0" />
+              <!-- Loading, errors and "no matches" only: empty once the catalogue shows. -->
+              <TextBlock Text="{Binding Browse.StatusText}" Classes="muted" FontSize="12" Margin="4,0"
+                         IsVisible="{Binding Browse.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <ItemsControl ItemsSource="{Binding Browse.Visible}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>

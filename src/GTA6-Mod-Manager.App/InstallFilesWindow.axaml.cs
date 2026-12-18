@@ -108,7 +108,7 @@ public partial class InstallFilesWindow : Window
         var search = SearchBox.Text?.Trim() ?? string.Empty;
         foreach (var root in _roots)
             root.ApplyFilter(search);
-        UpdateCount();
+        UpdateSelectAllBox();
     }
 
     // Rename: double-click the name, or F2. Enter keeps the new name, Esc cancels.
@@ -127,7 +127,7 @@ public partial class InstallFilesWindow : Window
                 if (args.Property == IsVisibleProperty && box.IsVisible)
                 {
                     box.Focus();
-                    box.SelectAll();
+                    Services.RenameSelection.SelectName(box, box.DataContext is ViewModels.InstallFileItemViewModel { IsFolder: true });
                 }
             };
         }
@@ -206,14 +206,13 @@ public partial class InstallFilesWindow : Window
         foreach (var entry in TopLevelEntries(_options.Entries))
             _roots.Add(InstallFileItemViewModel.Create(entry, _location, _options.FileKind));
 
-        UpdateCount();
+        UpdateSelectAllBox();
     }
 
     private IEnumerable<InstallFileItemViewModel> AllFiles => _roots.SelectMany(r => r.Files);
 
-    private void OnSelectAllClick(object? sender, RoutedEventArgs e) => SetAll(true);
-
-    private void OnDeselectAllClick(object? sender, RoutedEventArgs e) => SetAll(false);
+    // The checkbox has already toggled: ticked selects everything, anything else clears it.
+    private void OnSelectAllClick(object? sender, RoutedEventArgs e) => SetAll(SelectAllBox.IsChecked == true);
 
     // While searching, only the files that are shown change.
     private void SetAll(bool value)
@@ -229,7 +228,7 @@ public partial class InstallFilesWindow : Window
                 file.SetChecked(value);
         }
 
-        UpdateCount();
+        UpdateSelectAllBox();
     }
 
     private IReadOnlyList<InstallFileItemViewModel> SelectedRows =>
@@ -249,7 +248,7 @@ public partial class InstallFilesWindow : Window
             }
         }
 
-        UpdateCount();
+        UpdateSelectAllBox();
     }
 
     // Space toggles every selected row.
@@ -266,17 +265,20 @@ public partial class InstallFilesWindow : Window
         foreach (var row in selected)
             row.SetChecked(value);
 
-        UpdateCount();
+        UpdateSelectAllBox();
         e.Handled = true;
     }
 
-    private void UpdateCount()
+    private void UpdateSelectAllBox()
     {
         var files = AllFiles.ToList();
-        var selected = files.Count(f => f.IsChecked == true);
-        var shown = string.IsNullOrWhiteSpace(SearchBox?.Text) ? string.Empty : $"  ·  {files.Count(f => f.IsVisible)} shown";
-        CountText.Text = $"{selected} of {files.Count} file(s) selected{shown}";
         ErrorText.IsVisible = false;
+
+        // The header checkbox speaks for what Select all would change: the shown files while searching.
+        var scope = string.IsNullOrWhiteSpace(SearchBox?.Text) ? files : files.Where(f => f.IsVisible).ToList();
+        var ticked = scope.Count(f => f.IsChecked == true);
+        SelectAllBox.IsChecked = scope.Count > 0 && ticked == scope.Count ? true : ticked == 0 ? false : null;
+        ToolTip.SetTip(SelectAllBox, ticked == 0 ? "Select all" : "Deselect all");
     }
 
     private void OnRepoLinkClick(object? sender, RoutedEventArgs e)

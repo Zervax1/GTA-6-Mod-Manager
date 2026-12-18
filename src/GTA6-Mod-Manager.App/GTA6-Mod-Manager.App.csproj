@@ -20,7 +20,10 @@
   </PropertyGroup>
 
   <!-- Standalone executables (see build.sh / build.ps1): one file that needs no .NET install.
-       InvariantGlobalization drops the libicu dependency, whose version differs between Linux distros. -->
+       InvariantGlobalization drops the libicu dependency, whose version differs between Linux distros.
+       Trimming leaves out the parts of .NET and the libraries the app never calls (about half the size);
+       JSON is generated at build time (CoreJsonContext, AppJsonContext) so it survives trimming.
+       The last three switch off runtime tracing and metrics the app doesn't use. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -28,10 +31,15 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <InvariantGlobalization>true</InvariantGlobalization>
     <DebugType>none</DebugType>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <!-- icon-tray.svg is the source drawing for icon-tray.png; the app only needs the PNG. -->
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\**\*.svg" />
   </ItemGroup>
 
   <ItemGroup>

@@ -57,14 +57,15 @@
     <StackPanel x:Name="UninstallPanel" Spacing="14" IsVisible="False">
       <!-- Only shown when there's no installed copy, so only data can be removed. -->
       <TextBlock x:Name="NotInstalledText" FontSize="13" TextWrapping="Wrap" IsVisible="False" />
+      <StackPanel Spacing="6">
+      <TextBlock Classes="section" Text="ALSO DELETE" />
       <Border Classes="card" Padding="14,12">
         <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="section" Text="ALSO DELETE" VerticalAlignment="Center" />
-            <!-- "Select all" while nothing is ticked, "Deselect all" once anything is. -->
-            <Button x:Name="SelectAllButton" Grid.Column="1" Classes="secondary small" Content="Select all"
-                    MinWidth="96" HorizontalContentAlignment="Center" Click="OnSelectAllClick" />
-          </Grid>
+          <!-- Ticks or clears every box below; a dash when only some are ticked. -->
+          <CheckBox x:Name="SelectAllBox" Click="OnSelectAllClick" ToolTip.Tip="Select all">
+            <TextBlock Text="Select:" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </CheckBox>
+          <Border Height="1" Background="{DynamicResource BorderBrushColor}" />
           <CheckBox x:Name="SettingsBox">
             <StackPanel Spacing="1">
               <TextBlock Text="Settings and profiles" FontSize="13" FontWeight="SemiBold" />
@@ -94,6 +95,7 @@
           </CheckBox>
         </StackPanel>
       </Border>
+      </StackPanel>
     </StackPanel>
 
     <TextBlock x:Name="ProgressText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" IsVisible="False" />

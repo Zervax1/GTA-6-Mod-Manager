@@ -35,14 +35,6 @@ public static class ModClassifier
         };
     }
 
-    // Ticked by default in the install dialog for the given destination.
-    public static bool IsDefaultInstallFile(string path, ModLocation location, ModFileKind fileKind) => location switch
-    {
-        ModLocation.Plugins => IsPluginFile(path, fileKind),
-        ModLocation.Scripts => ViseScriptFiles.Contains(Path.GetExtension(path).ToLowerInvariant()),
-        _ => IsSupportedInstallFile(path, fileKind)
-    };
-
     // Files adopted automatically when a runner folder is scanned. Config files (.ini) are never
     // adopted as mods on their own; they belong to the mod that ships them.
     public static bool IsScannableFile(string path, ModLocation location, ModFileKind fileKind)
@@ -73,25 +65,6 @@ public static class ModClassifier
                name.StartsWith("vise_", StringComparison.OrdinalIgnoreCase) ||
                name.StartsWith("libvise", StringComparison.OrdinalIgnoreCase);
     }
-
-    // What the runner loads most reliably at each destination.
-    public static bool IsRecommendedInstallFile(string path, ModLocation location, ModFileKind fileKind)
-    {
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-        return ext == RecommendedExtension(location, fileKind);
-    }
-
-    public static string RecommendedExtension(ModLocation location, ModFileKind fileKind) => location switch
-    {
-        ModLocation.Plugins => fileKind == ModFileKind.Windows ? ".asi" : ".so",
-        ModLocation.Scripts => ".luau",
-        _ => fileKind == ModFileKind.Windows ? ".dll" : ".so"
-    };
-
-    public static string SupportedExtensions(ModFileKind fileKind) => string.Join(", ",
-        fileKind == ModFileKind.Windows
-            ? WindowsBinaryFiles.Concat(ScriptFiles)
-            : LinuxBinaryFiles.Concat(ScriptFiles));
 
     public static string DisplayName(ModType type) => type switch
     {

@@ -175,6 +175,35 @@ public partial class MainWindow : Window
         await dialog.ShowDialog<bool?>(this);
     }
 
+    // With more chips than fit, leave room under them so the scrollbar doesn't cover them.
+    private void OnProfilesScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        var overflows = ProfilesScroller.Extent.Width > ProfilesScroller.Viewport.Width + 0.5;
+        var margin = new Avalonia.Thickness(0, 0, 0, overflows ? 12 : 0);
+        if (ProfileChips.Margin != margin)
+            ProfileChips.Margin = margin;
+    }
+
+    // The mouse wheel scrolls the profile chips sideways when they don't all fit.
+    private void OnProfilesWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (ProfilesScroller.Extent.Width <= ProfilesScroller.Viewport.Width || e.Delta.Y == 0)
+            return;
+
+        var x = ProfilesScroller.Offset.X - e.Delta.Y * 60;
+        ProfilesScroller.Offset = new Avalonia.Vector(Math.Clamp(x, 0, ProfilesScroller.Extent.Width - ProfilesScroller.Viewport.Width), 0);
+        e.Handled = true;
+    }
+
+    // The checkbox has already toggled: ticked enables every mod in the tab, anything else disables them.
+    private async void OnAllModsClick(object? sender, RoutedEventArgs e)
+    {
+        if (AllModsBox.IsChecked == true)
+            await _vm.EnableAllCommand.ExecuteAsync(null);
+        else
+            await _vm.DisableAllCommand.ExecuteAsync(null);
+    }
+
     private async void OnProfileSelectClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string id)
@@ -243,7 +272,7 @@ public partial class MainWindow : Window
             if (File.Exists(paths[0]) && !MainWindowViewModel.IsArchive(paths[0]))
                 defaultName = Path.GetFileNameWithoutExtension(paths[0]);
 
-            switch (await OfferInstallerAsync(entries))
+            switch (await OfferInstallerAsync(entries, isUpdate: false))
             {
                 case null:
                     return;
@@ -433,9 +462,10 @@ public partial class MainWindow : Window
 
     // If the files include an installer for this OS, offers to run it.
     // Returns the installer to run, "" to choose files instead, or null if the user closed the prompt.
-    private async Task<string?> OfferInstallerAsync(IReadOnlyList<string> entries)
+    // Updating an installed mod prefers its update script (update.sh, update.cmd) over the installer.
+    private async Task<string?> OfferInstallerAsync(IReadOnlyList<string> entries, bool isUpdate)
     {
-        var installer = InstallerDetector.Find(entries);
+        var installer = isUpdate ? InstallerDetector.FindForUpdate(entries) : InstallerDetector.Find(entries);
         if (installer is null)
         {
             // Only an installer for the other OS (e.g. install.cmd on Linux): say so instead of staying silent.
@@ -456,12 +486,13 @@ public partial class MainWindow : Window
             return string.Empty;
         }
 
+        var isUpdater = isUpdate && InstallerDetector.IsUpdateScript(installer);
         var prompt = new ConfirmWindow(
-            "This mod has an installer",
-            $"It includes {Path.GetFileName(installer)}. Run it to install the mod automatically? It opens in a " +
+            isUpdater ? "This mod has an update script" : "This mod has an installer",
+            $"It includes {Path.GetFileName(installer)}. Run it to {(isUpdater ? "update" : "install")} the mod automatically? It opens in a " +
             (OperatingSystem.IsWindows() ? "Command Prompt" : "terminal") + " window so you can follow along and answer any questions it asks.\n\n" +
             "Only run installers from mods you trust. Choose files instead to pick what gets installed yourself.",
-            "Run installer",
+            isUpdater ? "Run update" : "Run installer",
             "Choose files");
         return await prompt.ShowDialog<bool?>(this) switch
         {
@@ -476,7 +507,7 @@ public partial class MainWindow : Window
         var keepTemp = false;
         try
         {
-            switch (await OfferInstallerAsync(preview.Files))
+            switch (await OfferInstallerAsync(preview.Files, preview.TargetModId is not null))
             {
                 case null:
                     return;
@@ -540,6 +571,7 @@ public partial class MainWindow : Window
         if (!IsVisible)
             Show();
         _vm.ShowSettings();
+        SettingsPage.RefreshCacheSize();
         Activate();
     }
 }

@@ -160,7 +160,6 @@ public static class ThemeService
         // opacity: white on a pale background needs it to stay readable.
         var cardTint = Blend(surface, accentAlt, light ? 0.02 : 0.10);
         Gradient(r, "CardBg", WithAlpha(cardTint, light ? 0xD9 : 0x99), WithAlpha(cardTint, light ? 0xC2 : 0x70));
-        Gradient(r, "FooterBg", WithAlpha(cardTint, light ? 0xE6 : 0xA6), WithAlpha(cardTint, light ? 0xD9 : 0x8C));
 
         var item = light ? Colors.White : Blend(surface, bg, 0.25);
         Gradient(r, "ItemBg", WithAlpha(item, light ? 0xF2 : 0x8C), WithAlpha(item, light ? 0xE6 : 0x66));

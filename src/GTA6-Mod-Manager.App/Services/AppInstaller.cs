@@ -145,7 +145,7 @@ public static class AppInstaller
     {
         try
         {
-            return File.Exists(ManifestPath) ? JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(ManifestPath)) : null;
+            return File.Exists(ManifestPath) ? JsonSerializer.Deserialize(File.ReadAllText(ManifestPath), AppJsonContext.Default.InstallManifest) : null;
         }
         catch
         {
@@ -259,7 +259,7 @@ public static class AppInstaller
     }
 
     private static void WriteManifest(InstallManifest manifest, string dir) =>
-        File.WriteAllText(ManifestIn(dir), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(ManifestIn(dir), JsonSerializer.Serialize(manifest, AppJsonContext.Default.InstallManifest));
 
     // After moving to a new folder: the old copy's own files, and the old folder if that leaves it empty.
     private static void RemoveOldInstallation(string dir, Action<string> progress)

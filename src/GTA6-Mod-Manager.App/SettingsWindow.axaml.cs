@@ -193,11 +193,18 @@ public partial class SettingsWindow : UserControl
             await _vm.SetAutoUpdateAsync(enabled);
     }
 
+    // Measured again each time the Settings tab is opened; only the latest measurement is shown.
+    public void RefreshCacheSize() => _ = RefreshCacheSizeAsync();
+
+    private int _cacheMeasure;
+
     private async Task RefreshCacheSizeAsync()
     {
+        var run = ++_cacheMeasure;
         CacheSizeText.Text = "Cache: measuring…";
         var size = await Task.Run(AppCache.SizeBytes);
-        CacheSizeText.Text = $"Cache: {AppCache.FormatSize(size)}";
+        if (run == _cacheMeasure)
+            CacheSizeText.Text = $"Cache: {AppCache.FormatSize(size)}";
     }
 
     private async void OnClearCacheClick(object? sender, RoutedEventArgs e)

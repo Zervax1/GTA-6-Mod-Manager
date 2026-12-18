@@ -143,8 +143,8 @@ public partial class SetupWindow : Window
         ActionButton.Classes.Add("danger");
 
         foreach (var box in DeleteBoxes)
-            box.IsCheckedChanged += (_, _) => UpdateSelectAllButton();
-        UpdateSelectAllButton();
+            box.IsCheckedChanged += (_, _) => UpdateSelectAllBox();
+        UpdateSelectAllBox();
 
         if (!AppInstaller.IsInstalled)
         {
@@ -157,14 +157,20 @@ public partial class SetupWindow : Window
 
     private CheckBox[] DeleteBoxes => new[] { SettingsBox, StoredModsBox, CacheBox, ModsBox };
 
-    private void UpdateSelectAllButton() =>
-        SelectAllButton.Content = DeleteBoxes.Any(b => b.IsChecked == true) ? "Deselect all" : "Select all";
+    private void UpdateSelectAllBox()
+    {
+        var ticked = DeleteBoxes.Count(b => b.IsChecked == true);
+        SelectAllBox.IsChecked = ticked == DeleteBoxes.Length ? true : ticked == 0 ? false : null;
+        ToolTip.SetTip(SelectAllBox, ticked == 0 ? "Select all" : "Deselect all");
+    }
 
+    // The checkbox has already toggled: ticked selects every box, anything else clears them.
     private void OnSelectAllClick(object? sender, RoutedEventArgs e)
     {
-        var select = DeleteBoxes.All(b => b.IsChecked != true);
+        var select = SelectAllBox.IsChecked == true;
         foreach (var box in DeleteBoxes)
             box.IsChecked = select;
+        UpdateSelectAllBox();
     }
 
     private async Task ShowSizesAsync()
@@ -192,7 +198,7 @@ public partial class SetupWindow : Window
 
         ActionButton.IsEnabled = false;
         CancelButton.IsEnabled = false;
-        SelectAllButton.IsEnabled = false;
+        SelectAllBox.IsEnabled = false;
         LocationBox.IsEnabled = BrowseLocationButton.IsEnabled = DefaultLocationButton.IsEnabled = false;
         ErrorText.IsVisible = false;
         ProgressText.IsVisible = true;
@@ -213,7 +219,7 @@ public partial class SetupWindow : Window
         {
             ShowError(ex.Message);
             CancelButton.IsEnabled = true;
-            SelectAllButton.IsEnabled = true;
+            SelectAllBox.IsEnabled = true;
             LocationBox.IsEnabled = BrowseLocationButton.IsEnabled = DefaultLocationButton.IsEnabled = true;
         }
         finally

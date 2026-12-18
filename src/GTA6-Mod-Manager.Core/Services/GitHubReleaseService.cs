@@ -571,16 +571,6 @@ public static class GitHubReleaseComparer
         _ => "Not checked"
     };
 
-    public static string StatusColor(GitHubUpdateStatus status) => status switch
-    {
-        GitHubUpdateStatus.UpToDate => "#47D18C",
-        GitHubUpdateStatus.UpdateAvailable => "#FFBE7A",
-        GitHubUpdateStatus.OlderThanDownloaded => "#8EA2FF",
-        GitHubUpdateStatus.NoDownloadedVersion => "#9AA4BA",
-        GitHubUpdateStatus.Error => "#FF7A90",
-        _ => "#9AA4BA"
-    };
-
     public static bool TryParseVersion(string tag, out Version version)
     {
         version = new Version(0, 0);
