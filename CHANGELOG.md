@@ -5,6 +5,12 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-17
+
+### Fixed
+- Fixed a Windows startup crash that could leave the main window blank when it gained focus
+  before profiles finished loading.
+
 ## [0.3.3] - 2026-12-17
 
 ### Added
@@ -188,7 +194,8 @@ First release.
 - Tray icon, built-in themes and a custom theme editor.
 - Self-installing builds for Windows and Linux, with automatic app updates from GitHub releases.
 
-[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.1...v0.3.3
 [0.3.1]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.2.0...v0.3.0

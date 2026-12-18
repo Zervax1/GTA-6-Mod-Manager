@@ -96,6 +96,8 @@ public partial class MainWindow : Window
             try
             {
                 await _vm.InitializeAsync();
+                // Windows can activate the window before the active profile has loaded.
+                Activated += async (_, _) => await _vm.RecheckViseAsync();
 
                 // First start: profile setup with guide bubbles. "Save" or "Skip for now" finishes it;
                 // closing the window with × shows it again next start.
@@ -114,9 +116,6 @@ public partial class MainWindow : Window
                 _vm.ReportFatal(ex);
             }
         };
-
-        // VISE may have been installed or removed while the app was in the background.
-        Activated += async (_, _) => await _vm.RecheckViseAsync();
 
         Closing += OnClosing;
     }
