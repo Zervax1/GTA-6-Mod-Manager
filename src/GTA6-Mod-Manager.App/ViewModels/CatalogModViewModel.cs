@@ -41,6 +41,8 @@ public sealed partial class CatalogModViewModel : ObservableObject
         _ => Mod.Forge
     };
     public string OpenRepoText => $"Open on {ForgeLabel}";
+    public bool IsGitHub => ForgeLabel == "GitHub";
+    public bool IsNotGitHub => !IsGitHub;
     // Launchers replace or wrap the game runner rather than being mods, so they're never installed from here.
     public bool IsLauncher => string.Equals(Mod.Category, "launchers", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(Mod.Category, "launcher", StringComparison.OrdinalIgnoreCase);

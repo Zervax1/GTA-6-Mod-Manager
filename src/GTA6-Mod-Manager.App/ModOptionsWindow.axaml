@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Gta6ModManager.App.ModOptionsWindow"
+        Title="Mod options"
+        Width="440"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <StackPanel Margin="24" Spacing="16">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+      <Border x:Name="Badge" Width="48" Height="48" CornerRadius="6" VerticalAlignment="Center">
+        <TextBlock x:Name="InitialsText" Foreground="White" FontSize="17" FontWeight="Bold"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+        <TextBlock x:Name="NameText" FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="VersionText" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Grid>
+
+    <Border Classes="card" Padding="14,10">
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="6">
+        <TextBlock Classes="muted" FontSize="12" Text="Type" />
+        <TextBlock x:Name="TypeText" Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Row="1" Classes="muted" FontSize="12" Text="Files" />
+        <TextBlock x:Name="FilesText" Grid.Row="1" Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Row="2" Classes="muted" FontSize="12" Text="Repository" />
+        <TextBlock x:Name="RepoText" Grid.Row="2" Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+
+    <!-- A linked repository: switch versions, check for an update, open its page. -->
+    <StackPanel x:Name="LinkedPanel" Spacing="8">
+      <Button Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              Content="Versions" Click="OnVersionsClick"
+              ToolTip.Tip="Install a different release (older, newer or a pre-release)" />
+      <Button Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              Content="Check for updates" Click="OnCheckClick" ToolTip.Tip="Check this mod for a newer release" />
+      <Button x:Name="OpenRepoButton" Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              Click="OnOpenRepoClick" />
+    </StackPanel>
+
+    <!-- No repository yet. -->
+    <Button x:Name="LinkButton" Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+            Content="Link repository" Click="OnLinkClick"
+            ToolTip.Tip="Link a GitHub, GitLab, Codeberg or git.gtahub.st repository to get updates" />
+
+    <Button Classes="secondary small" Content="Close" MinWidth="90" HorizontalAlignment="Right"
+            HorizontalContentAlignment="Center" Click="OnCloseClick" />
+  </StackPanel>
+</Window>

@@ -39,16 +39,14 @@ public partial class InstallFilesWindow : Window
         if (options.IsUpdate)
         {
             HeadingText.Text = "Choose files for this update";
-            SubtitleText.Text = "The ticked files replace all of this mod's current files.";
+            SubtitleText.Text = "Tick files to replace this mod's current files.";
             NamePanel.IsVisible = false;
             ConfirmButton.Content = "Update";
         }
 
-        DestinationPanel.IsVisible = true;
-
         if (!string.IsNullOrWhiteSpace(options.RepoUrl))
         {
-            RepoPanel.IsVisible = true;
+            RepoLinkButton.IsVisible = true;
             ToolTip.SetTip(RepoLinkButton, "Opens the repository in your browser");
         }
 
@@ -95,6 +93,7 @@ public partial class InstallFilesWindow : Window
         if (e.Key == Key.Escape && !string.IsNullOrEmpty(SearchBox.Text) && (e.Source == SearchBox || e.Source is not TextBox))
         {
             SearchBox.Text = string.Empty;
+            FocusManager?.ClearFocus();
             e.Handled = true;
         }
         else if (e.Key == Key.F2 && e.Source is not TextBox && SelectedRows.Count == 1)
@@ -112,13 +111,7 @@ public partial class InstallFilesWindow : Window
         UpdateCount();
     }
 
-    // Rename: the Rename button, F2 or double-clicking the name. Enter keeps the new name, Esc cancels.
-    private void OnRenameClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: InstallFileItemViewModel item })
-            item.BeginRename();
-    }
-
+    // Rename: double-click the name, or F2. Enter keeps the new name, Esc cancels.
     private void OnNameDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (sender is Control { DataContext: InstallFileItemViewModel item })
@@ -186,12 +179,18 @@ public partial class InstallFilesWindow : Window
         foreach (var entry in entries)
         {
             if (Directory.Exists(entry))
-                top.AddRange(InstallFileItemViewModel.ListChildren(entry));
+            {
+                if (InstallFileItemViewModel.TryGetDestinationLocation(entry, out _))
+                    top.Add(entry);
+                else
+                    top.AddRange(InstallFileItemViewModel.ListChildren(entry));
+            }
             else if (File.Exists(entry))
                 top.Add(entry);
         }
 
-        while (top.Count == 1 && Directory.Exists(top[0]))
+         while (top.Count == 1 && Directory.Exists(top[0]) &&
+             !InstallFileItemViewModel.TryGetDestinationLocation(top[0], out _))
             top = InstallFileItemViewModel.ListChildren(top[0]).ToList();
 
         return top
@@ -200,47 +199,14 @@ public partial class InstallFilesWindow : Window
             .ToList();
     }
 
-    // Built once; changing the destination only updates the rows (see OnDestinationClick).
+    // Build the source tree once; recognized destination folders are routed directly to runner folders.
     private void BuildTree()
     {
         _roots.Clear();
         foreach (var entry in TopLevelEntries(_options.Entries))
             _roots.Add(InstallFileItemViewModel.Create(entry, _location, _options.FileKind));
 
-        UpdateDestinationUi();
-    }
-
-    private void UpdateDestinationUi()
-    {
-        var folder = ModManager.LocationFolderName(_location);
-        RecommendText.Text =
-            $"Each file shows its destination. Select files or folders, then choose a destination above to move them. Clear Keep folder structure to place files directly in {folder}/. " +
-            "Rename anything with its Rename button, F2 or a double-click. Tip: Ctrl/Shift-click to select several rows, then tick one (or press Space) to tick them all." +
-            (_location != ModLocation.Mods && !_options.ViseInstalled
-                ? $" Note: VISE isn't installed in this runner, so files in {folder}/ won't load until it is."
-                : string.Empty);
-
         UpdateCount();
-    }
-
-    private void OnDestinationClick(object? sender, RoutedEventArgs e)
-    {
-        var location = ReferenceEquals(sender, ModsDestButton)
-            ? ModLocation.Mods
-            : ReferenceEquals(sender, PluginsDestButton) ? ModLocation.Plugins : ModLocation.Scripts;
-        var selected = SelectedRows;
-        if (selected.Count == 0)
-        {
-            ShowError("Select one or more files or folders to move first.");
-            return;
-        }
-
-        foreach (var item in selected)
-            item.SetLocation(location, _options.FileKind);
-
-        _location = location;
-        UpdateDestinationUi();
-        ErrorText.IsVisible = false;
     }
 
     private IEnumerable<InstallFileItemViewModel> AllFiles => _roots.SelectMany(r => r.Files);
@@ -345,11 +311,10 @@ public partial class InstallFilesWindow : Window
         var selections = new List<InstallSelection>();
         foreach (var item in AllFiles.Where(i => i.IsChecked == true))
         {
-            var installPath = KeepFolderStructureCheckBox.IsChecked == true ? item.RelativePath : item.CommittedName;
-            var relativePath = Gta6ModManager.Core.Infrastructure.PathGuard.NormalizeRelative(installPath);
+            var relativePath = Gta6ModManager.Core.Infrastructure.PathGuard.NormalizeRelative(item.RelativePath);
             if (relativePath is null)
             {
-                ShowError($"'{installPath}' is not a valid file path.");
+                ShowError($"'{item.RelativePath}' is not a valid file path.");
                 return;
             }
 

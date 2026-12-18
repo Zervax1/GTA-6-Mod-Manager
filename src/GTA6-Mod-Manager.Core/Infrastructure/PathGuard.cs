@@ -40,6 +40,10 @@ public static class PathGuard
         if (string.IsNullOrWhiteSpace(path))
             return null;
 
+        if (path[0] is '/' or '\\' ||
+            path.Length >= 2 && char.IsLetter(path[0]) && path[1] == ':')
+            return null;
+
         var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || parts.Length > 32 || !parts.All(IsPlainName))
             return null;

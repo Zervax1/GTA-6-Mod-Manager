@@ -52,6 +52,12 @@ public partial class ProfileSetupWindow : Window
                 _autoName = existing.Name;
                 Title = "Set Up Profile";
                 HeadingText.Text = "Set up your profile";
+
+                if (guided)
+                    _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
+
+                if (guided)
+                    _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
             }
         }
         else

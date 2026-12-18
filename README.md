@@ -1,4 +1,35 @@
+<div align="center">
+
+<img src="src/GTA6-Mod-Manager.App/Assets/icon.png" alt="GTA 6 Mod Manager icon" width="112" />
+
 # GTA 6 Mod Manager
+
+**Install, update and switch GTA 6 PC mods from one place, on Windows and Linux.**
+
+[![Latest release](https://img.shields.io/github/v/release/Zervax1/GTA-6-Mod-Manager?label=release)](https://github.com/Zervax1/GTA-6-Mod-Manager/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/Zervax1/GTA-6-Mod-Manager/ci.yml?branch=main&label=build)](https://github.com/Zervax1/GTA-6-Mod-Manager/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-informational)
+![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)
+
+[Download](https://github.com/Zervax1/GTA-6-Mod-Manager/releases/latest) ·
+[Report a bug](https://github.com/Zervax1/GTA-6-Mod-Manager/issues/new/choose) ·
+[Changelog](CHANGELOG.md)
+
+</div>
+
+<!-- Screenshots: save them as docs/screenshots/library.png, browse.png and install.png, then uncomment.
+<p align="center">
+  <img src="docs/screenshots/library.png" alt="The mod library" width="32%" />
+  <img src="docs/screenshots/browse.png" alt="Browse Mods" width="32%" />
+  <img src="docs/screenshots/install.png" alt="Choosing files to install" width="32%" />
+</p>
+-->
+
+> [!IMPORTANT]
+> GTA 6 Mod Manager is an unofficial, fan-made tool. It is not affiliated with, endorsed by or
+> sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto and GTA are trademarks of
+> Take-Two Interactive Software, Inc. No game files are included or distributed.
 
 A desktop mod manager for GTA 6 PC runners, for Windows and Linux. It installs mods from code-hosting
 sites and the PortWatch catalogue, keeps track of every file it puts in your runner folder, checks for
@@ -11,6 +42,10 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
 
 ## What it does
 
+- **Launcher-style layout**: a banner for the active profile with the other profiles as chips to switch
+  to, a big Add Mod button beside the profile's options, and tabs for My Mods, Browse and Settings.
+- **Backups**: Settings, Backup, Export saves profiles, settings and every mod's files in one `.zip`.
+  Import restores them as new profiles, offline, without touching what you already have.
 - **Profiles**: one per runner folder, each with its own platform (Windows, Linux with Proton, Linux
   native) and mod list. A guided setup on first start walks through creating one.
 - **A library per folder**: tabs for `mods/`, and for VISE's `plugins/` and `scripts/` once VISE is
@@ -36,6 +71,16 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
   install, and old or excess cached files are dropped automatically.
 - **Logs** for debugging, opened from Settings.
 - **Updates itself** from this repository's releases, by hand or automatically.
+
+## How to install
+
+Get the latest installer from this repository's GitHub Releases page. The installers are self-contained
+and do not require the .NET runtime.
+
+- **Windows**: run `GTA6-Mod-Manager-Setup-win-x64.exe` and follow the setup prompts.
+- **Linux (x64, glibc)**: make `GTA6-Mod-Manager-Setup-linux-x64` executable with `chmod +x`, then run
+  it from a terminal. It installs for your user account and adds an app-launcher entry; no admin rights
+  are needed.
 
 ## Supported code hosts
 
@@ -63,38 +108,49 @@ dotnet run --project src/GTA6-Mod-Manager.App      # run from source
 ### Installers
 
 ```bash
-./build.sh              # the installer for the OS you're on
-./build.sh linux        # dist/GTA6-Mod-Manager-Setup-linux-x64
-./build.sh windows      # dist/GTA6-Mod-Manager-Setup-win-x64.exe
+./build.sh              # both installers: Linux and Windows
+./build.sh linux        # only dist/GTA6-Mod-Manager-Setup-linux-x64
+./build.sh windows      # only dist/GTA6-Mod-Manager-Setup-win-x64.exe
 ./build.sh linux-musl   # for Alpine and other musl distros
-./build.sh all
 ```
 
-On Windows, `.\build.ps1` takes the same targets. Either OS can build either installer. Each one is a
+On Windows, `.\build.ps1` takes the same targets and also builds both by default. Each installer is a
 single self-contained file (about 50 MB) that needs no .NET installed. The Linux build runs on any x64
 glibc distribution.
 
 The installer is the app itself: run it, choose where it goes, and it copies itself into place.
 Installing doesn't need admin rights.
 
+You can pick the install folder (by default the one below); updates keep it, and picking another
+folder later moves the installation.
+
 - **Windows**: `%LOCALAPPDATA%\Programs\GTA6-Mod-Manager`, a Start menu shortcut, an optional desktop
   shortcut, and an entry in Settings → Apps.
 - **Linux**: `~/.local/share/GTA6-Mod-Manager`, an app-launcher entry, an optional desktop shortcut
   and a `gta6-mod-manager` command in `~/.local/bin`.
 
-To uninstall, use Settings → Installation → Uninstall, or Settings → Apps on Windows. Uninstall can
-also delete the app's data, and optionally the mods it installed. For scripts:
-`--setup --silent [--desktop-shortcut] [--launch]` and `--uninstall --silent [--delete-data]`.
+To uninstall, use Settings → Installation → Uninstall, or Settings → Apps on Windows. You choose what
+else goes with the app, each on its own: settings and profiles, stored mod copies, the cache, and the
+mods it put in your runner folders. Nothing is deleted unless ticked. For scripts (`--delete-data`
+deletes everything except the mods in your runner folders):
+`--setup --silent [--install-dir <folder>] [--desktop-shortcut] [--launch]` and `--uninstall --silent [--delete-data]`.
 
 ### Publishing an update
 
 The app updates itself from the latest stable release of
-[Zervax1/GTA-6-Mod-Manager](https://github.com/Zervax1/GTA-6-Mod-Manager). To publish a version:
+[Zervax1/GTA-6-Mod-Manager](https://github.com/Zervax1/GTA-6-Mod-Manager). Releases are built by
+GitHub Actions:
 
 1. Bump `<Version>` in `src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj`.
-2. Run `./build.sh all`.
-3. Create a GitHub release tagged with the version (e.g. `v0.2.0`), and attach the files from `dist/`
-   without renaming them.
+2. Move the **Unreleased** notes in `CHANGELOG.md` under a heading for the new version.
+3. Commit, then tag and push: `git tag v0.3.0 && git push origin main v0.3.0`.
+
+The Release workflow checks that the tag matches `<Version>`, builds both installers, and publishes a
+release with the changelog section as its notes plus a `SHA256SUMS.txt`. A tag with a suffix
+(`v0.3.0-beta.1`) becomes a pre-release, which the app doesn't offer as an update.
+
+To publish by hand instead, run `./build.sh all` and attach the files from `dist/` to a release
+without renaming them.
 
 GitHub publishes a SHA-256 checksum for every attached file, and the app refuses an update whose
 checksum doesn't match. The repository only holds source code; installers belong in releases, not in
@@ -119,7 +175,7 @@ custom theme editor, the cache (size, Clear cache), logs (Open logs) and install
 | What | Kept |
 | --- | --- |
 | Downloaded release files | up to 100 MB, none older than 14 days (least recently used go first) |
-| Mod pictures | up to 30 MB, none older than 30 days |
+| Catalogue images | memory only; not saved to disk |
 | API answers and READMEs | refreshed after an hour |
 | Temporary downloads and extraction | deleted after the install dialog closes; leftovers after 12 hours |
 
@@ -138,9 +194,13 @@ removed), start it with `--debug` or set `GTA6MM_DEBUG=1`. Attach the log when r
 | Settings, profiles, stored mods, logs, cache | `~/.config/GTA6-Mod-Manager` | `%APPDATA%\GTA6-Mod-Manager` |
 | Temporary downloads and extraction | inside the folder above, `tmp/` | `%TEMP%\GTA6-Mod-Manager` |
 | Files the manager placed in a runner | listed in `<runner>/_GTA6-Mod-Manager/managed-files.txt` | same |
+| Disabled mods' files | `<runner>/.disabled/mods`, `plugins`, `scripts` | same |
 
 Each mod's files are stored once in the manager's folder and copied into the runner when enabled.
-Disabling or removing a mod deletes exactly those copies, plus any folders left empty.
+Disabling a mod moves its files from the runner's folders into `<runner>/.disabled/`, beside `mods/`
+rather than inside it so nothing there gets loaded. Enabling moves them back as they were, keeping any
+config you edited. Removing or updating a mod deletes its files from both places, plus any folders
+left empty.
 
 ## Security
 
@@ -174,11 +234,22 @@ Disabling or removing a mod deletes exactly those copies, plus any folders left 
   models, the installer, the updater, tray and theming.
 - `build.sh` / `build.ps1`: publish the self-contained installers to `dist/`.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Please
+report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+GTA 6 Mod Manager is free software, released under the [GNU General Public License v3.0 or
+later](LICENSE). You can use, study, share and change it; versions you distribute must be released
+under the same licence, with their source code.
+
 ## Credits
 
 - [Avalonia](https://avaloniaui.net/), [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet)
   and [SharpCompress](https://github.com/adamhathcock/sharpcompress) (7z and RAR).
-- [JetBrains Mono Nerd Font](https://www.nerdfonts.com/), bundled under the SIL Open Font License
-  (`src/GTA6-Mod-Manager.App/Assets/Fonts/OFL.txt`).
+- The [Inter](https://rsms.me/inter/) typeface, via the Avalonia.Fonts.Inter package (SIL Open Font
+  License).
 - Mod listings from [PortWatch](https://portwatch-vi.xyz/mods/). [VISE](https://github.com/letilav0/VISE)
   by its authors.

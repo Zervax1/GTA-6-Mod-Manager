@@ -11,59 +11,50 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="24">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="24">
     <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,14">
       <TextBlock x:Name="HeadingText" Text="Choose files to install" FontSize="22" FontWeight="Bold"/>
       <TextBlock x:Name="SubtitleText" Classes="subtle" FontSize="13" TextWrapping="Wrap"
-                 Text="Every ticked file is installed together as one mod."/>
+                 Text="Matching mods/, plugins/ and scripts/ folders merge into the runner."/>
     </StackPanel>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,12">
+    <Grid Grid.Row="1" ColumnDefinitions="*" Margin="0,0,0,12">
       <StackPanel x:Name="NamePanel" Spacing="6">
         <TextBlock Classes="section" Text="MOD NAME"/>
         <TextBox x:Name="NameBox" Watermark="Name shown in your library" />
       </StackPanel>
-      <StackPanel x:Name="DestinationPanel" Grid.Column="1" Spacing="6" IsVisible="False">
-        <TextBlock Classes="section" Text="MOVE SELECTED FILES TO"/>
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" Width="330">
-          <Button x:Name="ModsDestButton" Classes="platform-toggle" Content="Mods" Click="OnDestinationClick" />
-          <Button x:Name="PluginsDestButton" Grid.Column="1" Classes="platform-toggle" Content="Plugins" Click="OnDestinationClick" />
-          <Button x:Name="ScriptsDestButton" Grid.Column="2" Classes="platform-toggle" Content="Scripts" Click="OnDestinationClick" />
-        </Grid>
-      </StackPanel>
     </Grid>
 
-    <Border Grid.Row="2" Classes="card" Padding="14,10" Margin="0,0,0,10" BorderBrush="{DynamicResource Accent}">
-      <StackPanel Spacing="6">
-        <TextBlock x:Name="RecommendText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" />
-        <CheckBox x:Name="KeepFolderStructureCheckBox" Content="Keep folder structure" IsChecked="True" />
-      </StackPanel>
-    </Border>
-
     <!-- The install section of the mod's README, when the repository has one. -->
-    <Expander x:Name="NotesExpander" Grid.Row="3" IsVisible="False" IsExpanded="True"
-              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,10">
+    <Expander x:Name="NotesExpander" Grid.Row="2" Classes="readme-notes" IsVisible="False" IsExpanded="False"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,10"
+              Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="0">
       <Expander.Header>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock Classes="section" Text="FROM THE README" VerticalAlignment="Center"/>
-          <TextBlock x:Name="NotesHeadingText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis"/>
+        <StackPanel Orientation="Horizontal" Spacing="9" Margin="4,2" VerticalAlignment="Center">
+          <Button x:Name="RepoLinkButton" Classes="link" FontSize="10" FontWeight="Bold" Padding="8,3"
+                  Content="README" Click="OnRepoLinkClick" IsVisible="False" />
+          <TextBlock x:Name="NotesHeadingText" FontSize="12" FontWeight="SemiBold"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <PathIcon Data="{StaticResource IconChevronDown}" Width="13" Height="13"
+                    Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
         </StackPanel>
       </Expander.Header>
-      <ScrollViewer MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
-        <SelectableTextBlock x:Name="NotesText" FontSize="12" TextWrapping="Wrap" Margin="0,0,8,0"/>
+      <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled" Margin="12,10,8,4">
+        <SelectableTextBlock x:Name="NotesText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
       </ScrollViewer>
     </Expander>
 
-    <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,10">
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,0,0,10">
       <Button Classes="secondary small" Content="Select all" Click="OnSelectAllClick" VerticalAlignment="Center" />
       <Button Grid.Column="1" Classes="secondary small" Content="Deselect all" Click="OnDeselectAllClick" VerticalAlignment="Center" />
-      <TextBox x:Name="SearchBox" Grid.Column="2" Watermark="Search files (just start typing)" Margin="8,0" />
+      <TextBox x:Name="SearchBox" Grid.Column="2" Width="280" HorizontalAlignment="Center"
+           Watermark="Type to search" />
       <TextBlock x:Name="CountText" Grid.Column="3" Classes="muted" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" />
     </Grid>
 
-    <Border Grid.Row="5" Classes="card" Padding="6">
-      <TreeView x:Name="FilesTree" SelectionMode="Multiple" KeyDown="OnTreeKeyDown">
+    <Border Grid.Row="4" Classes="card" Padding="6" MinHeight="0">
+      <TreeView x:Name="FilesTree" SelectionMode="Multiple" KeyDown="OnTreeKeyDown"
+                VerticalAlignment="Stretch" MinHeight="0">
         <TreeView.Styles>
           <Style Selector="TreeViewItem" x:DataType="vm:InstallFileItemViewModel">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -72,7 +63,7 @@
         </TreeView.Styles>
         <TreeView.ItemTemplate>
           <TreeDataTemplate x:DataType="vm:InstallFileItemViewModel" ItemsSource="{Binding Children}">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30">
               <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" MinWidth="0"
                         Click="OnItemCheckClick" />
               <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
@@ -81,7 +72,8 @@
                         Data="{DynamicResource IconFile}" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding IsFile}" />
               <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                           IsVisible="{Binding IsNotRenaming}" DoubleTapped="OnNameDoubleTapped" />
+                           IsVisible="{Binding IsNotRenaming}" DoubleTapped="OnNameDoubleTapped"
+                           ToolTip.Tip="Double-click (or F2) to rename" />
                 <TextBox Text="{Binding RenameText}" IsVisible="{Binding IsRenaming}" Padding="6,3" MinWidth="240"
                          HorizontalAlignment="Left" KeyDown="OnRenameKeyDown" LostFocus="OnRenameLostFocus"
                          AttachedToVisualTree="OnRenameBoxAttached" ToolTip.Tip="Enter to keep, Esc to cancel" />
@@ -89,28 +81,18 @@
               </StackPanel>
               <TextBlock Grid.Column="3" Text="{Binding LocationLabel}" Classes="muted" FontSize="11" VerticalAlignment="Center"
                          IsVisible="{Binding IsFile}" />
-              <Border Grid.Column="4" Classes="badge" IsVisible="{Binding IsRecommended}">
-                <TextBlock Text="Recommended" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-              </Border>
-              <Button Grid.Column="5" Classes="secondary small" Content="Rename" VerticalAlignment="Center"
-                      IsVisible="{Binding IsNotRenaming}" Click="OnRenameClick" ToolTip.Tip="Rename (F2, or double-click the name)" />
             </Grid>
           </TreeDataTemplate>
         </TreeView.ItemTemplate>
       </TreeView>
     </Border>
 
-    <Grid Grid.Row="6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
+    <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
       <StackPanel VerticalAlignment="Center" Spacing="4">
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" IsVisible="False" TextWrapping="Wrap" />
-        <!-- Bottom-left: the mod's repository, whose README usually says which files are needed. -->
-        <StackPanel x:Name="RepoPanel" Orientation="Horizontal" Spacing="4" IsVisible="False">
-          <TextBlock Classes="muted" FontSize="12" Text="Not sure which files you need? Read the" VerticalAlignment="Center" />
-          <Button x:Name="RepoLinkButton" Classes="link" FontSize="12" Content="README" Click="OnRepoLinkClick" />
-        </StackPanel>
       </StackPanel>
-      <Button Grid.Column="1" Classes="secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
-      <Button x:Name="ConfirmButton" Grid.Column="2" Classes="primary" Content="Install selected" MinWidth="150" HorizontalContentAlignment="Center" Click="OnConfirmClick" />
+      <Button Grid.Column="1" Classes="secondary small" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
+      <Button x:Name="ConfirmButton" Grid.Column="2" Classes="primary small" Content="Install selected" MinWidth="150" HorizontalContentAlignment="Center" Click="OnConfirmClick" />
     </Grid>
   </Grid>
 </Window>

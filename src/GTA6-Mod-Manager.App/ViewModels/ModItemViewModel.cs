@@ -88,13 +88,17 @@ public partial class ModItemViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(ToggleLabel))]
+    [NotifyPropertyChangedFor(nameof(ToggleTip))]
     [NotifyPropertyChangedFor(nameof(IsDisabled))]
     private bool _enabled;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VersionText))]
+    [NotifyPropertyChangedFor(nameof(HasVersion))]
     private string? _downloadedTag;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateTip))]
     private string? _latestTag;
 
     [ObservableProperty]
@@ -111,10 +115,14 @@ public partial class ModItemViewModel : ObservableObject
     public string StatusText => ManagedByInstaller ? "Installed" : Enabled ? "Enabled" : "Disabled";
     public bool IsDisabled => !Enabled;
     public string ToggleLabel => Enabled ? "Disable" : "Enable";
+    public string UpdateTip => string.IsNullOrWhiteSpace(LatestTag) ? "Install the update" : $"Update to {LatestTag}";
+    public string ToggleTip => ManagedByInstaller ? "Installed by its own installer" : Enabled ? "Untick to disable" : "Tick to enable";
 
     public bool HasGitHubLink => !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
     public string GitHubLabel => HasGitHubLink ? RepoHosts.Label(RepoHost, GitHubOwner!, GitHubRepo!) : "No repository link";
+    public string RepoHostButtonText => RepoHosts.DisplayName(RepoHost);
     public string VersionText => string.IsNullOrWhiteSpace(DownloadedTag) ? "" : DownloadedTag!;
+    public bool HasVersion => !string.IsNullOrWhiteSpace(VersionText);
 
     public bool HasUpdate => UpdateStatus == GitHubUpdateStatus.UpdateAvailable;
     public bool IsUpToDate => UpdateStatus == GitHubUpdateStatus.UpToDate;

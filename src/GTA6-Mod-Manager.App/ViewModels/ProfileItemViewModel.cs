@@ -37,6 +37,9 @@ public sealed partial class ProfileItemViewModel : ObservableObject
         _ => "Windows"
     };
 
+    // Shown on the profile's tile in the sidebar.
+    public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
+
     public string FileKindLabel => FileKind == ModFileKind.Linux ? "Linux files" : "Windows files";
 
     public string DisplayName

@@ -5,6 +5,81 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+A client overhaul: a cleaner mods list with checkboxes and a per-mod options dialog, a reworked
+Browse tab, a simpler Settings page, a choosable install folder, and fixes to file selection and
+release lookups.
+
+### Added
+- Browse: a profile picker at the top left, and a dropdown beside Install with "Install latest" and "Install version..." (pick any release of the mod).
+- Choose Install Folders: double-click a file or folder name (or press F2) to rename it; renaming a
+  folder changes where everything inside it installs.
+- The installer can install to a folder of your choice (Browse, or type a path; Default goes back to
+  the standard one). Updates keep that folder, and choosing another one moves the installation.
+  Silent installs take `--install-dir <folder>`.
+- Backups: export profiles, settings and every mod's files to one `.zip`, and restore them as new
+  profiles (Settings, Installation, Backup).
+
+### Changed
+- Mod rows: the version sits next to the name, in place of the green dot and "Enabled" (the checkbox shows that).
+- Browse: the "Open on GitHub" button is now a GitHub icon (an open-link icon for other hosts), and "Open website" reads "Open PortWatch".
+- Settings: Clear cache, Open folder, Open logs and Check for updates are icon buttons (trash, folder, folder, refresh).
+- Mod rows: a checkbox on the left enables or disables each mod (replacing the Enable/Disable button
+  and the expand arrow; clicking the row still shows its files). Versions, Check for updates, the
+  repository page and Link repository moved into a mod options dialog behind a cog button beside
+  the trash can, along with the mod's initials badge, type, files and repository. Rows show just the
+  name, status and version; the cog and trash appear while a row is hovered, and an up arrow beside
+  them (always shown) installs an available update.
+- The uninstall dialog has Select all, which turns into Deselect all once anything is ticked.
+- `build.sh` and `build.ps1` build both installers (Linux and Windows) by default, on either OS.
+- A faint palm tree silhouette in the bottom-right of the window background, in every theme's colours.
+- Settings: app updates (with the current version), automatic updates and what closing the window
+  does now live in the Installation card, and the theme picker sits at the top. The card shows the
+  folder the app is installed in instead of "Installed here".
+- The theme picker is an even 4 x 3 grid of larger previews that fills the card.
+- Disabling a mod moves its files into `<runner>/.disabled/` instead of deleting them; enabling moves
+  them back, keeping any edits.
+- A launcher-style layout: a top bar with section tabs, and a banner for the active profile holding the
+  profile switcher, the profile's options and a large Add Mod button. Panels and buttons are flatter
+  and squarer, including the platform choices in the profile dialog.
+- Choose Install Folders shows a folder tree, collapsed by default, and a folder's destination can be
+  set for everything inside it at once.
+- The active profile's runner folder and Refresh are now icon buttons beside its settings, and Check
+  All Updates sits at the right of the Mods / Plugins / Scripts tabs.
+- Uninstall lets you choose what to delete, each on its own: settings and profiles, stored mod
+  copies, the cache, and the mods in your runner folders.
+- The new app icon is used in the top bar and the README.
+- New theme, Nightfall: deep navy with a bright blue accent. GTA VI stays the default.
+- A new window background: a soft accent glow from the top-left, a sunset haze along the bottom and
+  darker edges, in every theme's own colours.
+- The desktop shortcut and command-line launcher options moved out of Settings; the installer still
+  offers them, and reinstalling keeps the previous choice.
+
+### Removed
+
+- The unused JetBrains Mono font files (the app uses Inter), along with leftover styles and handlers
+  from the old sidebar layout.
+
+### Fixed
+
+- Adding a mod from a release link (`.../releases/tag/v1.2`, `.../releases/download/v1.2/...` or
+  GitLab's `.../-/releases/v1.2` and `.../-/tags/v1.2`) installs that release instead of the latest.
+- The search boxes (My Mods, Browse and Choose Files) are always shown again, each with "Type to
+  search" as its placeholder. Typing anywhere still goes into them.
+- Versions no longer asks the repository again right after a mod was added, downloaded or checked:
+  the latest release now comes from the same cached release list, so one request per repository
+  (every 10 minutes at most) covers all of them.
+- Choose Files only ticks files inside a `mods/`, `plugins/` or `scripts/` folder at the top of the
+  download by default (including the mod's own `.dll`, `.asi` and `.ini` files, but never `.txt`,
+  `.md` or install scripts such as `.cmd`, `.ps1` and `.sh`); everything else starts unticked.
+  Folders with those names deeper inside a mod (like Menyoo's `menyooStuff/scripts/`) are no longer
+  mistaken for the runner's folders, so their files keep their path instead of being moved. The Rename buttons are gone: double-click a name, or press F2, to rename it.
+- The Cancel and Continue labels in Choose Install Folders are centered.
+- Uninstalling on Windows only removes the app's own files from its folder, never the whole folder.
+- Clicking the tray icon now brings the window to the front and focuses it on Linux, including on
+  KDE Plasma, where it used to stay behind other windows.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -60,7 +135,8 @@ First release.
 - Tray icon, built-in themes and a custom theme editor.
 - Self-installing builds for Windows and Linux, with automatic app updates from GitHub releases.
 
-[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.1.0...v0.1.5
 [0.1.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/releases/tag/v0.1.0

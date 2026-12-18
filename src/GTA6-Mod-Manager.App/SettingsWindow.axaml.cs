@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using Gta6ModManager.Core.Services;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -11,17 +13,23 @@ using Gta6ModManager.Core.Infrastructure;
 namespace Gta6ModManager.App;
 
 // Global, non-profile settings. Profile runner folders and VISE live in ProfileSetupWindow.
-public partial class SettingsWindow : Window
+public partial class SettingsWindow : UserControl
 {
-    private readonly MainWindowViewModel _vm;
+    private MainWindowViewModel _vm = null!;
+    private bool _initialized;
 
-    public SettingsWindow() : this(new MainWindowViewModel())
-    {
-    }
-
-    public SettingsWindow(MainWindowViewModel vm)
+    public SettingsWindow()
     {
         InitializeComponent();
+        AppVersionText.Text = $"Version {AppInstaller.Version}";
+    }
+
+    public void Initialize(MainWindowViewModel vm)
+    {
+        if (_initialized)
+            return;
+
+        _initialized = true;
         _vm = vm;
         DataContext = vm;
         RefreshCloseBehavior();
@@ -57,9 +65,9 @@ public partial class SettingsWindow : Window
         _custom = _vm.CustomThemeColors;
         foreach (var row in ColorRows)
         {
-            var picker = new ColorPicker { IsAlphaEnabled = false, IsAlphaVisible = false, VerticalAlignment = VerticalAlignment.Center };
-            var hex = new TextBox { Width = 110, VerticalAlignment = VerticalAlignment.Center, Watermark = "#RRGGBB" };
-            var label = new TextBlock { Text = row.Label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+            var picker = new ColorPicker { Width = 76, Height = 32, IsAlphaEnabled = false, IsAlphaVisible = false, VerticalAlignment = VerticalAlignment.Center };
+            var hex = new TextBox { Width = 64, VerticalAlignment = VerticalAlignment.Center, Watermark = "#RRGGBB" };
+            var label = new TextBlock { Text = row.Label, FontSize = 11, Width = 92, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
             picker.ColorChanged += (_, e) =>
             {
@@ -91,12 +99,18 @@ public partial class SettingsWindow : Window
                 ScheduleCustomSave();
             };
 
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("160,Auto,Auto"), ColumnSpacing = 12 };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("92,Auto,Auto"), ColumnSpacing = 5, Width = 250 };
             grid.Children.Add(label);
             Grid.SetColumn(picker, 1);
             grid.Children.Add(picker);
             Grid.SetColumn(hex, 2);
             grid.Children.Add(hex);
+            var rowIndex = _colorEditors.Count / 2;
+            var columnIndex = _colorEditors.Count % 2;
+            if (CustomColorRows.RowDefinitions.Count <= rowIndex)
+                CustomColorRows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(grid, rowIndex);
+            Grid.SetColumn(grid, columnIndex);
             CustomColorRows.Children.Add(grid);
             _colorEditors.Add((row, picker, hex));
         }
@@ -172,8 +186,6 @@ public partial class SettingsWindow : Window
         finally { CheckUpdatesButton.IsEnabled = true; }
     }
 
-    private async void OnAppUpdateClick(object? sender, RoutedEventArgs e) => await _vm.UpdateAppAsync();
-
     private async void OnAutoUpdateChanged(object? sender, RoutedEventArgs e)
     {
         var enabled = AutoUpdateBox.IsChecked == true;
@@ -198,6 +210,102 @@ public partial class SettingsWindow : Window
         await RefreshCacheSizeAsync();
     }
 
+    private static readonly FilePickerFileType BackupFileType = new("GTA 6 Mod Manager backup") { Patterns = new[] { "*.zip" } };
+
+    private async void OnExportBackupClick(object? sender, RoutedEventArgs e)
+    {
+        var file = await OwnerWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save backup",
+            SuggestedFileName = $"GTA6-Mod-Manager-backup-{DateTime.Now:yyyy-MM-dd}.zip",
+            DefaultExtension = "zip",
+            FileTypeChoices = new[] { BackupFileType },
+            ShowOverwritePrompt = true
+        });
+        var path = file?.TryGetLocalPath();
+        if (path is null)
+            return;
+
+        SetBackupButtonsEnabled(false);
+        var result = await _vm.ExportBackupAsync(path);
+        SetBackupButtonsEnabled(true);
+        if (result is null)
+        {
+            ShowBackupStatus(_vm.StatusMessage, "error");
+            return;
+        }
+
+        var note = result.SkippedInstallerMods > 0
+            ? $" {result.SkippedInstallerMods} mod(s) installed by their own installer aren't included; run those installers again after restoring."
+            : string.Empty;
+        ShowBackupStatus($"Saved {result.Profiles} profile(s) and {result.Mods} mod(s) to {Path.GetFileName(path)} ({AppCache.FormatSize(result.Bytes)}).{note}",
+            result.SkippedInstallerMods > 0 ? "warning" : "success");
+    }
+
+    private async void OnImportBackupClick(object? sender, RoutedEventArgs e)
+    {
+        var files = await OwnerWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Restore backup",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { BackupFileType }
+        });
+        var path = files.Count == 1 ? files[0].TryGetLocalPath() : null;
+        if (path is null)
+            return;
+
+        BackupService.BackupSummary summary;
+        try
+        {
+            summary = await Task.Run(() => BackupService.ReadSummary(path));
+        }
+        catch (Exception ex)
+        {
+            ShowBackupStatus($"Couldn't read {Path.GetFileName(path)}: {ex.Message}", "error");
+            return;
+        }
+
+        var confirm = new ConfirmWindow(
+            "Restore this backup?",
+            $"Made {summary.ExportedAt.LocalDateTime:g}: {summary.Profiles} profile(s) and {summary.Mods} mod(s). " +
+            "They're added as new profiles, so nothing you have now is changed or replaced. The backup's theme is applied too.",
+            "Restore",
+            "Cancel");
+        if (await confirm.ShowDialog<bool?>(OwnerWindow) != true)
+            return;
+
+        SetBackupButtonsEnabled(false);
+        var result = await _vm.ImportBackupAsync(path);
+        SetBackupButtonsEnabled(true);
+        if (result is null)
+        {
+            ShowBackupStatus(_vm.StatusMessage, "error");
+            return;
+        }
+
+        var text = $"Restored {string.Join(", ", result.Profiles)}: {result.Mods} mod(s), {result.Enabled} enabled.";
+        if (result.Problems.Count > 0)
+            text += "\n" + string.Join("\n", result.Problems.Take(8)) +
+                    (result.Problems.Count > 8 ? $"\n…and {result.Problems.Count - 8} more (see the log)." : string.Empty);
+        ShowBackupStatus(text, result.Problems.Count > 0 ? "warning" : "success");
+        RefreshCloseBehavior();
+    }
+
+    private void SetBackupButtonsEnabled(bool enabled)
+    {
+        ExportBackupButton.IsEnabled = enabled;
+        ImportBackupButton.IsEnabled = enabled;
+    }
+
+    private void ShowBackupStatus(string text, string kind)
+    {
+        BackupStatusText.Text = text;
+        BackupStatusText.Classes.Set("success", kind == "success");
+        BackupStatusText.Classes.Set("warning", kind == "warning");
+        BackupStatusText.Classes.Set("error", kind == "error");
+        BackupStatusText.IsVisible = true;
+    }
+
     private void OnOpenLogsClick(object? sender, RoutedEventArgs e)
     {
         Log.Info("Opened the logs folder from Settings.");
@@ -215,33 +323,53 @@ public partial class SettingsWindow : Window
         var manifest = AppInstaller.ReadManifest();
         if (AppInstaller.IsInstalled)
         {
-            InstallStatusText.Text = AppInstaller.IsRunningInstalledCopy
-                ? $"Installed in {AppInstaller.InstallDirectory} (version {manifest?.Version ?? AppInstaller.Version})."
-                : $"Version {manifest?.Version ?? "?"} is installed in {AppInstaller.InstallDirectory}. You're running a separate copy ({Environment.ProcessPath}).";
+            // Where the app is installed; another copy's version is added when it differs from this one.
+            var dir = AppInstaller.InstallDirectory;
+            var otherVersion = !AppInstaller.IsRunningInstalledCopy && manifest?.Version is { } v && v != AppInstaller.Version
+                ? $" · v{v}"
+                : string.Empty;
+            InstallStatusText.Text = ShortPath(dir) + otherVersion;
+            ToolTip.SetTip(InstallStatusText, dir);
             InstallButton.IsVisible = AppInstaller.CanInstall && !AppInstaller.IsRunningInstalledCopy;
-            InstallButton.Content = "Update installed copy…";
+            InstallButton.Content = "Update";
+            UninstallButton.Content = "Uninstall";
             UninstallButton.IsVisible = true;
         }
         else if (AppInstaller.CanInstall)
         {
-            InstallStatusText.Text = "This copy isn't installed. Install it to get a " +
-                                     (OperatingSystem.IsWindows() ? "Start menu shortcut and an Apps & features entry." : "launcher entry and icon.") +
-                                     " Uninstall removes the app data.";
+            InstallStatusText.Text = "Not installed";
+            ToolTip.SetTip(InstallStatusText, null);
             InstallButton.IsVisible = true;
+            InstallButton.Content = "Install";
+            UninstallButton.Content = "Uninstall";
             UninstallButton.IsVisible = true;
         }
         else
         {
-            InstallStatusText.Text = "This is a development build (dotnet run). Installing is available in the standalone build from build.sh / build.ps1. Uninstall can still remove the app data.";
+            InstallStatusText.Text = "Development build";
+            ToolTip.SetTip(InstallStatusText, null);
             InstallButton.IsVisible = false;
+            UninstallButton.Content = "Uninstall";
             UninstallButton.IsVisible = true;
         }
     }
 
+    // ~/... on Linux, the full path on Windows.
+    private static string ShortPath(string path)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return !OperatingSystem.IsWindows() && home.Length > 1 && path.StartsWith(home + "/", StringComparison.Ordinal)
+            ? "~" + path[home.Length..]
+            : path;
+    }
+
     private async void OnInstallClick(object? sender, RoutedEventArgs e)
     {
-        var setup = new SetupWindow(uninstall: false);
-        await setup.ShowDialog<bool>(this);
+        // Shortcut choices live in the setup window; reinstalling keeps whatever was chosen last time.
+        var options = AppInstaller.ExistingOptions()
+                      ?? new InstallOptions(DesktopShortcut: OperatingSystem.IsWindows(), CommandLineLink: !OperatingSystem.IsWindows());
+        var setup = new SetupWindow(uninstall: false, options);
+        await setup.ShowDialog<bool>(OwnerWindow);
         RefreshInstallation();
 
         // Switch over to the installed copy: this one exits first so the two don't meet as "already running".
@@ -255,7 +383,7 @@ public partial class SettingsWindow : Window
     private async void OnUninstallClick(object? sender, RoutedEventArgs e)
     {
         var setup = new SetupWindow(uninstall: true);
-        await setup.ShowDialog<bool>(this);
+        await setup.ShowDialog<bool>(OwnerWindow);
         RefreshInstallation();
 
         // The installed app (and possibly all data) is gone: close.
@@ -291,5 +419,6 @@ public partial class SettingsWindow : Window
         await _vm.SetThemeAsync(themeId);
     }
 
-    private void OnDoneClick(object? sender, RoutedEventArgs e) => Close(true);
+    private Window OwnerWindow => TopLevel.GetTopLevel(this) as Window
+                                  ?? throw new InvalidOperationException("Settings must be hosted inside a window.");
 }

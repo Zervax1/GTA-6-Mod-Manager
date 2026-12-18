@@ -543,6 +543,7 @@ public sealed class ModManager
                 throw new InvalidOperationException($"A file named '{file.InstalledName}' already exists in {LocationFolderName(location)}/ and is not managed by this tool. Move/rename it first.");
         }
 
+        var restored = 0;
         foreach (var file in mod.Files)
         {
             var location = FileLocation(mod, file);
@@ -551,16 +552,34 @@ public sealed class ModManager
                 throw new InvalidOperationException($"'{file.InstalledName}' isn't stored in the manager's folder; remove and re-add the mod.");
             var target = PathGuard.CombineRelative(installDir, file.InstalledName);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file.StoredPath, target, overwrite: true);
+
+            // A copy put aside by Disable comes back as it was (keeping any edits made in the runner);
+            // otherwise the stored original is copied in.
+            var disabled = DisabledPath(location, file.InstalledName);
+            if (disabled is not null && File.Exists(disabled))
+            {
+                File.Move(disabled, target, overwrite: true);
+                RemoveEmptyDisabledFolders(disabled);
+                restored++;
+            }
+            else
+            {
+                File.Copy(file.StoredPath, target, overwrite: true);
+            }
             MarkManagedTarget(IndexKey(location, file.InstalledName), mod.Id);
         }
 
         mod.Enabled = true;
         var targetFolders = string.Join(" and ", mod.Files.Select(f => LocationFolderName(FileLocation(mod, f))).Distinct());
-        Log.Info($"Enabled '{mod.Name}' ({mod.Id}): copied {mod.Files.Count} file(s) into {targetFolders}");
+        Log.Info($"Enabled '{mod.Name}' ({mod.Id}): {mod.Files.Count} file(s) into {targetFolders} ({restored} from {DisabledFolderName}/)");
     }
 
-    public void DisableMod(string id)
+    // Disabling moves the mod's files out of the folders the game loads, into <runner>/.disabled/,
+    // so Enable can put them back exactly as they were.
+    public void DisableMod(string id) => TakeOutOfRunner(id, keepDisabledCopy: true);
+
+    // keepDisabledCopy false (remove, update): the files are deleted, along with any copy in .disabled/.
+    private void TakeOutOfRunner(string id, bool keepDisabledCopy)
     {
         var mod = GetMod(id);
         if (mod.ManagedByInstaller)
@@ -580,28 +599,95 @@ public sealed class ModManager
                 ? null
                 : PathGuard.CombineRelative(installDir, file.InstalledName);
 
+            var disabled = DisabledPath(location, file.InstalledName);
             if (targetPath is not null && File.Exists(targetPath) && (IsManagedTarget(key) || mod.Enabled))
             {
-                File.Delete(targetPath);
+                if (keepDisabledCopy && disabled is not null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(disabled)!);
+                    File.Move(targetPath, disabled, overwrite: true);
+                }
+                else
+                {
+                    File.Delete(targetPath);
+                }
                 PathGuard.RemoveEmptyParents(installDir!, targetPath); // folders the mod brought along
+            }
+
+            if (!keepDisabledCopy && disabled is not null && File.Exists(disabled))
+            {
+                File.Delete(disabled);
+                RemoveEmptyDisabledFolders(disabled);
             }
             UnmarkManagedTarget(key);
         }
 
         mod.Enabled = false;
-        Log.Info($"Disabled '{mod.Name}' ({mod.Id}).");
+        Log.Info(keepDisabledCopy
+            ? $"Disabled '{mod.Name}' ({mod.Id}): files moved to {DisabledFolderName}/."
+            : $"Took '{mod.Name}' ({mod.Id}) out of the runner.");
+    }
+
+    public const string DisabledFolderName = ".disabled";
+
+    // <runner>/.disabled, beside mods/ rather than inside it, so nothing in it is ever loaded.
+    // (When the runner is the mods folder itself, it goes next to that folder instead.)
+    private string? DisabledRoot()
+    {
+        if (!IsRunnerConfigured)
+            return null;
+        var runner = Current.RunnerDirectory!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(Path.GetFileName(runner), "mods", StringComparison.OrdinalIgnoreCase))
+            runner = Path.GetDirectoryName(runner) ?? runner;
+        return Path.Combine(runner, DisabledFolderName);
+    }
+
+    // .disabled/mods/<installed path>, .disabled/plugins/..., .disabled/scripts/...
+    private string? DisabledPath(ModLocation location, string installedName)
+    {
+        var root = DisabledRoot();
+        if (root is null || PathGuard.NormalizeRelative(installedName) is null)
+            return null;
+        return PathGuard.CombineRelative(Path.Combine(root, LocationFolderName(location)), installedName);
+    }
+
+    private void RemoveEmptyDisabledFolders(string filePath)
+    {
+        if (DisabledRoot() is not { } root)
+            return;
+        PathGuard.RemoveEmptyParents(root, filePath);
+        try
+        {
+            if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
+                Directory.Delete(root);
+        }
+        catch
+        {
+            // Best effort: an empty .disabled folder is harmless.
+        }
     }
 
     public void RemoveMod(string id, bool deleteInstalled = true)
     {
         var mod = GetMod(id);
-        if (deleteInstalled && !mod.ManagedByInstaller)
+        if (deleteInstalled)
+            DeleteFromRunner(mod);
+
+        DeleteStoredFiles(mod);
+        Mods.Remove(mod);
+        Log.Info($"Removed '{mod.Name}' ({mod.Id}){(deleteInstalled ? " and its installed files" : string.Empty)}.");
+    }
+
+    // Deletes a mod's files from the runner (and from .disabled/), keeping it in the list and its stored copy.
+    private void DeleteFromRunner(ModEntry mod)
+    {
+        if (!mod.ManagedByInstaller)
         {
-            try { DisableMod(mod.Id); } catch { /* best effort */ }
+            try { TakeOutOfRunner(mod.Id, keepDisabledCopy: false); } catch { /* best effort */ }
         }
 
         // Installer-managed: delete only the files that appeared while its installer ran.
-        if (deleteInstalled && IsRunnerConfigured)
+        if (IsRunnerConfigured)
         {
             foreach (var key in mod.InstallerFiles)
             {
@@ -612,10 +698,39 @@ public sealed class ModManager
                 catch { /* best effort */ }
             }
         }
+    }
 
-        DeleteStoredFiles(mod);
-        Mods.Remove(mod);
-        Log.Info($"Removed '{mod.Name}' ({mod.Id}){(deleteInstalled ? " and its installed files" : string.Empty)}.");
+    // Uninstalling with "mods" ticked but the mod list kept: every profile's mod files leave its runner
+    // folder, and the mods stay listed (disabled) so they can be enabled again after a reinstall.
+    public int DeleteAllModsFromRunners()
+    {
+        var removed = 0;
+        foreach (var profile in _config.Profiles.ToList())
+        {
+            InProfile(profile.Id, () =>
+            {
+                foreach (var mod in Mods.ToList())
+                {
+                    DeleteFromRunner(mod);
+                    mod.Enabled = false;
+                    removed++;
+                }
+
+                return 0;
+            });
+        }
+
+        return removed;
+    }
+
+    // Uninstalling with "stored mod copies" ticked but settings kept: mods whose stored files are gone
+    // can't be enabled again, so they leave the list. Installer-run mods have no stored files and stay.
+    public int ForgetStoredMods()
+    {
+        var forgotten = 0;
+        foreach (var profile in _config.Profiles)
+            forgotten += profile.Mods.RemoveAll(m => !m.ManagedByInstaller && m.Files.Count > 0);
+        return forgotten;
     }
 
     private void DeleteStoredFiles(ModEntry mod)
@@ -652,9 +767,11 @@ public sealed class ModManager
         if (fromInstaller)
             mod.Notes = null;
 
+        // The old files leave the runner entirely, including copies a Disable put in .disabled/,
+        // so enabling later can't bring back the previous version.
         var wasEnabled = mod.Enabled;
-        if (wasEnabled && !fromInstaller)
-            DisableMod(mod.Id);
+        if (!fromInstaller)
+            TakeOutOfRunner(mod.Id, keepDisabledCopy: false);
 
         // Copy the new files to a temporary location first, in case a source is one of the old stored files.
         var staging = Path.Combine(AppCache.TempRoot, "staging", Guid.NewGuid().ToString("N"));

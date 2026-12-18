@@ -24,9 +24,20 @@
                  Text="Installs for your user account only, so no administrator password is needed. Your profiles and mods are kept when you update or reinstall." />
 
       <Border Classes="card" Padding="14,12">
-        <StackPanel Spacing="4">
+        <StackPanel Spacing="6">
           <TextBlock Classes="section" Text="INSTALL LOCATION" />
-          <TextBlock x:Name="LocationText" FontSize="13" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox x:Name="LocationBox" FontSize="13" VerticalContentAlignment="Center"
+                     TextChanged="OnLocationChanged" />
+            <Button x:Name="BrowseLocationButton" Grid.Column="1" Classes="secondary" Padding="10,0"
+                    VerticalAlignment="Stretch" Click="OnBrowseLocationClick" ToolTip.Tip="Choose a folder">
+              <PathIcon Data="{StaticResource IconFolderOpen}" Width="17" Height="17" />
+            </Button>
+            <Button x:Name="DefaultLocationButton" Grid.Column="2" Classes="secondary" Content="Default"
+                    VerticalAlignment="Stretch" Click="OnDefaultLocationClick"
+                    ToolTip.Tip="Go back to the standard install folder" />
+          </Grid>
+          <TextBlock x:Name="LocationHintText" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
           <TextBlock x:Name="ExtrasText" Classes="muted" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
@@ -44,16 +55,43 @@
 
     <!-- Uninstall -->
     <StackPanel x:Name="UninstallPanel" Spacing="14" IsVisible="False">
-      <TextBlock x:Name="UninstallIntro" FontSize="13" TextWrapping="Wrap"
-                 Text="This removes the app, its shortcuts and its launcher entry." />
+      <!-- Only shown when there's no installed copy, so only data can be removed. -->
+      <TextBlock x:Name="NotInstalledText" FontSize="13" TextWrapping="Wrap" IsVisible="False" />
       <Border Classes="card" Padding="14,12">
-        <StackPanel Spacing="8">
-          <CheckBox x:Name="DeleteDataBox" Content="Also delete my settings, profiles, stored mod copies and cache"
-                    IsCheckedChanged="OnDeleteDataChanged" />
-          <CheckBox x:Name="RemoveModsBox" Margin="26,0,0,0" IsEnabled="False"
-                    Content="…and remove the mods this app installed from my runner folders" />
-          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                     Text="Leave these unticked to keep everything for a later reinstall. Your game and runner folders are never deleted." />
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section" Text="ALSO DELETE" VerticalAlignment="Center" />
+            <!-- "Select all" while nothing is ticked, "Deselect all" once anything is. -->
+            <Button x:Name="SelectAllButton" Grid.Column="1" Classes="secondary small" Content="Select all"
+                    MinWidth="96" HorizontalContentAlignment="Center" Click="OnSelectAllClick" />
+          </Grid>
+          <CheckBox x:Name="SettingsBox">
+            <StackPanel Spacing="1">
+              <TextBlock Text="Settings and profiles" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="Your profiles, mod lists, theme and logs." />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox x:Name="StoredModsBox">
+            <StackPanel Spacing="1">
+              <TextBlock Text="Stored mod copies" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock x:Name="StoredModsText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                         Text="The manager's copy of each mod, used to enable it again." />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox x:Name="CacheBox">
+            <StackPanel Spacing="1">
+              <TextBlock Text="Cache" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock x:Name="CacheText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                         Text="Downloaded releases, images and temporary files." />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox x:Name="ModsBox">
+            <StackPanel Spacing="1">
+              <TextBlock Text="Mods" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                         Text="The mod files this app put in your runner folders, including disabled ones." />
+            </StackPanel>
+          </CheckBox>
         </StackPanel>
       </Border>
     </StackPanel>

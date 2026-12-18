@@ -68,14 +68,19 @@ internal static class Program
             {
                 AppInstaller.UninstallAsync(Print).GetAwaiter().GetResult();
                 if (args.Contains("--delete-data", StringComparer.OrdinalIgnoreCase))
-                    Console.WriteLine(DataReset.DeleteAllAsync(removeModsFromRunners: false).GetAwaiter().GetResult());
+                    Console.WriteLine(DataReset.DeleteAsync(DataDeletion.Everything).GetAwaiter().GetResult());
             }
             else
             {
                 // Updates keep the choices made when it was first installed.
+                // --install-dir <folder> installs (or moves the installation) there.
+                var dirIndex = Array.FindIndex(args, a => string.Equals(a, "--install-dir", StringComparison.OrdinalIgnoreCase));
+                var installDir = dirIndex >= 0 && dirIndex + 1 < args.Length ? args[dirIndex + 1] : null;
                 var options = AppInstaller.ExistingOptions() ?? new InstallOptions(
                     DesktopShortcut: args.Contains("--desktop-shortcut", StringComparer.OrdinalIgnoreCase),
                     CommandLineLink: !OperatingSystem.IsWindows());
+                if (installDir is not null)
+                    options = options with { Directory = installDir };
                 var manifest = AppInstaller.InstallAsync(options, Print).GetAwaiter().GetResult();
                 foreach (var file in manifest.Files)
                     Console.WriteLine($"  {file}");

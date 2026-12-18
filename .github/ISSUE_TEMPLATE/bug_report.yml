@@ -1,0 +1,73 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go through private reporting instead (Security tab, Report a vulnerability).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add Mod, paste https://github.com/owner/repo
+        2. Choose ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in Settings, at the top.
+      placeholder: "0.1.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Linux distribution and desktop
+      description: Linux only.
+      placeholder: "Fedora 43, KDE Plasma (Wayland)"
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Profile platform
+      options:
+        - Windows
+        - Linux with Proton
+        - Linux native
+        - Not relevant
+    validations:
+      required: true
+  - type: input
+    id: mod
+    attributes:
+      label: Mod or repository link
+      description: If the problem is with a particular mod.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Settings, Open logs, then drag in the newest app-YYYY-MM-DD.log. For more detail, start the app with --debug and reproduce the problem first.
+    validations:
+      required: true

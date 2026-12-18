@@ -80,7 +80,10 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isViseCoreInstalled;
 
     [ObservableProperty]
-    private string _theme = "gta6";
+    [NotifyPropertyChangedFor(nameof(IsCustomThemeSelected))]
+    private string _theme = ThemeCatalog.DefaultId;
+
+    public bool IsCustomThemeSelected => string.Equals(Theme, ThemeCatalog.CustomId, StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty]
     private bool _closeToTray = true;
@@ -116,8 +119,21 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLibraryVisible))]
-    [NotifyPropertyChangedFor(nameof(BrowseButtonText))]
+    [NotifyPropertyChangedFor(nameof(IsSettingsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsMyModsVisible))]
+    [NotifyPropertyChangedFor(nameof(LibraryOpacity))]
+    [NotifyPropertyChangedFor(nameof(BrowseOpacity))]
+    [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
     private bool _isBrowsing;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLibraryVisible))]
+    [NotifyPropertyChangedFor(nameof(IsSettingsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsMyModsVisible))]
+    [NotifyPropertyChangedFor(nameof(LibraryOpacity))]
+    [NotifyPropertyChangedFor(nameof(BrowseOpacity))]
+    [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
+    private bool _isSettings;
 
     public MainWindowViewModel()
     {
@@ -143,6 +159,7 @@ public partial class MainWindowViewModel : ObservableObject
     public void ReportFatal(Exception ex) => SetStatus($"Startup error: {ex.Message}", "error");
 
     public string ConfigPath => _manager.ConfigPath;
+    public string EnsureSelectedTargetDirectory() => _manager.GetTargetDirectory(SelectedLocation);
     public bool IsRunnerConfigured => _manager.IsRunnerConfigured;
     public ModFileKind ActiveFileKind => _manager.ActiveProfile.FileKind;
 
@@ -154,8 +171,12 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IsModsTab => SelectedLocation == ModLocation.Mods;
     public bool IsPluginsTab => SelectedLocation == ModLocation.Plugins;
     public bool IsScriptsTab => SelectedLocation == ModLocation.Scripts;
-    public bool IsLibraryVisible => !IsBrowsing;
-    public string BrowseButtonText => IsBrowsing ? "My Mods" : "Browse Mods";
+    public bool IsLibraryVisible => !IsBrowsing && !IsSettings;
+    public bool IsMyModsVisible => IsLibraryVisible;
+    public bool IsSettingsVisible => IsSettings;
+    public double LibraryOpacity => IsLibraryVisible ? 1 : 0;
+    public double BrowseOpacity => IsBrowsing ? 1 : 0;
+    public double SettingsOpacity => IsSettings ? 1 : 0;
     public bool HasNoMods => Mods.Count == 0;
     public bool HasMods => Mods.Count > 0;
 
@@ -540,6 +561,58 @@ public partial class MainWindowViewModel : ObservableObject
         _ => "Windows"
     };
 
+    // Settings → Backup: everything in one .zip (see BackupService).
+    public async Task<BackupService.ExportResult?> ExportBackupAsync(string path)
+    {
+        IsBusy = true;
+        try
+        {
+            SetStatus("Creating backup…", "info");
+            var result = await Task.Run(() => new BackupService(_manager).Export(path));
+            SetStatus($"Backed up {result.Profiles} profile(s) and {result.Mods} mod(s) ({AppCache.FormatSize(result.Bytes)}).", "success");
+            return result;
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Backup failed: {ex.Message}", "error");
+            return null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<BackupService.ImportResult?> ImportBackupAsync(string path)
+    {
+        IsBusy = true;
+        try
+        {
+            SetStatus("Restoring backup…", "info");
+            var result = await Task.Run(() => new BackupService(_manager).Import(path, restoreTheme: true));
+            await _manager.SaveAsync();
+            Refresh();
+            ThemeCatalog.SetCustom(_manager.Config.CustomTheme);
+            RefreshCustomThemeOption();
+            ThemeService.Apply(Theme);
+            RefreshThemeSelection();
+            SetStatus(result.Problems.Count == 0
+                ? $"Restored {result.Profiles.Count} profile(s) and {result.Mods} mod(s)."
+                : $"Restored {result.Profiles.Count} profile(s) and {result.Mods} mod(s), with {result.Problems.Count} problem(s).",
+                result.Problems.Count == 0 ? "success" : "warning");
+            return result;
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Restore failed: {ex.Message}", "error");
+            return null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public async Task SwitchProfileAsync(string id)
     {
         try
@@ -732,7 +805,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task<ReleaseSelectionContext?> FetchReleaseFromUrlAsync(string url, string? name)
     {
-        if (!GitHubReleaseParser.TryParseRepository(url, out var host, out var owner, out var repo, out _))
+        if (!GitHubReleaseParser.TryParseRepository(url, out var host, out var owner, out var repo, out var tag))
         {
             SetStatus(InvalidRepoMessage, "error");
             return null;
@@ -744,8 +817,53 @@ public partial class MainWindowViewModel : ObservableObject
             return null;
         }
 
+        // A release link (.../releases/tag/v1.2) installs that release; a repository link the latest.
         var displayName = string.IsNullOrWhiteSpace(name) ? repo : name.Trim();
-        return await FetchReleaseAsync(host, owner, repo, displayName, null);
+        return await FetchReleaseAsync(host, owner, repo, displayName, null, tag);
+    }
+
+    // The releases of a catalogue repository, for picking a version to install.
+    public async Task<(string? Host, string Owner, string Repo, IReadOnlyList<GitHubReleaseInfo> Releases)?> ListReleasesForUrlAsync(string url)
+    {
+        if (!GitHubReleaseParser.TryParseRepository(url, out var host, out var owner, out var repo, out _))
+        {
+            SetStatus(InvalidRepoMessage, "error");
+            return null;
+        }
+
+        if (_manager.TryFindDuplicateGitHub(host, owner, repo, out var existing))
+        {
+            SetStatus($"{RepoHosts.Label(host, owner, repo)} is already linked to '{existing?.Name}'. Use Versions in its options instead.", "error");
+            return null;
+        }
+
+        var label = RepoHosts.Label(host, owner, repo);
+        IsBusy = true;
+        try
+        {
+            SetStatus($"Fetching releases from {label}…", "info");
+            var releases = await _gitHub.ListReleasesAsync(owner, repo, host: host);
+            if (releases.Count == 0)
+            {
+                SetStatus($"{label} has no releases.", "error");
+                return null;
+            }
+
+            if (releases.FirstOrDefault(r => !r.IsPrerelease) is { } stable)
+                _releaseCache[RepoHosts.Key(host, owner, repo)] = stable;
+
+            SetStatus($"Found {releases.Count} release(s) for {label}.", "info");
+            return (host, owner, repo, releases);
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, "error");
+            return null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     public Task<ReleaseSelectionContext?> FetchReleaseForModAsync(ModItemViewModel? mod)
@@ -764,14 +882,25 @@ public partial class MainWindowViewModel : ObservableObject
         string owner,
         string repo,
         string displayName,
-        string? targetModId)
+        string? targetModId,
+        string? tag = null)
     {
         IsBusy = true;
         try
         {
-            SetStatus($"Fetching latest stable release from {RepoHosts.Label(host, owner, repo)}…", "info");
-            var release = await _gitHub.GetLatestStableReleaseAsync(owner, repo, host: host);
-            _releaseCache[RepoHosts.Key(host, owner, repo)] = release;
+            GitHubReleaseInfo release;
+            if (!string.IsNullOrWhiteSpace(tag))
+            {
+                SetStatus($"Fetching release {tag} from {RepoHosts.Label(host, owner, repo)}…", "info");
+                release = await _gitHub.GetReleaseByTagAsync(owner, repo, tag, host: host);
+            }
+            else
+            {
+                SetStatus($"Fetching latest stable release from {RepoHosts.Label(host, owner, repo)}…", "info");
+                release = await _gitHub.GetLatestStableReleaseAsync(owner, repo, host: host);
+                // Only the latest counts as "the newest release" for update checks.
+                _releaseCache[RepoHosts.Key(host, owner, repo)] = release;
+            }
 
             if (release.Assets.Count == 0)
             {
@@ -914,7 +1043,7 @@ public partial class MainWindowViewModel : ObservableObject
             ApplyDownloadedRelease(modId, preview);
 
             await _manager.SaveAsync();
-            ShowLocation(_manager.GetMod(modId).Location);
+            ShowLocation(request.Files.FirstOrDefault()?.Location ?? _manager.GetMod(modId).Location);
             Refresh();
             Browse.UpdateInstalledFlags();
 
@@ -953,6 +1082,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleBrowseAsync()
     {
+        IsSettings = false;
         IsBrowsing = !IsBrowsing;
         if (IsBrowsing)
         {
@@ -963,8 +1093,25 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task ShowBrowseAsync()
     {
+        IsSettings = false;
         if (!IsBrowsing)
-            await ToggleBrowseAsync();
+        {
+            IsBrowsing = true;
+            Browse.UpdateInstalledFlags();
+            await Browse.EnsureLoadedAsync();
+        }
+    }
+
+    public void ShowMyMods()
+    {
+        IsSettings = false;
+        IsBrowsing = false;
+    }
+
+    public void ShowSettings()
+    {
+        IsBrowsing = false;
+        IsSettings = true;
     }
 
     [RelayCommand]
@@ -1281,6 +1428,7 @@ public partial class MainWindowViewModel : ObservableObject
                 p.FileKind,
                 string.Equals(p.Id, profile.Id, StringComparison.OrdinalIgnoreCase)));
         }
+        OnPropertyChanged(nameof(ActiveProfile));
 
         ModsWithUpdates = all.Count(m => m.UpdateStatus == GitHubUpdateStatus.UpdateAvailable);
         RebuildModList(all);

@@ -18,11 +18,13 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
 {
     private bool _syncing;
 
-    private InstallFileItemViewModel(string path, bool isFolder, InstallFileItemViewModel? parent)
+    private InstallFileItemViewModel(string path, bool isFolder, InstallFileItemViewModel? parent, ModLocation location, bool isDestinationRoot)
     {
         Path = path;
         IsFolder = isFolder;
         Parent = parent;
+        Location = location;
+        IsDestinationRoot = isDestinationRoot;
         OriginalName = System.IO.Path.GetFileName(path.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
         _renameText = OriginalName;
         _committedName = OriginalName;
@@ -33,26 +35,56 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
 
     public static InstallFileItemViewModel Create(string path, ModLocation location, ModFileKind fileKind, InstallFileItemViewModel? parent = null)
     {
-        var item = CreateTree(path, parent);
-        item.ApplyLocation(location, fileKind);
+        var item = CreateTree(path, parent, parent?.Location ?? location);
+        item.ApplyLocation(fileKind);
         return item;
     }
 
-    private static InstallFileItemViewModel CreateTree(string path, InstallFileItemViewModel? parent)
+    private static InstallFileItemViewModel CreateTree(string path, InstallFileItemViewModel? parent, ModLocation location)
     {
         if (!Directory.Exists(path))
-            return new InstallFileItemViewModel(path, isFolder: false, parent);
+            return new InstallFileItemViewModel(path, isFolder: false, parent, location, isDestinationRoot: false);
 
-        var folder = new InstallFileItemViewModel(path, isFolder: true, parent);
+        // Only a mods/, plugins/ or scripts/ folder at the top of the download mirrors the runner's own
+        // folders. Deeper ones (e.g. Menyoo's menyooStuff/scripts/) belong to the mod and keep their path.
+        var detectedLocation = location;
+        var isDestinationRoot = parent is null && TryGetDestinationLocation(path, out detectedLocation);
+        var folderLocation = isDestinationRoot ? detectedLocation : location;
+        var folder = new InstallFileItemViewModel(path, isFolder: true, parent, folderLocation, isDestinationRoot);
         var children = Directory.EnumerateDirectories(path)
             .Where(d => !string.Equals(System.IO.Path.GetFileName(d), "__MACOSX", StringComparison.OrdinalIgnoreCase))
             .OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
             .Concat(Directory.EnumerateFiles(path).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
 
         foreach (var child in children)
-            folder.Children.Add(CreateTree(child, folder));
+            folder.Children.Add(CreateTree(child, folder, folderLocation));
 
         return folder;
+    }
+
+    public static bool TryGetDestinationLocation(string path, out ModLocation location)
+    {
+        var name = System.IO.Path.GetFileName(path.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+        if (string.Equals(name, "plugins", StringComparison.OrdinalIgnoreCase))
+        {
+            location = ModLocation.Plugins;
+            return true;
+        }
+
+        if (string.Equals(name, "scripts", StringComparison.OrdinalIgnoreCase))
+        {
+            location = ModLocation.Scripts;
+            return true;
+        }
+
+        if (string.Equals(name, "mods", StringComparison.OrdinalIgnoreCase))
+        {
+            location = ModLocation.Mods;
+            return true;
+        }
+
+        location = default;
+        return false;
     }
 
     public string Path { get; }
@@ -60,6 +92,7 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     public string LocationLabel => ModManager.LocationFolderName(Location);
     public string OriginalName { get; }
     public bool IsFolder { get; }
+    public bool IsDestinationRoot { get; }
     public bool IsFile => !IsFolder;
     public bool IsDll { get; }
     public InstallFileItemViewModel? Parent { get; }
@@ -69,10 +102,7 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     private bool? _isChecked;
 
     [ObservableProperty]
-    private bool _isExpanded = true;
-
-    [ObservableProperty]
-    private bool _isRecommended;
+    private bool _isExpanded;
 
     // Hidden by the dialog's search when neither it nor anything inside it matches.
     [ObservableProperty]
@@ -100,7 +130,7 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     public string DetailText => HasDetail ? $"installs as {RelativePath}" : string.Empty;
 
     // The path this row installs to inside the destination folder, using every renamed ancestor.
-    public string RelativePath => Parent is null ? CommittedName : $"{Parent.RelativePath}/{CommittedName}";
+    public string RelativePath => Parent is null || Parent.IsDestinationRoot ? CommittedName : $"{Parent.RelativePath}/{CommittedName}";
     private string OriginalRelativePath => Parent is null ? OriginalName : $"{Parent.OriginalRelativePath}/{OriginalName}";
 
     public IEnumerable<InstallFileItemViewModel> Files =>
@@ -109,33 +139,47 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     public IEnumerable<InstallFileItemViewModel> SelfAndDescendants =>
         new[] { this }.Concat(Children.SelectMany(c => c.SelfAndDescendants));
 
-    // Recommended badges and default ticks depend on the destination; updated in place (no disk access),
-    // so switching mods/ plugins/ scripts/ stays instant even for big downloads.
-    public void ApplyLocation(ModLocation location, ModFileKind fileKind)
+    // Default ticks: only files inside a mods/, plugins/ or scripts/ folder of the download (see
+    // SetDestinationRootSelection); everything else starts unticked.
+    public void ApplyLocation(ModFileKind fileKind)
     {
-        Location = location;
         if (IsFolder)
         {
             foreach (var child in Children)
-                child.ApplyLocation(location, fileKind);
+                child.ApplyLocation(fileKind);
+            if (IsDestinationRoot)
+                SetDestinationRootSelection();
+            else
+                SyncFromChildrenLocal();
+            return;
+        }
+
+        _syncing = true;
+        IsChecked = false;
+        _syncing = false;
+    }
+
+    // Never ticked by default, wherever they are: readmes, licences and notes, and the mod's own
+    // install/update/deploy scripts (run by hand, not loaded by the game).
+    private static bool IsDocumentFile(string path) =>
+        System.IO.Path.GetExtension(path).ToLowerInvariant() is
+            ".md" or ".markdown" or ".txt" or ".sh" or ".ps1" or ".cmd" or ".bat" or ".command";
+
+    private void SetDestinationRootSelection()
+    {
+        if (IsFolder)
+        {
+            foreach (var child in Children)
+                child.SetDestinationRootSelection();
             SyncFromChildrenLocal();
             return;
         }
 
-        IsRecommended = ModClassifier.IsRecommendedInstallFile(Path, location, fileKind);
+        // Inside a mods/, plugins/ or scripts/ folder everything belongs to the mod (its .dll/.asi,
+        // config .ini, fonts, data), except documentation.
         _syncing = true;
-        IsChecked = ModClassifier.IsDefaultInstallFile(Path, location, fileKind);
+        IsChecked = !IsDocumentFile(Path);
         _syncing = false;
-    }
-
-    public void SetLocation(ModLocation location, ModFileKind fileKind)
-    {
-        Location = location;
-        OnPropertyChanged(nameof(LocationLabel));
-        if (IsFile)
-            IsRecommended = ModClassifier.IsRecommendedInstallFile(Path, location, fileKind);
-        foreach (var child in Children)
-            child.SetLocation(location, fileKind);
     }
 
     public void BeginRename()

@@ -61,8 +61,12 @@ public static class GitHubReleaseParser
 
                 owner = string.Join('/', path[..^1]);
                 repo = StripGit(path[^1]);
-                if (dash >= 0 && segments.Length > dash + 2 && segments[dash + 1].Equals("releases", StringComparison.OrdinalIgnoreCase))
+                // .../-/releases/<tag> or .../-/tags/<tag>
+                if (dash >= 0 && segments.Length > dash + 2 &&
+                    segments[dash + 1].ToLowerInvariant() is "releases" or "tags")
+                {
                     releaseTag = segments[dash + 2];
+                }
             }
             else
             {
@@ -72,10 +76,11 @@ public static class GitHubReleaseParser
                 owner = segments[0];
                 repo = StripGit(segments[1]);
 
-                // github.com/owner/repo/releases/tag/v1.2.3 (Forgejo uses the same form)
+                // github.com/owner/repo/releases/tag/v1.2.3, .../releases/tags/v1.2.3 and a download link
+                // .../releases/download/v1.2.3/file.zip (Forgejo uses the same forms).
                 if (segments.Length >= 5 &&
                     segments[2].Equals("releases", StringComparison.OrdinalIgnoreCase) &&
-                    segments[3].Equals("tag", StringComparison.OrdinalIgnoreCase))
+                    segments[3].ToLowerInvariant() is "tag" or "tags" or "download")
                 {
                     releaseTag = segments[4];
                 }
@@ -135,19 +140,11 @@ public sealed class GitHubReleaseService
         _ => $"https://api.github.com/repos/{Esc(owner)}/{Esc(repo)}/releases?per_page=50"
     };
 
-    // GitLab has no "latest stable" call that fits, so its latest comes from the (shared, cached) list.
-    private static string LatestUrl(string host, string owner, string repo) => RepoHosts.KindOf(host) switch
-    {
-        RepoHostKind.GitLab => ListUrl(host, owner, repo),
-        RepoHostKind.Forgejo => $"https://{host}/api/v1/repos/{Esc(owner)}/{Esc(repo)}/releases/latest",
-        _ => $"https://api.github.com/repos/{Esc(owner)}/{Esc(repo)}/releases/latest"
-    };
-
     private static string ApiCachePath(string url) => Path.Combine(AppCache.Directory("github"), AppCache.Key(url) + ".json");
 
     // True when checking this repo right now would be answered from the cache (no API call).
     public static bool HasFreshLatestRelease(string? host, string owner, string repo) =>
-        AppCache.ReadText(ApiCachePath(LatestUrl(RepoHosts.Normalize(host), owner, repo)), ApiCacheAge) is not null;
+        AppCache.ReadText(ApiCachePath(ListUrl(RepoHosts.Normalize(host), owner, repo)), ApiCacheAge) is not null;
 
     private async Task<string> GetApiJsonAsync(string host, string url, CancellationToken cancellationToken, bool bypassCache = false)
     {
@@ -189,22 +186,57 @@ public sealed class GitHubReleaseService
         }
     }
 
-    // The newest release that isn't a draft or pre-release.
+    // The newest release that isn't a draft or pre-release (what GitHub's /releases/latest returns).
+    // Taken from the release list rather than a separate "latest" call, so adding a repo, downloading,
+    // checking for updates and the Versions list all share one cached answer per repository.
     public async Task<GitHubReleaseInfo> GetLatestStableReleaseAsync(
         string owner, string repo, CancellationToken cancellationToken = default, bool bypassCache = false, string? host = null)
     {
         var h = RepoHosts.Normalize(host);
-        var body = await GetApiJsonAsync(h, LatestUrl(h, owner, repo), cancellationToken, bypassCache);
+        var body = await GetApiJsonAsync(h, ListUrl(h, owner, repo), cancellationToken, bypassCache);
         using var json = JsonDocument.Parse(body);
+        var releases = ParseList(json.RootElement, h, owner, repo);
+        if (releases.Count == 0)
+            throw new InvalidOperationException($"{RepoHosts.Label(h, owner, repo)} has no releases.");
 
-        if (RepoHosts.KindOf(h) == RepoHostKind.GitLab)
+        return releases.FirstOrDefault(r => !r.IsPrerelease)
+               ?? throw new InvalidOperationException(
+                   $"{RepoHosts.Label(h, owner, repo)} has only pre-releases, no stable release.");
+    }
+
+    // The release with this tag. Looked up in the shared (cached) release list first; an older release
+    // beyond that list is asked for by tag.
+    public async Task<GitHubReleaseInfo> GetReleaseByTagAsync(
+        string owner, string repo, string tag, CancellationToken cancellationToken = default, string? host = null)
+    {
+        var h = RepoHosts.Normalize(host);
+        var label = RepoHosts.Label(h, owner, repo);
+        var releases = await ListReleasesAsync(owner, repo, cancellationToken, h);
+        var match = releases.FirstOrDefault(r => string.Equals(r.Tag, tag, StringComparison.Ordinal))
+                    ?? releases.FirstOrDefault(r => string.Equals(r.Tag, tag, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+            return match;
+
+        var url = RepoHosts.KindOf(h) switch
         {
-            return ParseList(json.RootElement, h, owner, repo).FirstOrDefault(r => !r.IsPrerelease)
-                   ?? throw new InvalidOperationException($"{RepoHosts.Label(h, owner, repo)} has no releases.");
+            RepoHostKind.GitLab => $"https://{h}/api/v4/projects/{Esc($"{owner}/{repo}")}/releases/{Esc(tag)}",
+            RepoHostKind.Forgejo => $"https://{h}/api/v1/repos/{Esc(owner)}/{Esc(repo)}/releases/tags/{Esc(tag)}",
+            _ => $"https://api.github.com/repos/{Esc(owner)}/{Esc(repo)}/releases/tags/{Esc(tag)}"
+        };
+
+        string body;
+        try
+        {
+            body = await GetApiJsonAsync(h, url, cancellationToken);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains(" 404", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"{label} has no release tagged '{tag}'.", ex);
         }
 
+        using var json = JsonDocument.Parse(body);
         return ParseRelease(json.RootElement, h, owner, repo)
-            ?? throw new InvalidOperationException("The release response did not include a tag name.");
+               ?? throw new InvalidOperationException($"{label} has no release tagged '{tag}'.");
     }
 
     // Newest first, drafts excluded; pre-releases are included (and flagged) so users can pick them on purpose.

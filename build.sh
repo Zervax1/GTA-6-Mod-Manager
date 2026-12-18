@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds the installers into dist/ (no .NET install needed to run them).
-#   ./build.sh            the installer for this OS
-#   ./build.sh linux      Linux (x64 glibc: Ubuntu, Fedora, Arch, Debian, openSUSE, Mint, SteamOS...)
-#   ./build.sh windows    Windows (cross-builds fine from Linux)
+#   ./build.sh            Linux and Windows, whichever OS this runs on
+#   ./build.sh all        the same
+#   ./build.sh linux      only Linux (x64 glibc: Ubuntu, Fedora, Arch, Debian, openSUSE, Mint, SteamOS...)
+#   ./build.sh windows    only Windows
 #   ./build.sh linux-musl Alpine and other musl distros
-#   ./build.sh all        Linux and Windows
+# Both installers are single self-contained files, so either OS builds both.
 # The installer is the app itself: a copy whose name contains "Setup" opens the install window,
 # which copies the app into place, so there is nothing else to ship.
 set -euo pipefail
@@ -13,13 +14,7 @@ cd "$(dirname "$0")"
 project=src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj
 staging=src/GTA6-Mod-Manager.App/bin/publish   # git-ignored
 targets=("$@")
-if [ $# -eq 0 ]; then
-  case "$(uname -s)" in
-    Linux)                         targets=(linux) ;;
-    MINGW*|MSYS*|CYGWIN*)          targets=(windows) ;;   # Git Bash on Windows
-    *) echo "Unsupported OS '$(uname -s)': pass a target (linux, windows, linux-musl, all)" >&2; exit 1 ;;
-  esac
-elif [ "$1" = all ]; then
+if [ $# -eq 0 ] || [ "$1" = all ]; then
   targets=(linux windows)
 fi
 
@@ -30,7 +25,7 @@ build_installer() {
   dotnet publish "$project" -c Release -r "$rid" -o "$staging/$rid" --nologo
   mkdir -p dist
   cp "$staging/$rid/$exe" "dist/$name"
-  chmod +x "dist/$name"
+  chmod +x "dist/$name" 2>/dev/null || true   # no-op on Windows file systems
 }
 
 for target in "${targets[@]}"; do

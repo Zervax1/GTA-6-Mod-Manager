@@ -3,4 +3,7 @@
     <Project Path="src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj" />
     <Project Path="src/GTA6-Mod-Manager.Core/GTA6-Mod-Manager.Core.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GTA6-Mod-Manager.Core.Tests/GTA6-Mod-Manager.Core.Tests.csproj" />
+  </Folder>
 </Solution>

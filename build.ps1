@@ -1,19 +1,17 @@
 # Builds the installers into dist\ (no .NET install needed to run them).
-#   .\build.ps1                 the installer for this OS
-#   .\build.ps1 windows         Windows
-#   .\build.ps1 linux           Linux
+#   .\build.ps1                 Windows and Linux, whichever OS this runs on
+#   .\build.ps1 all             the same
+#   .\build.ps1 windows         only Windows
+#   .\build.ps1 linux           only Linux
 #   .\build.ps1 linux-musl      Alpine and other musl distros
-#   .\build.ps1 all             Windows and Linux
+# Both installers are single self-contained files, so either OS builds both.
 # The installer is the app itself: a copy whose name contains "Setup" opens the install window,
 # which copies the app into place, so there is nothing else to ship.
 param([string[]]$Targets = @())
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
-if ($Targets.Count -eq 0) {
-    # PowerShell 7 also runs on Linux; Windows PowerShell 5 has no $IsLinux (treated as Windows).
-    $Targets = if ($IsLinux) { @("linux") } else { @("windows") }
-} elseif ($Targets -contains "all") {
+if ($Targets.Count -eq 0 -or $Targets -contains "all") {
     $Targets = @("windows", "linux")
 }
 

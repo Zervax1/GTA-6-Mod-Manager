@@ -5,7 +5,7 @@ using Gta6ModManager.Core.Infrastructure;
 namespace Gta6ModManager.App.Services;
 
 // Downloads and decodes web images (catalogue banners, icons, galleries), a few at a time,
-// scaled down to the width they're shown at and cached in memory for the session.
+// scaled down to the width they're shown at and cached only in memory for the session.
 public static class ImageLoader
 {
     private const int MaxBytes = 15 * 1024 * 1024;
@@ -34,42 +34,27 @@ public static class ImageLoader
         AppCache.Cleared += Cache.Clear;
     }
 
-    // Image bytes are kept on disk between sessions (Settings → Clear cache removes them).
-    private static string DiskPath(string url) => Path.Combine(AppCache.Directory("images"), AppCache.Key(url));
-
     private static async Task<Bitmap?> LoadCoreAsync(string url, int decodeWidth)
     {
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            var diskPath = DiskPath(url);
-            byte[] bytes;
-            if (File.Exists(diskPath))
+            using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxBytes)
+                return null;
+
+            // Read with a cap: a missing or false Content-Length can't push an unbounded body into memory.
+            await using var body = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await body.ReadAsync(chunk).ConfigureAwait(false)) > 0)
             {
-                bytes = await File.ReadAllBytesAsync(diskPath).ConfigureAwait(false);
-            }
-            else
-            {
-                using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxBytes)
+                if (buffer.Length + read > MaxBytes)
                     return null;
-
-                // Read with a cap: a missing or false Content-Length can't push an unbounded body into memory.
-                await using var body = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                using var buffer = new MemoryStream();
-                var chunk = new byte[81920];
-                int read;
-                while ((read = await body.ReadAsync(chunk).ConfigureAwait(false)) > 0)
-                {
-                    if (buffer.Length + read > MaxBytes)
-                        return null;
-                    buffer.Write(chunk, 0, read);
-                }
-                bytes = buffer.ToArray();
-
-                try { await File.WriteAllBytesAsync(diskPath, bytes).ConfigureAwait(false); }
-                catch { /* caching is best effort */ }
+                buffer.Write(chunk, 0, read);
             }
+            var bytes = buffer.ToArray();
 
             // Decoding happens off the UI thread; SVGs and other unsupported formats just give no image.
             using var stream = new MemoryStream(bytes);

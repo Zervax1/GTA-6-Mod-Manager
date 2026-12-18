@@ -3,8 +3,8 @@ using System.Text;
 
 namespace Gta6ModManager.Core.Infrastructure;
 
-// Everything the app can download again: GitHub API answers and release files, the PortWatch catalogue
-// and its images, VISE bundles, and temporary extraction folders. Settings → Clear cache empties it.
+// Everything the app can download again: GitHub API answers and release files, the PortWatch catalogue,
+// VISE bundles, and temporary extraction folders. Images are kept in memory only.
 public static class AppCache
 {
     public static string Root => Path.Combine(ConfigStore.GetDefaultAppDataDir(), "cache");
@@ -96,25 +96,25 @@ public static class AppCache
         }
     }
 
-    // Limits, oldest first out. Release files are re-downloaded when needed again; images too.
+    // Limits, oldest first out. Release files are re-downloaded when needed again.
     private const long MaxAssetBytes = 100L * 1024 * 1024;
-    private const long MaxImageBytes = 30L * 1024 * 1024;
     private static readonly TimeSpan MaxAssetAge = TimeSpan.FromDays(14);
-    private static readonly TimeSpan MaxImageAge = TimeSpan.FromDays(30);
     private static readonly TimeSpan MaxTempAge = TimeSpan.FromHours(12);
     private static readonly object TrimGate = new();
 
-    // Keeps the cache small: drops release files and images that are old or over the size limit,
-    // and temporary folders left behind (by a crash, or by a mod installer that was run from them).
+    // Keeps the cache small: drops old/excess release files, removes legacy disk-cached images,
+    // and sweeps temporary folders left by a crash or mod installer.
     public static void Trim()
     {
         lock (TrimGate)
         {
             try
             {
+                var legacyImages = Path.Combine(Root, "images");
                 var freed = TrimFolder(Path.Combine(Root, "github-assets"), MaxAssetBytes, MaxAssetAge, perSubfolder: true)
-                            + TrimFolder(Path.Combine(Root, "images"), MaxImageBytes, MaxImageAge, perSubfolder: false)
-                            + SweepTemp();
+                            + FolderSize(legacyImages);
+                DeleteContents(legacyImages);
+                freed += SweepTemp();
                 if (freed > 0)
                     Log.Info($"Cache trimmed: freed {FormatSize(freed)}.");
             }

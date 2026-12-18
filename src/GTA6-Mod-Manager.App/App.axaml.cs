@@ -41,7 +41,7 @@ public partial class App : Application
         Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
             Gta6ModManager.Core.Infrastructure.Log.Error("Unhandled error on the UI thread.", e.Exception);
 
-        var theme = "gta6";
+        var theme = ThemeCatalog.DefaultId;
         try
         {
             var config = new ConfigStore().Load();
@@ -105,7 +105,7 @@ public partial class App : Application
 
         var tray = new TrayIcon
         {
-            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://GTA6-Mod-Manager/Assets/icon.png"))),
+            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://GTA6-Mod-Manager/Assets/icon-tray.png"))),
             ToolTipText = "GTA 6 Mod Manager",
             Menu = new NativeMenu { open, browse, settings, new NativeMenuItemSeparator(), quit }
         };
@@ -127,7 +127,7 @@ public partial class App : Application
         _mainWindow.Show();
         if (_mainWindow.WindowState == WindowState.Minimized)
             _mainWindow.WindowState = WindowState.Normal;
-        _mainWindow.Activate();
+        WindowFocus.BringToFront(_mainWindow);
     }
 
     public void Quit()

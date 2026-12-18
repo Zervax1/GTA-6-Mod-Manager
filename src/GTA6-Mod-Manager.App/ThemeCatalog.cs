@@ -18,18 +18,22 @@ public sealed record ThemeDefinition(
     string TextColor,
     string TextSecondaryColor,
     string TextMutedColor,
-    bool IsLight);
+    bool IsLight,
+    string? AccentForegroundColor = null); // text on accent buttons; derived from IsLight when null
 
 public static class ThemeCatalog
 {
-    // Five dark palettes and five light palettes. "synthwave" was replaced by the
-    // pink GTA VI palette, which is the default.
+    // Six dark palettes and five light palettes. The pink GTA VI palette is the default (and must stay
+    // first: unknown theme ids fall back to Themes[0]).
     public static readonly IReadOnlyList<ThemeDefinition> Themes = new[]
     {
         // Dark
         new ThemeDefinition("gta6", "GTA VI",
             "#FF2E97", "#D946EF", "#1A0714", "#3D0F31",
             "#FFF0F8", "#F5B8DD", "#B87BA3", false),
+        new ThemeDefinition("nightfall", "Nightfall",
+            "#148EFF", "#0B5CC2", "#0A0C11", "#181B22",
+            "#FFFFFF", "#B6BECB", "#7A8392", false, "#FFFFFF"),
         new ThemeDefinition("midnight", "Midnight",
             "#7C6CFF", "#4FA3FF", "#0A0E1C", "#1B2245",
             "#EEF2FF", "#AEB8DA", "#7884A8", false),
@@ -62,6 +66,7 @@ public static class ThemeCatalog
     };
 
     public const string CustomId = "custom";
+    public const string DefaultId = "gta6";
 
     // The user's own palette (Settings → Custom theme), loaded from the config at startup.
     public static ThemeDefinition Custom { get; private set; } = FromColors(new CustomThemeColors());
@@ -126,7 +131,7 @@ public static class ThemeCatalog
             "light" => "ice",
             CustomId => CustomId,
             _ when Themes.Any(t => string.Equals(t.Id, value, StringComparison.OrdinalIgnoreCase)) => value!,
-            _ => "gta6"
+            _ => DefaultId
         };
     }
 }
@@ -149,12 +154,12 @@ public static class ThemeService
         var light = theme.IsLight;
 
         r["WindowBg"] = WindowBrush(theme);
+        ApplyBackdrop(r, theme);
 
         // Surfaces are translucent so the window gradient shows through. Light themes keep more
         // opacity: white on a pale background needs it to stay readable.
         var cardTint = Blend(surface, accentAlt, light ? 0.02 : 0.10);
         Gradient(r, "CardBg", WithAlpha(cardTint, light ? 0xD9 : 0x99), WithAlpha(cardTint, light ? 0xC2 : 0x70));
-        Gradient(r, "StatBg", WithAlpha(cardTint, light ? 0xD9 : 0x99), WithAlpha(cardTint, light ? 0xC2 : 0x70));
         Gradient(r, "FooterBg", WithAlpha(cardTint, light ? 0xE6 : 0xA6), WithAlpha(cardTint, light ? 0xD9 : 0x8C));
 
         var item = light ? Colors.White : Blend(surface, bg, 0.25);
@@ -182,8 +187,27 @@ public static class ThemeService
 
         Solid(r, "Accent", accent);
         Solid(r, "AccentAlt", accentAlt);
+        Solid(r, "AccentHover", Blend(accent, Colors.White, light ? 0.0 : 0.14));
         Solid(r, "AccentSoft", WithAlpha(accent, light ? 0x1F : 0x2E));
-        Solid(r, "AccentForeground", light ? Colors.White : Color.Parse("#14060F"));
+        Solid(r, "AccentForeground", theme.AccentForegroundColor is { } fg ? Color.Parse(fg) : light ? Colors.White : Color.Parse("#14060F"));
+
+        // Launcher chrome: a solid top bar and status bar, and a hero banner that glows with the accent
+        // on the left and fades out to the right, holding the profile chips.
+        Solid(r, "TopBarBg", light ? WithAlpha(Colors.White, 0xF2) : WithAlpha(Blend(bg, Colors.Black, 0.35), 0xF5));
+        Solid(r, "ChipBg", light ? WithAlpha(Colors.White, 0xCC) : WithAlpha(Blend(bg, Colors.Black, 0.2), 0x80));
+        Solid(r, "ChipHoverBg", light ? Colors.White : WithAlpha(Blend(bg, surface, 0.6), 0xCC));
+        Solid(r, "NavHoverLine", WithAlpha(text, 0x40));
+        r["HeroBg"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(WithAlpha(Blend(surface, accent, light ? 0.18 : 0.34), light ? 0xF2 : 0xF0), 0),
+                new GradientStop(WithAlpha(Blend(surface, accentAlt, light ? 0.10 : 0.22), light ? 0xE6 : 0xD9), 0.55),
+                new GradientStop(WithAlpha(surface, light ? 0xD9 : 0x99), 1)
+            }
+        };
 
         // Status colors with enough contrast on each kind of background.
         Solid(r, "SuccessText", Color.Parse(light ? "#15803D" : "#4ADE80"));
@@ -206,20 +230,74 @@ public static class ThemeService
         Application.Current.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
     }
 
-    // Diagonal wash: alt accent in the top-left, the base color in the middle, the accent bottom-right.
+    // The window's base: a soft accent glow from the top-left corner over the deep background colour.
+    // Dialogs use this alone; the main window adds the backdrop layers below on top of it.
     public static IBrush WindowBrush(ThemeDefinition theme)
     {
         var bg = Color.Parse(theme.BackgroundColor);
-        var strength = theme.IsLight ? 0.12 : 0.24;
-        return new LinearGradientBrush
+        var accent = Color.Parse(theme.AccentColor);
+        var light = theme.IsLight;
+        return new RadialGradientBrush
         {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            Center = new RelativePoint(0.12, 0.0, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.12, 0.0, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(1.1, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(1.1, RelativeUnit.Relative),
             GradientStops = new GradientStops
             {
-                new GradientStop(Blend(bg, Color.Parse(theme.AccentAltColor), strength), 0),
-                new GradientStop(bg, 0.5),
-                new GradientStop(Blend(bg, Color.Parse(theme.AccentColor), strength * 0.85), 1)
+                new GradientStop(Blend(bg, accent, light ? 0.12 : 0.30), 0),
+                new GradientStop(Blend(bg, accent, light ? 0.04 : 0.07), 0.36),
+                new GradientStop(light ? bg : Blend(bg, Colors.Black, 0.30), 0.7),
+                new GradientStop(light ? bg : Blend(bg, Colors.Black, 0.45), 1)
+            }
+        };
+    }
+
+    // Main-window backdrop layers, painted in order over WindowBg:
+    //  - a sunset haze rising from the bottom edge in the second accent colour,
+    //  - a second, smaller glow on the right so the middle isn't flat,
+    //  - a vignette that darkens the corners and keeps attention on the content.
+    private static void ApplyBackdrop(IResourceDictionary r, ThemeDefinition theme)
+    {
+        var accent = Color.Parse(theme.AccentColor);
+        var accentAlt = Color.Parse(theme.AccentAltColor);
+        var light = theme.IsLight;
+
+        r["BackdropHorizon"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(WithAlpha(accentAlt, 0), 0.5),
+                new GradientStop(WithAlpha(accentAlt, light ? 0x0C : 0x20), 0.78),
+                new GradientStop(WithAlpha(Blend(accentAlt, accent, 0.5), light ? 0x22 : 0x5C), 1)
+            }
+        };
+
+        r["BackdropGlow"] = new RadialGradientBrush
+        {
+            Center = new RelativePoint(0.92, 0.38, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.92, 0.38, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(0.42, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(0.55, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(WithAlpha(accentAlt, light ? 0x12 : 0x33), 0),
+                new GradientStop(WithAlpha(accentAlt, 0), 1)
+            }
+        };
+
+        r["BackdropVignette"] = new RadialGradientBrush
+        {
+            Center = new RelativePoint(0.5, 0.42, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.5, 0.42, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(0.85, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(0.85, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(WithAlpha(Colors.Black, 0), 0.5),
+                new GradientStop(WithAlpha(Colors.Black, light ? 0x0A : 0x59), 1)
             }
         };
     }

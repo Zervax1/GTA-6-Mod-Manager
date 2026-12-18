@@ -1,0 +1,55 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Gta6ModManager.App.ViewModels;
+
+namespace Gta6ModManager.App;
+
+public enum ModOption
+{
+    None,
+    Versions,
+    CheckForUpdate,
+    OpenRepository,
+    LinkRepository
+}
+
+// Opened by a mod's cog button: the less common actions for that mod. The caller carries out the
+// chosen action once the dialog has closed (some of them open dialogs of their own).
+public partial class ModOptionsWindow : Window
+{
+    public ModOptionsWindow()
+    {
+        InitializeComponent();
+    }
+
+    public ModOptionsWindow(ModItemViewModel mod) : this()
+    {
+        Title = $"{mod.Name} options";
+        NameText.Text = mod.Name;
+        Badge.Background = mod.InitialsBrush;
+        InitialsText.Text = mod.Initials;
+        VersionText.Text = mod.HasVersion ? $"{mod.StatusText}  ·  {mod.VersionText}" : mod.StatusText;
+        TypeText.Text = mod.Type;
+        FilesText.Text = mod.FilesSummary;
+        RepoText.Text = mod.GitHubLabel;
+        ToolTip.SetTip(RepoText, mod.GitHubLabel);
+        LinkedPanel.IsVisible = mod.HasGitHubLink;
+        LinkButton.IsVisible = !mod.HasGitHubLink;
+        OpenRepoButton.Content = $"Open on {mod.RepoHostButtonText}";
+        OpenRepoButton.IsEnabled = !string.IsNullOrWhiteSpace(mod.LatestReleaseUrl);
+    }
+
+    public ModOption Choice { get; private set; }
+
+    private void Choose(ModOption option)
+    {
+        Choice = option;
+        Close(true);
+    }
+
+    private void OnVersionsClick(object? sender, RoutedEventArgs e) => Choose(ModOption.Versions);
+    private void OnCheckClick(object? sender, RoutedEventArgs e) => Choose(ModOption.CheckForUpdate);
+    private void OnOpenRepoClick(object? sender, RoutedEventArgs e) => Choose(ModOption.OpenRepository);
+    private void OnLinkClick(object? sender, RoutedEventArgs e) => Choose(ModOption.LinkRepository);
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close(false);
+}

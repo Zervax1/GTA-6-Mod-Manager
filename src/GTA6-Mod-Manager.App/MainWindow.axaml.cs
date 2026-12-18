@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Gta6ModManager.App.ViewModels;
+using Gta6ModManager.Core.Models;
 using Gta6ModManager.Core.Services;
 
 namespace Gta6ModManager.App;
@@ -50,18 +51,33 @@ public partial class MainWindow : Window
         if (e.Source == box || e.Source is not TextBox)
         {
             box.Text = string.Empty;
+            FocusManager?.ClearFocus();
             e.Handled = true;
         }
+    }
+
+    private void OnMyModsTabClick(object? sender, RoutedEventArgs e) => _vm.ShowMyMods();
+
+    private async void OnBrowseTabClick(object? sender, RoutedEventArgs e) => await _vm.ShowBrowseAsync();
+
+    private void OnOpenCurrentFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (!_vm.IsRunnerConfigured)
+        {
+            _vm.StatusMessage = "Choose a runner folder in profile settings first.";
+            return;
+        }
+
+        ShellOpen.Folder(_vm.EnsureSelectedTargetDirectory());
     }
 
     public MainWindow()
     {
         InitializeComponent();
         DataContext = _vm;
+        SettingsPage.Initialize(_vm);
 
         AddModButton.Click += OnAddModClick;
-        EmptyAddModButton.Click += OnAddModClick;
-        SettingsButton.Click += OnSettingsClick;
 
         // Type to search: typing anywhere outside a text field goes into the visible search box.
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
@@ -159,15 +175,12 @@ public partial class MainWindow : Window
         await dialog.ShowDialog<bool?>(this);
     }
 
-    private void CloseProfileFlyout() => ProfileDropDownButton.Flyout?.Hide();
-
     private async void OnProfileSelectClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string id)
             return;
 
         await _vm.SwitchProfileAsync(id);
-        CloseProfileFlyout();
     }
 
     private async void OnProfileDeleteClick(object? sender, RoutedEventArgs e)
@@ -179,7 +192,6 @@ public partial class MainWindow : Window
         if (profile is null)
             return;
 
-        CloseProfileFlyout();
         var confirm = new ConfirmWindow(
             "Delete profile",
             $"Delete '{profile.Name}' and its tracked mod list? Files in the runner folder will not be deleted.",
@@ -193,21 +205,7 @@ public partial class MainWindow : Window
 
     private async void OnCreateProfileClick(object? sender, RoutedEventArgs e)
     {
-        CloseProfileFlyout();
         await new ProfileSetupWindow(_vm).ShowDialog<bool>(this);
-    }
-
-    private async void OnProfileSettingsClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || button.Tag is not string id)
-            return;
-
-        var profile = _vm.Profiles.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
-        if (profile is null)
-            return;
-
-        CloseProfileFlyout();
-        await new ProfileSetupWindow(_vm, profile).ShowDialog<bool>(this);
     }
 
     private async void OnActiveProfileSettingsClick(object? sender, RoutedEventArgs e)
@@ -259,14 +257,18 @@ public partial class MainWindow : Window
             var picker = new InstallFilesWindow(new InstallFilesOptions(
                 entries,
                 _vm.ActiveFileKind,
-                _vm.SelectedLocation,
+                ModLocation.Mods,
                 _vm.IsViseCoreInstalled,
                 defaultName,
                 RepoUrl: null,
                 IsUpdate: false));
 
-            if (await picker.ShowDialog<bool>(this) && picker.Result is not null)
-                await _vm.AddLocalFilesAsync(picker.Result);
+            if (!await picker.ShowDialog<bool>(this) || picker.Result is null)
+                return;
+
+            var destinationDialog = new InstallDestinationWindow(picker.Result);
+            if (await destinationDialog.ShowDialog<bool>(this) && destinationDialog.Result is not null)
+                await _vm.AddLocalFilesAsync(destinationDialog.Result);
         }
         finally
         {
@@ -295,10 +297,43 @@ public partial class MainWindow : Window
     private async void OnCatalogInstallClick(object? sender, RoutedEventArgs e)
     {
         // CanInstall hides the button for launchers; this keeps it that way whatever the UI does.
-        if (sender is not Button { Tag: CatalogModViewModel mod } || !mod.CanInstall || mod.InstallSource is null)
+        if ((sender as Control)?.Tag is not CatalogModViewModel mod || !mod.CanInstall || mod.InstallSource is null)
             return;
 
         await InstallFromRepoAsync(mod.InstallSource, mod.Name);
+    }
+
+    private async void OnCatalogInstallVersionClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.Tag is not CatalogModViewModel mod || !mod.CanInstall || mod.InstallSource is null)
+            return;
+
+        // VISE is the runner, installed by its own installer: there is no version to pick.
+        if (MainWindowViewModel.IsViseUrl(mod.InstallSource))
+        {
+            await InstallFromRepoAsync(mod.InstallSource, mod.Name);
+            return;
+        }
+
+        if (await _vm.ListReleasesForUrlAsync(mod.InstallSource) is not { } found)
+            return;
+
+        var picker = new SelectVersionWindow(mod.Name, found.Releases, null);
+        if (!await picker.ShowDialog<bool>(this) || picker.Result is null)
+            return;
+
+        await ShowAssetAndInstallDialogsAsync(
+            new ReleaseSelectionContext(found.Owner, found.Repo, mod.Name, picker.Result, null, found.Host));
+    }
+
+    private async void OnBrowseProfileChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // The list is rebuilt on every refresh; only a pick of another profile switches.
+        if (sender is not ComboBox { SelectedItem: ProfileItemViewModel profile } ||
+            string.Equals(profile.Id, _vm.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await _vm.SwitchProfileAsync(profile.Id);
     }
 
     private async void OnUpdateClick(object? sender, RoutedEventArgs e)
@@ -339,11 +374,35 @@ public partial class MainWindow : Window
             await _vm.CheckAllUpdatesAsync();
     }
 
-    private async void OnVersionsClick(object? sender, RoutedEventArgs e)
+    // The cog on a mod row: versions, update check, repository page, or linking a repository.
+    private async void OnModOptionsClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: ModItemViewModel mod })
             return;
 
+        var options = new ModOptionsWindow(mod);
+        if (!await options.ShowDialog<bool>(this))
+            return;
+
+        switch (options.Choice)
+        {
+            case ModOption.Versions:
+                await ShowVersionsAsync(mod);
+                break;
+            case ModOption.CheckForUpdate:
+                await _vm.CheckModUpdateCommand.ExecuteAsync(mod);
+                break;
+            case ModOption.OpenRepository:
+                _vm.OpenUrlCommand.Execute(mod.LatestReleaseUrl);
+                break;
+            case ModOption.LinkRepository:
+                await LinkRepositoryAsync(mod);
+                break;
+        }
+    }
+
+    private async Task ShowVersionsAsync(ModItemViewModel mod)
+    {
         var releases = await _vm.ListReleasesForModAsync(mod);
         if (releases is null)
             return;
@@ -430,7 +489,7 @@ public partial class MainWindow : Window
             var dialog = new InstallFilesWindow(new InstallFilesOptions(
                 preview.Files,
                 _vm.ActiveFileKind,
-                preview.TargetLocation ?? _vm.SelectedLocation,
+                preview.TargetLocation ?? ModLocation.Mods,
                 _vm.IsViseCoreInstalled,
                 preview.DisplayName,
                 GitHubReleaseParser.NormalizeRepositoryUrl(preview.Host, preview.Owner, preview.Repo),
@@ -439,7 +498,11 @@ public partial class MainWindow : Window
 
             var accepted = await dialog.ShowDialog<bool>(this);
             if (accepted && dialog.Result is not null)
-                await _vm.InstallDownloadedFilesAsync(preview, dialog.Result);
+            {
+                var destinationDialog = new InstallDestinationWindow(dialog.Result);
+                if (await destinationDialog.ShowDialog<bool>(this) && destinationDialog.Result is not null)
+                    await _vm.InstallDownloadedFilesAsync(preview, destinationDialog.Result);
+            }
         }
         finally
         {
@@ -448,11 +511,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnLinkGitHubClick(object? sender, RoutedEventArgs e)
+    private async Task LinkRepositoryAsync(ModItemViewModel mod)
     {
-        if (sender is not Button button || button.Tag is not ModItemViewModel mod)
-            return;
-
         var dialog = new AddModWindow(AddModDialogMode.Link);
         var accepted = await dialog.ShowDialog<bool>(this);
         if (!accepted || dialog.Result is null || string.IsNullOrWhiteSpace(dialog.Result.RepoUrl))
@@ -474,26 +534,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool _settingsOpen;
-
-    // Also used by the tray menu; a second request while it's open just focuses it.
-    public async void ShowSettings()
+    // Also used by the tray menu.
+    public void ShowSettings()
     {
-        if (_settingsOpen)
-        {
-            OwnedWindows.OfType<SettingsWindow>().FirstOrDefault()?.Activate();
-            return;
-        }
-
-        _settingsOpen = true;
-        try
-        {
-            var settings = new SettingsWindow(_vm);
-            await settings.ShowDialog<bool>(this);
-        }
-        finally
-        {
-            _settingsOpen = false;
-        }
+        if (!IsVisible)
+            Show();
+        _vm.ShowSettings();
+        Activate();
     }
 }
