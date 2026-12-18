@@ -19,7 +19,7 @@ jobs:
         with:
           dotnet-version: "11.0.x"
       - run: ./build.sh linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-installer
           path: dist/GTA6-Mod-Manager-Setup-linux-x64
