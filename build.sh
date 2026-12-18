@@ -3,7 +3,7 @@
 #   ./build.sh               every platform, whichever OS this runs on
 #   ./build.sh all           the same
 #   ./build.sh windows       only Windows (x64)
-#   ./build.sh linux         only Linux (x64 glibc: Ubuntu, Fedora, Arch, Debian, openSUSE, Mint, SteamOS...)
+#   ./build.sh linux         only Linux (x64 glibc: Ubuntu, Arch, Debian, Mint, SteamOS...)
 #   ./build.sh linux-musl    Alpine and other musl distros
 # Every platform is a single self-contained file, so any OS builds all of them.
 # The installer is the app itself: a copy whose name contains "Setup" opens the install window,

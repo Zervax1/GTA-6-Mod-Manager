@@ -6,14 +6,8 @@ case "$1" in
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb xdotool xauth libice6 libsm6 libfontconfig1 libgl1 libxrandr2 libxi6 libxcursor1 fonts-dejavu-core openssl ca-certificates
     ;;
-  dnf)
-    dnf install -y xorg-x11-server-Xvfb xdotool libICE libSM fontconfig libglvnd-glx libXrandr libXi libXcursor dejavu-sans-fonts shadow-utils
-    ;;
   pacman)
     pacman -Syu --noconfirm xorg-server-xvfb xdotool libice libsm fontconfig libglvnd libxrandr libxi libxcursor ttf-dejavu
-    ;;
-  zypper)
-    zypper --non-interactive install xorg-x11-server-Xvfb xdotool libICE6 libSM6 fontconfig libGL1 libXrandr2 libXi6 libXcursor1 dejavu-fonts shadow
     ;;
   *) exit 2 ;;
 esac

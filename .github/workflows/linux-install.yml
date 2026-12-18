@@ -35,12 +35,8 @@ jobs:
             family: apt
           - image: debian:13
             family: apt
-          - image: fedora:latest
-            family: dnf
           - image: archlinux:base
             family: pacman
-          - image: opensuse/tumbleweed:latest
-            family: zypper
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
