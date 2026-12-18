@@ -435,6 +435,21 @@
     <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
 
+  <!-- The profile name's settings and delete buttons: invisible until the pointer is near the name or them. -->
+  <Style Selector="Border.profile-name Button.name-action">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.profile-name:pointerover Button.name-action">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+  </Style>
+
   <!-- Transparent full-width button (the clickable part of a mod row). -->
   <!-- A Border, not a Button: Fluent's pressed state shrinks and recolours buttons, which made the rows jump. -->
   <Style Selector="Border.row-toggle">

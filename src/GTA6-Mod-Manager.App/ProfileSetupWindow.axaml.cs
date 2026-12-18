@@ -128,6 +128,25 @@ public partial class ProfileSetupWindow : Window
     private void RefreshRunnerUi()
     {
         RunnerPathBox.Text = _runnerDirectory ?? string.Empty;
+        if (_runnerDirectory is { } runner && Directory.Exists(runner))
+        {
+            ModsPathText.Text = string.Join(Environment.NewLine, Enum.GetValues<ModLocation>().Select(location =>
+            {
+                try
+                {
+                    var path = ModManager.PreviewDirectory(runner, location);
+                    var exists = Directory.Exists(path);
+                    if (File.Exists(path)) return $"{path} — blocked by a file";
+                    var probe = Path.Combine(exists ? path : runner, $".write-check-{Guid.NewGuid():N}");
+                    using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                    return $"{path} — {(exists ? "writable" : "can be created")}";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return $"{ModManager.LocationFolderName(location)} — {ex.Message}";
+                }
+            }));
+        }
         RefreshViseUi();
     }
 
@@ -340,6 +359,11 @@ public partial class ProfileSetupWindow : Window
         }
 
         Close(true);
+    }
+
+    private void OnSetupKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Escape) Close(false);
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);

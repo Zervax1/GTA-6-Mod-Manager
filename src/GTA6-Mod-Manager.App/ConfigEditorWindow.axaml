@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Gta6ModManager.App.ConfigEditorWindow"
+        Title="Edit configuration"
+        Width="760"
+        Height="620"
+        MinWidth="520"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20" RowSpacing="10">
+    <StackPanel Spacing="2">
+      <TextBlock x:Name="TitleText" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="PathText" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+
+    <TextBox x:Name="EditorBox" Grid.Row="1" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+             FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="13"
+             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+             VerticalContentAlignment="Top" TextChanged="OnTextChanged"/>
+
+    <TextBlock x:Name="WarningText" Grid.Row="2" FontSize="12" TextWrapping="Wrap" Classes="warning" IsVisible="False"/>
+
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+      <Button x:Name="ResetButton" Classes="secondary" Content="Reset to original" HorizontalContentAlignment="Center"
+              Click="OnResetClick" ToolTip.Tip="Put the file the mod shipped with back"/>
+      <Button Grid.Column="2" Classes="secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
+      <Button x:Name="SaveButton" Grid.Column="3" Classes="primary" Content="Save" MinWidth="120" HorizontalContentAlignment="Center"
+              Click="OnSaveClick" IsEnabled="False"/>
+    </Grid>
+  </Grid>
+</Window>

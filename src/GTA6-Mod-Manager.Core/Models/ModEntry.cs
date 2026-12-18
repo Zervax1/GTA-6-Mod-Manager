@@ -14,6 +14,7 @@ public enum ModLocation
 // One file belonging to a mod: the manager's stored copy, and the name it gets in the target folder.
 public sealed class ModFile
 {
+    public bool Customized { get; set; }
     public required string StoredPath { get; set; }
     public required string InstalledName { get; set; }
     public ModLocation? Location { get; set; }
@@ -21,6 +22,9 @@ public sealed class ModFile
 
 public sealed class ModEntry
 {
+    public sealed record Revision(List<ModFile> Files, bool Enabled, ModLocation Location, ModType Type, string? Tag, string? Asset);
+    public Revision? PreviousVersion { get; set; }
+    public string? LastInstallId { get; set; }
     public required string Id { get; init; }
     public required string Name { get; set; }
     public required ModType Type { get; set; }
@@ -46,6 +50,9 @@ public sealed class ModEntry
     public string? GitHubRepo { get; set; }
     public string? GitHubRepoUrl { get; set; }
     public string? DownloadedTag { get; set; }
+
+    // Kept on its current version: update checks (single, all, hourly) skip it and it never shows as outdated.
+    public bool VersionPinned { get; set; }
     public string? DownloadedAssetName { get; set; }
     public bool GithubHasAssets { get; set; }
     public string? LatestTag { get; set; }

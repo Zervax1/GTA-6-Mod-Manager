@@ -1,18 +1,19 @@
 # Builds the installers into dist\ (no .NET install needed to run them).
-#   .\build.ps1                 Windows and Linux, whichever OS this runs on
+#   .\build.ps1                 every platform, whichever OS this runs on
 #   .\build.ps1 all             the same
 #   .\build.ps1 windows         only Windows
 #   .\build.ps1 linux           only Linux
 #   .\build.ps1 linux-musl      Alpine and other musl distros
-# Both installers are single self-contained files, so either OS builds both.
+# Every platform is a single self-contained file, so any OS builds all of them.
 # The installer is the app itself: a copy whose name contains "Setup" opens the install window,
 # which copies the app into place, so there is nothing else to ship.
+# The file names must not change: the self-updater and the release workflow look for them.
 param([string[]]$Targets = @())
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if ($Targets.Count -eq 0 -or $Targets -contains "all") {
-    $Targets = @("windows", "linux")
+    $Targets = @("windows", "linux", "linux-musl")
 }
 
 $project = "src\GTA6-Mod-Manager.App\GTA6-Mod-Manager.App.csproj"
@@ -37,4 +38,4 @@ foreach ($target in $Targets) {
     }
 }
 
-Get-ChildItem dist\GTA6-Mod-Manager-Setup-* -ErrorAction SilentlyContinue | Format-Table Name, Length
+Get-ChildItem dist\GTA6-Mod-Manager-* -ErrorAction SilentlyContinue | Format-Table Name, Length

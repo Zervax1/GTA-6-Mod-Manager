@@ -34,6 +34,8 @@ public partial class SettingsWindow : UserControl
         DataContext = vm;
         RefreshCloseBehavior();
         AutoUpdateBox.IsChecked = vm.AutoUpdate;
+        KeepDownloadsBox.IsChecked = vm.KeepDownloads;
+        SelectCacheClearDays(vm.CacheClearDays);
         BuildCustomThemeEditor();
         DataPathText.Text = AppData.Root;
         RefreshInstallation();
@@ -186,6 +188,45 @@ public partial class SettingsWindow : UserControl
         finally { CheckUpdatesButton.IsEnabled = true; }
     }
 
+    private static int DaysOf(object? item) =>
+        item is ComboBoxItem { Tag: string tag } && int.TryParse(tag, out var days) ? days : 0;
+
+    // Picks the entry for the saved number of days; a value that isn't in the list (edited by hand) selects the nearest one.
+    private void SelectCacheClearDays(int days)
+    {
+        var items = CacheClearBox.Items.OfType<ComboBoxItem>().ToList();
+        CacheClearBox.SelectedItem = days <= 0
+            ? items.First()
+            : items.Where(i => DaysOf(i) > 0).OrderBy(i => Math.Abs(DaysOf(i) - days)).First();
+    }
+
+    private async void OnCacheClearChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_vm is null || CacheClearBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        var days = DaysOf(item);
+        if (days == _vm.CacheClearDays)
+            return;
+
+        await _vm.SetCacheClearDaysAsync(days);
+        await RefreshCacheSizeAsync();
+    }
+
+    private async void OnKeepDownloadsChanged(object? sender, RoutedEventArgs e)
+    {
+        var keep = KeepDownloadsBox.IsChecked == true;
+        if (keep == _vm.KeepDownloads)
+            return;
+
+        await _vm.SetKeepDownloadsAsync(keep);
+        // Turning it off doesn't delete what's already stored: Clear cache does that. Say so once, in the storage status line.
+        StorageStatusText.Text = keep
+            ? "Downloaded mods will be kept after they're extracted."
+            : "Downloaded mods will be deleted after they're extracted. Ones already stored stay until you clear the cache.";
+        StorageStatusText.IsVisible = true;
+    }
+
     private async void OnAutoUpdateChanged(object? sender, RoutedEventArgs e)
     {
         var enabled = AutoUpdateBox.IsChecked == true;
@@ -319,6 +360,39 @@ public partial class SettingsWindow : UserControl
         ShellOpen.Folder(Log.Directory);
     }
 
+    private void OnOpenCacheFolderClick(object? sender, RoutedEventArgs e)
+    {
+        try { Directory.CreateDirectory(AppCache.Root); } catch { /* opening the parent still helps */ }
+        ShellOpen.Folder(AppCache.Root);
+    }
+
+    private async void OnClearLogsClick(object? sender, RoutedEventArgs e)
+    {
+        var failed = await Task.Run(Log.Clear);
+        StorageStatusText.Text = failed > 0 ? $"Logs deleted. {failed} file(s) are in use and were kept." : "Logs deleted.";
+        StorageStatusText.IsVisible = true;
+    }
+
+    // Everything the app keeps in its data folder, then the app closes: what it has loaded is gone from disk.
+    // Mods already placed in runner folders are left alone.
+    private async void OnDeleteDataClick(object? sender, RoutedEventArgs e)
+    {
+        var confirm = new ConfirmWindow(
+            "Delete all app data?",
+            "This deletes your settings, profiles, the manager's stored copies of your mods, the cache and the logs, then closes the app. " +
+            "Mods already in your runner folders stay where they are, but the manager will no longer know about them.\n\n" +
+            "This can't be undone. Export a backup first if you want to keep your profiles.",
+            "Delete everything", "Cancel");
+        if (await confirm.ShowDialog<bool?>(OwnerWindow) != true)
+            return;
+
+        Log.Info("Deleting all app data from Settings."); // before: logging afterwards would recreate the folder
+        var summary = await DataReset.DeleteAsync(DataDeletion.Everything);
+        StorageStatusText.Text = summary;
+        StorageStatusText.IsVisible = true;
+        (Avalonia.Application.Current as App)?.Quit();
+    }
+
     private void OnOpenDataFolderClick(object? sender, RoutedEventArgs e)
     {
         try { Directory.CreateDirectory(AppData.Root); } catch { /* shown as text above the button */ }
@@ -327,6 +401,13 @@ public partial class SettingsWindow : UserControl
 
     private void RefreshInstallation()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            InstallStatusText.Text = "macOS application bundle";
+            InstallButton.IsVisible = false;
+            UninstallButton.IsVisible = false;
+            return;
+        }
         var manifest = AppInstaller.ReadManifest();
         if (AppInstaller.IsInstalled)
         {

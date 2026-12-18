@@ -380,42 +380,37 @@ public sealed class GitHubReleaseService
         if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains(".."))
             fileName = "release-asset.bin";
 
-        // Release files never change for a given URL, so a cached copy is reused (reinstalls, switching versions back).
-        var cachedPath = Path.Combine(AppCache.Directory("github-assets"), AppCache.Key(asset.BrowserDownloadUrl), fileName);
-        if (MatchesAsset(cachedPath, asset))
+        // The caller picks the folder: a temp folder it removes after the install, or the stored downloads
+        // (Settings > Storage). A file already there is reused when it still matches the release's size and checksum.
+        var targetPath = Path.Combine(directory, fileName);
+        if (File.Exists(targetPath) && (asset.Size > 0 || asset.Sha256 is not null) && MatchesAsset(targetPath, asset))
         {
-            Log.Info($"Download {asset.Name}: using the cached copy.");
-        }
-        else
-        {
-            Log.Info($"Downloading {asset.Name} from {Log.Url(asset.BrowserDownloadUrl)}");
-            Directory.CreateDirectory(Path.GetDirectoryName(cachedPath)!);
-            var partial = cachedPath + ".part";
-            using (var response = await _httpClient.GetAsync(asset.BrowserDownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
-            {
-                response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await using var destination = File.Create(partial);
-                await source.CopyToAsync(destination, cancellationToken);
-            }
-
-            if (!MatchesAsset(partial, asset))
-            {
-                Log.Warn($"Download {asset.Name}: size or SHA-256 doesn't match the release ({new FileInfo(partial).Length} bytes); discarded.");
-                File.Delete(partial);
-                throw new InvalidDataException(
-                    $"The download of {asset.Name} doesn't match the release (size or SHA-256 checksum differs). It was discarded; try again later.");
-            }
-
-            File.Move(partial, cachedPath, overwrite: true);
-            Log.Info($"Downloaded {asset.Name} ({new FileInfo(cachedPath).Length} bytes{(asset.Sha256 is null ? ", no checksum from the host" : ", SHA-256 verified")}).");
+            Log.Info($"Using the stored download of {asset.Name}.");
+            AppCache.Touch(directory); // used now: the automatic cache clear counts from here
+            return targetPath;
         }
 
-        // Used straight from the cache: copying it into the temp folder as well doubled the disk use.
-        // Callers only read it (extract, or copy into the mod store). Touching it keeps it in the cache longest.
-        try { File.SetLastWriteTimeUtc(cachedPath, DateTime.UtcNow); } catch { /* only affects trimming order */ }
-        AppCache.Trim();
-        return cachedPath;
+        Log.Info($"Downloading {asset.Name} from {Log.Url(asset.BrowserDownloadUrl)}");
+        var partial = targetPath + ".part";
+        using (var response = await _httpClient.GetAsync(asset.BrowserDownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+        {
+            response.EnsureSuccessStatusCode();
+            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var destination = File.Create(partial);
+            await source.CopyToAsync(destination, cancellationToken);
+        }
+
+        if (!MatchesAsset(partial, asset))
+        {
+            Log.Warn($"Download {asset.Name}: size or SHA-256 doesn't match the release ({new FileInfo(partial).Length} bytes); discarded.");
+            File.Delete(partial);
+            throw new InvalidDataException(
+                $"The download of {asset.Name} doesn't match the release (size or SHA-256 checksum differs). It was discarded; try again later.");
+        }
+
+        File.Move(partial, targetPath, overwrite: true);
+        Log.Info($"Downloaded {asset.Name} ({new FileInfo(targetPath).Length} bytes{(asset.Sha256 is null ? ", no checksum from the host" : ", SHA-256 verified")}).");
+        return targetPath;
     }
 
     // Extracts every file, keeping the archive's folders. Used for mod downloads, local archives and VISE bundles.

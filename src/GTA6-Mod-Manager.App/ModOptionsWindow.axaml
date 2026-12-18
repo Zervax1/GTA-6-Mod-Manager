@@ -41,6 +41,8 @@
               Click="OnOpenRepoClick" />
     </StackPanel>
 
+    <Button x:Name="RollbackButton" Classes="secondary" Content="Roll back to previous version" Click="OnRollbackClick"/>
+    <Button x:Name="KeepButton" Classes="secondary" Content="Game ran successfully — keep this version" Click="OnKeepClick"/>
     <!-- No repository yet. -->
     <Button x:Name="LinkButton" Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
             Content="Link repository" Click="OnLinkClick"

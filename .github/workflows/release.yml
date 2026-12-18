@@ -15,7 +15,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  linux:
+    uses: ./.github/workflows/linux-install.yml
+  windows:
+    uses: ./.github/workflows/windows-install.yml
   release:
+    needs: [linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the release and upload its files
@@ -37,8 +42,11 @@ jobs:
             exit 1
           fi
 
-      - name: Build installers
-        run: ./build.sh all
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-installer'
+          merge-multiple: true
+          path: dist
 
       - name: Checksums
         working-directory: dist
@@ -61,7 +69,7 @@ jobs:
             echo "### Downloads"
             echo
             echo "- **Windows**: \`GTA6-Mod-Manager-Setup-win-x64.exe\`"
-            echo "- **Linux** (any x64 distribution): \`GTA6-Mod-Manager-Setup-linux-x64\`, then \`chmod +x\` and run it"
+            echo "- **Linux** (x64, glibc): \`GTA6-Mod-Manager-Setup-linux-x64\`, then \`chmod +x\` and run it"
             echo
             echo "Run the file to install. Existing installs update themselves from Settings."
             echo

@@ -1,0 +1,21 @@
+name: Windows installer
+on:
+  workflow_call:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  first-launch:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "11.0.x"
+      - run: ./build.ps1 windows
+      - shell: powershell
+        run: ./tests/windows-install.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.exe

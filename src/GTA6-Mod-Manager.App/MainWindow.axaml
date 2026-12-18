@@ -11,6 +11,9 @@
         Height="860"
         MinWidth="980"
         MinHeight="620"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="PreferSystemChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
         WindowStartupLocation="CenterScreen">
 
   <Panel>
@@ -36,8 +39,10 @@
 
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- Top bar: app mark on the left, section tabs and app update on the right. -->
-    <Border Grid.Row="0" Classes="topbar">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="28">
+    <!-- The window's own title bar is gone: this bar is the drag area, and the system's close,
+         minimise and maximise buttons are drawn over its right end (see MainWindow.axaml.cs). -->
+    <Border Grid.Row="0" Classes="topbar" PointerPressed="OnTopBarPointerPressed" DoubleTapped="OnTopBarDoubleTapped">
+      <Grid x:Name="TopBarGrid" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="28">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <Image Source="/Assets/icon.png" Width="28" Height="28" RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Classes="wordmark" Text="GTA 6 MOD MANAGER" VerticalAlignment="Center" />
@@ -96,26 +101,33 @@
             </StackPanel>
           </ScrollViewer>
 
-          <TextBlock Grid.Row="1" Text="{Binding ActiveProfileName}" FontSize="30" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+          <!-- The profile name with its settings and delete buttons beside it. The buttons are invisible until the
+               pointer is over the name, the buttons or the padding around them (see Border.profile-name). -->
+          <Border Grid.Row="1" Classes="profile-name" HorizontalAlignment="Left" Background="Transparent" Padding="0,10,60,10" Margin="0,-10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{Binding ActiveProfileName}" FontSize="30" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                         MaxWidth="620" VerticalAlignment="Center" />
+              <Button Classes="icon name-action" Width="34" Height="34" VerticalAlignment="Center" Click="OnActiveProfileSettingsClick"
+                      ToolTip.Tip="Profile settings (runner folder, platform, VISE)">
+                <PathIcon Data="{StaticResource IconCog}" Width="18" Height="18" />
+              </Button>
+              <Button Classes="icon danger-icon name-action" Width="34" Height="34" VerticalAlignment="Center"
+                      Tag="{Binding ActiveProfileId}" Click="OnProfileDeleteClick" ToolTip.Tip="Delete this profile">
+                <PathIcon Data="{StaticResource IconDelete}" Width="17" Height="17" Foreground="{DynamicResource ErrorText}" />
+              </Button>
+            </StackPanel>
+          </Border>
 
           <!-- Add Mod and the profile's options, level with the profile name. -->
           <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="primary play-side" x:Name="AddModButton" ToolTip.Tip="Add a mod">
+            <Button Classes="primary play-side" x:Name="AddModButton" AutomationProperties.AutomationId="AddModButton" HotKey="Ctrl+N" ToolTip.Tip="Add a mod (Ctrl+N)">
               <PathIcon Data="{StaticResource IconPlus}" Width="22" Height="22" />
-            </Button>
-            <Button Classes="secondary play-side" Click="OnActiveProfileSettingsClick"
-                    ToolTip.Tip="Profile settings (runner folder, platform, VISE)">
-              <PathIcon Data="{StaticResource IconCog}" Width="18" Height="18" />
-            </Button>
-            <Button Classes="secondary play-side" Click="OnOpenCurrentFolderClick" ToolTip.Tip="{Binding CurrentFolder, StringFormat='Open {0}'}">
-              <PathIcon Data="{StaticResource IconFolderOpen}" Width="18" Height="18" />
             </Button>
             <Button Classes="secondary play-side" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload runner folders">
               <PathIcon Data="{StaticResource IconRefresh}" Width="18" Height="18" />
             </Button>
-            <Button Classes="secondary play-side" Tag="{Binding ActiveProfileId}" Click="OnProfileDeleteClick"
-                    ToolTip.Tip="Delete this profile">
-              <PathIcon Data="{StaticResource IconDelete}" Width="17" Height="17" Foreground="{DynamicResource ErrorText}" />
+            <Button Classes="secondary play-side" Click="OnOpenCurrentFolderClick" ToolTip.Tip="{Binding CurrentFolder, StringFormat='Open {0}'}">
+              <PathIcon Data="{StaticResource IconFolderOpen}" Width="18" Height="18" />
             </Button>
           </StackPanel>
         </Grid>
@@ -146,9 +158,19 @@
           </StackPanel>
           <TextBox Grid.Column="1" x:Name="LibrarySearchBox" Width="520" HorizontalAlignment="Center"
                    VerticalAlignment="Center" Watermark="Type to search" Text="{Binding LibrarySearchText}" />
-          <Button Grid.Column="2" Classes="secondary small" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
-                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
-                  IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every repository-linked mod in this profile for a newer release" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                      VerticalAlignment="Center" Margin="0,0,4,0">
+            <Button Classes="secondary small" Width="34" Height="30" Padding="0" HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center" ToolTip.Tip="Mod list: export or import this profile's mods">
+              <PathIcon Data="{StaticResource IconMenu}" Width="16" Height="16" />
+              <Button.Flyout><MenuFlyout>
+                <MenuItem Header="Export profile mod list…" Click="OnExportList"/>
+                <MenuItem Header="Import mod list…" Click="OnImportList"/>
+              </MenuFlyout></Button.Flyout>
+            </Button>
+            <Button Classes="secondary small" Height="30" VerticalContentAlignment="Center" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
+                    IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every repository-linked mod in this profile for a newer release" />
+          </StackPanel>
           </Grid>
         </Border>
 
@@ -183,6 +205,17 @@
                                 <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="380"/>
                                 <TextBlock Text="{Binding VersionText}" IsVisible="{Binding HasVersion}" FontSize="12" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                <!-- Pin: keeps this version. Always shown when pinned, otherwise only while the row is hovered. -->
+                                <Button Classes="icon" Classes.row-action="{Binding !IsPinned}" Width="22" Height="22" Padding="0"
+                                        VerticalAlignment="Center" IsVisible="{Binding CanPin}" ToolTip.Tip="{Binding PinTip}"
+                                        Tapped="OnStopTapped"
+                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).TogglePinCommand}"
+                                        CommandParameter="{Binding}">
+                                  <Panel>
+                                    <PathIcon Data="{StaticResource IconPin}" Width="13" Height="13" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsPinned}" />
+                                    <PathIcon Data="{StaticResource IconPinOutline}" Width="13" Height="13" IsVisible="{Binding !IsPinned}" />
+                                  </Panel>
+                                </Button>
                                 <TextBlock Text="{Binding UpdateStatusText}" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasGitHubLink}"
                                            Classes.muted="{Binding IsStatusNeutral}" Classes.warning="{Binding HasUpdate}" Classes.success="{Binding IsUpToDate}" Classes.error="{Binding HasCheckError}" />
                               </StackPanel>
@@ -229,6 +262,8 @@
                               <TextBlock Grid.Column="2" Text="{Binding InstalledPath}" Classes="muted" FontSize="11" VerticalAlignment="Center"
                                          TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding InstalledPath}" />
                               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+                                <Button Classes="secondary small" Content="Edit" Padding="8,0" MinHeight="22" Tag="{Binding}"
+                                        IsVisible="{Binding CanEdit}" Click="OnEditConfigClick" ToolTip.Tip="Edit this configuration file" />
                                 <TextBlock Text="not installed" Classes="muted" FontSize="11" FontStyle="Italic" IsVisible="{Binding IsNotInstalled}" />
                                 <TextBlock Text="{Binding SizeText}" Classes="muted" FontSize="11" Classes.error="{Binding IsMissing}" />
                               </StackPanel>

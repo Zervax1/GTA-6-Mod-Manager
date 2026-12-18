@@ -8,6 +8,8 @@ public enum ModOption
 {
     None,
     Versions,
+    Rollback,
+    KeepVersion,
     CheckForUpdate,
     OpenRepository,
     LinkRepository
@@ -30,6 +32,8 @@ public partial class ModOptionsWindow : Window
         InitialsText.Text = mod.Initials;
         VersionText.Text = mod.HasVersion ? $"{mod.StatusText}  ·  {mod.VersionText}" : mod.StatusText;
         TypeText.Text = mod.Type;
+        RollbackButton.IsVisible = mod.CanRollback;
+        KeepButton.IsVisible = mod.CanRollback;
         FilesText.Text = mod.FilesSummary;
         RepoText.Text = mod.GitHubLabel;
         ToolTip.SetTip(RepoText, mod.GitHubLabel);
@@ -47,6 +51,8 @@ public partial class ModOptionsWindow : Window
         Close(true);
     }
 
+    private void OnRollbackClick(object? sender, RoutedEventArgs e) => Choose(ModOption.Rollback);
+    private void OnKeepClick(object? sender, RoutedEventArgs e) => Choose(ModOption.KeepVersion);
     private void OnVersionsClick(object? sender, RoutedEventArgs e) => Choose(ModOption.Versions);
     private void OnCheckClick(object? sender, RoutedEventArgs e) => Choose(ModOption.CheckForUpdate);
     private void OnOpenRepoClick(object? sender, RoutedEventArgs e) => Choose(ModOption.OpenRepository);

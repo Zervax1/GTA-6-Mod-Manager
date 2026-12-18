@@ -1,6 +1,8 @@
 using Gta6ModManager.App.Services;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Gta6ModManager.App.ViewModels;
 using Gta6ModManager.Core.Models;
@@ -74,6 +76,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ReserveSystemButtonSpace();
         WindowPlacement.CenterOnPrimary(this);
         DataContext = _vm;
         SettingsPage.Initialize(_vm);
@@ -260,7 +263,51 @@ public partial class MainWindow : Window
             await InstallFromRepoAsync(result.RepoUrl, result.DisplayName);
     }
 
-    private async Task InstallLocalAsync(IReadOnlyList<string> paths)
+    private static readonly FilePickerFileType ListType = new("Profile mod list") { Patterns = ["*.json"] };
+
+    private async void OnExportList(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new() { Title = "Export profile mod list",
+                SuggestedFileName = "mod-list.json", FileTypeChoices = [ListType], ShowOverwritePrompt = true });
+            if (file?.TryGetLocalPath() is { } path)
+                await File.WriteAllTextAsync(path, _vm.ShareActiveProfile().Serialize());
+        }
+        catch (Exception ex) { _vm.ReportFileError(ex); }
+    }
+
+    private async void OnImportList(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Import profile mod list", FileTypeFilter = [ListType] });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+            var list = SharedModList.Read(path);
+            if (_vm.ActiveProfile?.Platform != list.Platform || _vm.ActiveFileKind != list.FileKind)
+                throw new InvalidOperationException($"Select or create a {list.Platform} profile using {list.FileKind} files before importing.");
+            var summary = string.Join("\n", list.Mods.Select(m =>
+                $"{m.Name} · {m.Version ?? "unspecified version"} · {(m.Enabled ? "enabled" : "disabled")} · {m.Repository ?? "supply local files"}"));
+            if (!await new ConfirmWindow($"Import into {_vm.ActiveProfileName}?", summary, "Review installs").ShowDialog<bool>(this)) return;
+            foreach (var mod in list.Mods)
+            {
+                if (mod.Repository is { } url)
+                {
+                    var context = await _vm.FetchReleaseFromUrlAsync(url, mod.Name, mod.Version);
+                    if (context != null) await ShowAssetAndInstallDialogsAsync(context, mod.Enabled);
+                }
+                else
+                {
+                    var local = await StorageProvider.OpenFilePickerAsync(new() { Title = $"Supply files for {mod.Name} (cancel to skip)", AllowMultiple = true });
+                    var paths = local.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+                    if (paths.Count > 0) await InstallLocalAsync(paths, mod.Name, mod.Enabled);
+                }
+            }
+        }
+        catch (Exception ex) { _vm.ReportFileError(ex); }
+    }
+
+    private async Task InstallLocalAsync(IReadOnlyList<string> paths, string? importedName = null, bool enable = true)
     {
         var (entries, tempDir) = _vm.PrepareLocalSources(paths);
         var keepTemp = false;
@@ -272,32 +319,34 @@ public partial class MainWindow : Window
             if (File.Exists(paths[0]) && !MainWindowViewModel.IsArchive(paths[0]))
                 defaultName = Path.GetFileNameWithoutExtension(paths[0]);
 
-            switch (await OfferInstallerAsync(entries, isUpdate: false))
-            {
-                case null:
-                    return;
-                case { Length: > 0 } installer:
-                    // The installer may still be using its files; the temp sweep removes them later.
-                    keepTemp = true;
-                    await _vm.RunModInstallerAsync(installer, defaultName, preview: null);
-                    return;
-            }
-
-            var picker = new InstallFilesWindow(new InstallFilesOptions(
+            defaultName = importedName ?? defaultName;
+            var (installerPath, installerText, installerButton) = InstallerOffer(entries, isUpdate: false, enable);
+            var window = new InstallPreviewWindow(new InstallPreviewOptions(
                 entries,
                 _vm.ActiveFileKind,
                 ModLocation.Mods,
                 _vm.IsViseCoreInstalled,
                 defaultName,
                 RepoUrl: null,
-                IsUpdate: false));
+                IsUpdate: false,
+                Version: null,
+                ActiveProfileName: _vm.ActiveProfileName,
+                Evaluate: files => _vm.PreviewInstall(files, null, null),
+                InstallerPath: installerPath,
+                InstallerText: installerText,
+                InstallerButton: installerButton));
 
-            if (!await picker.ShowDialog<bool>(this) || picker.Result is null)
+            if (!await window.ShowDialog<bool>(this))
                 return;
 
-            var destinationDialog = new InstallDestinationWindow(picker.Result);
-            if (await destinationDialog.ShowDialog<bool>(this) && destinationDialog.Result is not null)
-                await _vm.AddLocalFilesAsync(destinationDialog.Result);
+            if (window.InstallerToRun is { } installer)
+            {
+                // The installer may still be using its files; the temp sweep removes them later.
+                keepTemp = true;
+                await _vm.RunModInstallerAsync(installer, defaultName, preview: null);
+            }
+            else if (window.Result is { } request)
+                await _vm.AddLocalFilesAsync(request, enable);
         }
         finally
         {
@@ -418,6 +467,13 @@ public partial class MainWindow : Window
             case ModOption.Versions:
                 await ShowVersionsAsync(mod);
                 break;
+            case ModOption.Rollback:
+                await _vm.ResolveUpdateAsync(mod.Id, rollback: true);
+                break;
+            case ModOption.KeepVersion:
+                if (await new ConfirmWindow("Keep this version?", "This removes the saved rollback copy for this mod.", "Keep version").ShowDialog<bool>(this))
+                    await _vm.ResolveUpdateAsync(mod.Id, rollback: false);
+                break;
             case ModOption.CheckForUpdate:
                 await _vm.CheckModUpdateCommand.ExecuteAsync(mod);
                 break;
@@ -444,7 +500,7 @@ public partial class MainWindow : Window
             new ReleaseSelectionContext(mod.GitHubOwner!, mod.GitHubRepo!, mod.Name, picker.Result, mod.Id, mod.RepoHost));
     }
 
-    private async Task ShowAssetAndInstallDialogsAsync(ReleaseSelectionContext context)
+    private async Task ShowAssetAndInstallDialogsAsync(ReleaseSelectionContext context, bool enable = true)
     {
         var assetDialog = new SelectAssetWindow(
             context.Release.Assets,
@@ -457,14 +513,16 @@ public partial class MainWindow : Window
 
         var preview = await _vm.DownloadSelectedAssetAsync(context, assetDialog.Result);
         if (preview is not null)
-            await ShowInstallDialogAsync(preview);
+            await ShowInstallDialogAsync(preview, enable);
     }
 
-    // If the files include an installer for this OS, offers to run it.
-    // Returns the installer to run, "" to choose files instead, or null if the user closed the prompt.
+    // If the files include an installer for this OS, the preview offers to run it instead of copying files.
     // Updating an installed mod prefers its update script (update.sh, update.cmd) over the installer.
-    private async Task<string?> OfferInstallerAsync(IReadOnlyList<string> entries, bool isUpdate)
+    private static (string? Path, string? Text, string? Button) InstallerOffer(IReadOnlyList<string> entries, bool isUpdate, bool enable)
     {
+        if (!enable)
+            return (null, null, null);
+
         var installer = isUpdate ? InstallerDetector.FindForUpdate(entries) : InstallerDetector.Find(entries);
         if (installer is null)
         {
@@ -473,67 +531,57 @@ public partial class MainWindow : Window
             {
                 var thisOs = InstallerDetector.OsName(OperatingSystem.IsWindows());
                 var otherOs = InstallerDetector.OsName(!OperatingSystem.IsWindows());
-                var notice = new ConfirmWindow(
-                    "This mod can't be installed automatically",
-                    $"It comes with {Path.GetFileName(foreign)}, an installer for {otherOs}, but has no installer for {thisOs}, " +
-                    "so it can't be run here.\n\nYou can still choose the files to install yourself; the mod's README " +
-                    "usually says which ones it needs.",
-                    "Choose files",
-                    "Cancel");
-                return await notice.ShowDialog<bool?>(this) == true ? string.Empty : null;
+                return (null,
+                    $"This mod comes with {Path.GetFileName(foreign)}, an installer for {otherOs}, but none for {thisOs}, so it can't be run here. " +
+                    "Review the files below and pick the ones to install yourself; the mod's README usually says which it needs.",
+                    null);
             }
 
-            return string.Empty;
+            return (null, null, null);
         }
 
         var isUpdater = isUpdate && InstallerDetector.IsUpdateScript(installer);
-        var prompt = new ConfirmWindow(
-            isUpdater ? "This mod has an update script" : "This mod has an installer",
-            $"It includes {Path.GetFileName(installer)}. Run it to {(isUpdater ? "update" : "install")} the mod automatically? It opens in a " +
-            (OperatingSystem.IsWindows() ? "Command Prompt" : "terminal") + " window so you can follow along and answer any questions it asks.\n\n" +
-            "Only run installers from mods you trust. Choose files instead to pick what gets installed yourself.",
-            isUpdater ? "Run update" : "Run installer",
-            "Choose files");
-        return await prompt.ShowDialog<bool?>(this) switch
-        {
-            true => installer,
-            false => string.Empty,
-            null => null
-        };
+        return (installer,
+            $"This mod includes {Path.GetFileName(installer)}. It can {(isUpdater ? "update" : "install")} the mod itself, in a " +
+            (OperatingSystem.IsWindows() ? "Command Prompt" : "terminal") + " window you can follow. Only run installers from mods you trust. " +
+            "An external installer controls its own changes, so the conflict checks and rollback here do not apply to it.",
+            isUpdater ? "Run update" : "Run installer");
     }
 
-    private async Task ShowInstallDialogAsync(DownloadPreview preview)
+    private async Task ShowInstallDialogAsync(DownloadPreview preview, bool enable = true)
     {
         var keepTemp = false;
         try
         {
-            switch (await OfferInstallerAsync(preview.Files, preview.TargetModId is not null))
-            {
-                case null:
-                    return;
-                case { Length: > 0 } installer:
-                    // The installer may still be using its files; the temp sweep removes them later.
-                    keepTemp = true;
-                    await _vm.RunModInstallerAsync(installer, preview.DisplayName, preview);
-                    return;
-            }
-            var dialog = new InstallFilesWindow(new InstallFilesOptions(
+            var isUpdate = preview.TargetModId is not null;
+            var (installerPath, installerText, installerButton) = InstallerOffer(preview.Files, isUpdate, enable);
+            var window = new InstallPreviewWindow(new InstallPreviewOptions(
                 preview.Files,
                 _vm.ActiveFileKind,
                 preview.TargetLocation ?? ModLocation.Mods,
                 _vm.IsViseCoreInstalled,
                 preview.DisplayName,
                 GitHubReleaseParser.NormalizeRepositoryUrl(preview.Host, preview.Owner, preview.Repo),
-                IsUpdate: preview.TargetModId is not null,
-                InstallNotes: preview.InstallNotes));
+                IsUpdate: isUpdate,
+                Version: preview.Tag,
+                ActiveProfileName: _vm.ActiveProfileName,
+                Evaluate: files => _vm.PreviewInstall(files, preview.TargetModId, preview.Tag),
+                InstallNotes: preview.InstallNotes,
+                InstallerPath: installerPath,
+                InstallerText: installerText,
+                InstallerButton: installerButton));
 
-            var accepted = await dialog.ShowDialog<bool>(this);
-            if (accepted && dialog.Result is not null)
+            if (!await window.ShowDialog<bool>(this))
+                return;
+
+            if (window.InstallerToRun is { } installer)
             {
-                var destinationDialog = new InstallDestinationWindow(dialog.Result);
-                if (await destinationDialog.ShowDialog<bool>(this) && destinationDialog.Result is not null)
-                    await _vm.InstallDownloadedFilesAsync(preview, destinationDialog.Result);
+                // The installer may still be using its files; the temp sweep removes them later.
+                keepTemp = true;
+                await _vm.RunModInstallerAsync(installer, preview.DisplayName, preview);
             }
+            else if (window.Result is { } request)
+                await _vm.InstallDownloadedFilesAsync(preview, request, enable);
         }
         finally
         {
@@ -564,6 +612,59 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
+
+    // The Edit button on a configuration file in an opened mod row.
+    private async void OnEditConfigClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ModFileItemViewModel file } || file.ModId is null)
+            return;
+
+        var document = _vm.ReadConfig(file);
+        if (document is null)
+            return;
+
+        var modName = _vm.Mods.FirstOrDefault(m => m.Id == file.ModId)?.Name ?? "Mod";
+        var editor = new ConfigEditorWindow(modName, file.Name, document);
+        switch (await editor.ShowDialog<ConfigEditResult>(this))
+        {
+            case ConfigEditResult.Saved:
+                await _vm.SaveConfigAsync(file, editor.EditedText, document);
+                break;
+            case ConfigEditResult.Reset:
+                await _vm.ResetConfigAsync(file);
+                break;
+        }
+    }
+
+    // The system's window buttons are drawn over the top bar: keep its content clear of them.
+    // Windows puts them top right; macOS puts its traffic lights top left. Elsewhere the system title bar stays.
+    private void ReserveSystemButtonSpace()
+    {
+        if (OperatingSystem.IsWindows())
+            TopBarGrid.Margin = new Avalonia.Thickness(0, 0, 138, 0);
+        else if (OperatingSystem.IsMacOS())
+            TopBarGrid.Margin = new Avalonia.Thickness(72, 0, 0, 0);
+    }
+
+    private static bool IsOnButton(object? source) =>
+        source is Avalonia.Visual v && v.FindAncestorOfType<Button>(includeSelf: true) is not null;
+
+    // Dragging the bar moves the window and double-clicking it maximises, as a title bar does.
+    // Clicks on the buttons and tabs in it are left alone.
+    private void OnTopBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!IsOnButton(e.Source) && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            BeginMoveDrag(e);
+    }
+
+    private void OnTopBarDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (!IsOnButton(e.Source) && CanResize)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    // Buttons inside a row's clickable area must not also expand or collapse the row.
+    private void OnStopTapped(object? sender, Avalonia.Input.TappedEventArgs e) => e.Handled = true;
 
     // Also used by the tray menu.
     public void ShowSettings()

@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Gta6ModManager.App"
-        x:Class="Gta6ModManager.App.ProfileSetupWindow"
+        x:Class="Gta6ModManager.App.ProfileSetupWindow" KeyDown="OnSetupKeyDown"
         Title="Profile Setup"
         Width="640"
         Height="760"

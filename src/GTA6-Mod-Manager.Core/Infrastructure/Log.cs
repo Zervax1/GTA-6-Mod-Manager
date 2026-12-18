@@ -26,6 +26,23 @@ public static class Log
 
     public static string Directory => Path.Combine(ConfigStore.GetDefaultAppDataDir(), "logs");
 
+    // Deletes every log file; returns how many couldn't be deleted (in use).
+    public static int Clear()
+    {
+        var failed = 0;
+        lock (Gate)
+        {
+            if (!System.IO.Directory.Exists(Directory))
+                return 0;
+            foreach (var file in System.IO.Directory.EnumerateFiles(Directory))
+            {
+                try { File.Delete(file); } catch { failed++; }
+            }
+        }
+
+        return failed;
+    }
+
     public static string CurrentFile => Path.Combine(Directory, $"app-{DateTime.Now:yyyy-MM-dd}.log");
 
     public static void Debug(string message)

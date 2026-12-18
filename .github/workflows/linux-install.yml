@@ -1,0 +1,52 @@
+name: Linux installer
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "11.0.x"
+      - run: ./build.sh linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-installer
+          path: dist/GTA6-Mod-Manager-Setup-linux-x64
+
+  install:
+    needs: publish
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            family: apt
+          - image: debian:13
+            family: apt
+          - image: fedora:latest
+            family: dnf
+          - image: archlinux:base
+            family: pacman
+          - image: opensuse/tumbleweed:latest
+            family: zypper
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-installer
+          path: dist
+      - run: chmod +x dist/GTA6-Mod-Manager-Setup-linux-x64
+      - name: Install, launch and uninstall as a desktop user
+        run: docker run --rm -v "$PWD:/repo:ro" "${{ matrix.image }}" bash /repo/tests/linux-install.sh "${{ matrix.family }}"

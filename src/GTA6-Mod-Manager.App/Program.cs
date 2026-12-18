@@ -17,6 +17,13 @@ internal static class Program
         if (args.Contains("--debug", StringComparer.OrdinalIgnoreCase))
             Log.DebugEnabled = true;
 
+        // Headless commands (list, enable, check ...): no window, no single-instance check.
+        if (CommandLine.IsCommand(args))
+        {
+            Environment.ExitCode = CommandLine.Run(args);
+            return;
+        }
+
         App.LaunchMode = AppInstaller.IsUninstallLaunch(args) ? AppLaunchMode.Uninstall
             : AppInstaller.IsSetupLaunch(args) ? AppLaunchMode.Setup
             : AppLaunchMode.Normal;

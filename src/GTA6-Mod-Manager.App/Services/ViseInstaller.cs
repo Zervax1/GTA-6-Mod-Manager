@@ -72,7 +72,10 @@ public sealed class ViseInstaller
         var bundleDir = Path.Combine(BundleCacheRoot, $"{SafeName(release.Tag)}-{(wantsLinuxBundle ? "linux" : "windows")}");
 
         if (Directory.Exists(bundleDir) && Directory.EnumerateFiles(bundleDir, "Install-VISE.*", SearchOption.AllDirectories).Any())
+        {
+            AppCache.Touch(bundleDir);
             return (release.Tag, bundleDir);
+        }
 
         var asset = SelectAsset(release.Assets, wantsLinuxBundle);
         progress?.Invoke($"Downloading {asset.Name}…");
@@ -101,7 +104,11 @@ public sealed class ViseInstaller
             .OrderByDescending(d => d.LastWriteTimeUtc)
             .FirstOrDefault();
 
-        return newest is null ? null : (newest.Name[..^suffix.Length], newest.FullName);
+        if (newest is null)
+            return null;
+
+        AppCache.Touch(newest.FullName);
+        return (newest.Name[..^suffix.Length], newest.FullName);
     }
 
     private static string SafeName(string value) =>

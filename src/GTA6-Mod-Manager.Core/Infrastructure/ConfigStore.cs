@@ -141,8 +141,14 @@ public sealed class ConfigStore
         config.LegacyMods = null;
         config.LegacyGitHubReleases = null;
 
-        await using var stream = File.Create(ConfigPath);
-        await JsonSerializer.SerializeAsync(stream, config, CoreJsonContext.Default.ManagerConfig, cancellationToken);
+        var temp = ConfigPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using (var stream = File.Create(temp))
+                await JsonSerializer.SerializeAsync(stream, config, CoreJsonContext.Default.ManagerConfig, cancellationToken);
+            File.Move(temp, ConfigPath, overwrite: true);
+        }
+        finally { File.Delete(temp); }
     }
 
     private static ManagerConfig CreateEmptyConfig()

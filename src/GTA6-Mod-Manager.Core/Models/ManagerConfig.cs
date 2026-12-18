@@ -27,6 +27,13 @@ public sealed class ManagerConfig
     // When true, closing the main window keeps the app running in the system tray.
     public bool CloseToTray { get; set; } = true;
 
+    // When true, a downloaded release file is kept in the cache after it's extracted (and reused next time);
+    // when false it is deleted as soon as it has been extracted.
+    public bool KeepDownloads { get; set; } = true;
+
+    // Cache files and stored downloads not used for this many days are deleted automatically (0 = never).
+    public int CacheClearDays { get; set; } = 14;
+
     // False until the first-start setup chat has been finished or skipped.
     public bool SetupCompleted { get; set; }
 

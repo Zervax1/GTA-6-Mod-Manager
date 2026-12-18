@@ -83,7 +83,8 @@ public sealed class BackupService
                             RepoUrl = mod.GitHubRepoUrl,
                             Tag = mod.DownloadedTag,
                             AssetName = mod.DownloadedAssetName,
-                            HasAssets = mod.GithubHasAssets
+                            HasAssets = mod.GithubHasAssets,
+                            Pinned = mod.VersionPinned
                         };
 
                         for (var f = 0; f < mod.Files.Count; f++)
@@ -182,6 +183,7 @@ public sealed class BackupService
 
                         var mod = _manager.AddMod(sources, backupMod.Name, backupMod.Location, skipDuplicateCheck: true);
                         mod.Notes = backupMod.Notes;
+                        mod.VersionPinned = backupMod.Pinned;
                         if (!string.IsNullOrWhiteSpace(backupMod.Owner) && !string.IsNullOrWhiteSpace(backupMod.Repo) &&
                             RepoHosts.IsSupported(backupMod.RepoHost))
                         {
@@ -327,6 +329,7 @@ public sealed class BackupService
         public string? Tag { get; set; }
         public string? AssetName { get; set; }
         public bool HasAssets { get; set; }
+        public bool Pinned { get; set; }
         public List<BackupFile> Files { get; set; } = new();
     }
 

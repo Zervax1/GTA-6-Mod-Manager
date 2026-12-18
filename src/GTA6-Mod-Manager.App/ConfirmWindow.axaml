@@ -11,7 +11,7 @@
   <Grid RowDefinitions="*,Auto" Margin="24">
     <StackPanel Spacing="12" VerticalAlignment="Center" Margin="0,0,0,20">
       <TextBlock x:Name="TitleText" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-      <TextBlock x:Name="MessageText" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/>
+      <ScrollViewer MaxHeight="380"><TextBlock x:Name="MessageText" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/></ScrollViewer>
     </StackPanel>
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
