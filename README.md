@@ -18,13 +18,11 @@
 
 </div>
 
-<!-- Screenshots: save them as docs/screenshots/library.png, browse.png and install.png, then uncomment.
 <p align="center">
   <img src="docs/screenshots/library.png" alt="The mod library" width="32%" />
   <img src="docs/screenshots/browse.png" alt="Browse Mods" width="32%" />
   <img src="docs/screenshots/install.png" alt="Choosing files to install" width="32%" />
 </p>
--->
 
 > [!IMPORTANT]
 > GTA 6 Mod Manager is an unofficial, fan-made tool. It is not affiliated with, endorsed by or
@@ -144,11 +142,11 @@ GitHub Actions:
 
 1. Bump `<Version>` in `src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj`.
 2. Move the **Unreleased** notes in `CHANGELOG.md` under a heading for the new version.
-3. Commit, then tag and push: `git tag v0.3.1 && git push origin main v0.3.1`.
+3. Commit, then tag and push: `git tag v0.3.3 && git push origin main v0.3.3`.
 
 The Release workflow checks that the tag matches `<Version>`, builds both installers, and publishes a
 release with the changelog section as its notes plus a `SHA256SUMS.txt`. A tag with a suffix
-(`v0.3.1-beta.1`) becomes a pre-release, which the app doesn't offer as an update.
+(`v0.3.3-beta.1`) becomes a pre-release, which the app doesn't offer as an update.
 
 To publish by hand instead, run `./build.sh all` and attach the files from `dist/` to a release
 without renaming them.
@@ -252,5 +250,6 @@ under the same licence, with their source code.
   and [SharpCompress](https://github.com/adamhathcock/sharpcompress) (7z and RAR).
 - The [Inter](https://rsms.me/inter/) typeface, via the Avalonia.Fonts.Inter package (SIL Open Font
   License).
+- Their licences and copyright notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Mod listings from [PortWatch](https://portwatch-vi.xyz/mods/). [VISE](https://github.com/letilav0/VISE)
   by its authors.

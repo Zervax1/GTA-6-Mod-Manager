@@ -64,6 +64,9 @@ jobs:
             echo "- **Linux** (any x64 distribution): \`GTA6-Mod-Manager-Setup-linux-x64\`, then \`chmod +x\` and run it"
             echo
             echo "Run the file to install. Existing installs update themselves from Settings."
+            echo
+            echo "Licensed under GPL-3.0-or-later. The installers include open-source components listed in"
+            echo "[THIRD-PARTY-NOTICES.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/THIRD-PARTY-NOTICES.md)."
           } >> notes.md
 
       - name: Publish the release

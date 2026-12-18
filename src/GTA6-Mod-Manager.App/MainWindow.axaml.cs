@@ -74,6 +74,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WindowPlacement.CenterOnPrimary(this);
         DataContext = _vm;
         SettingsPage.Initialize(_vm);
 

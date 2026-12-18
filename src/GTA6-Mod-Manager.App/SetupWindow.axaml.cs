@@ -28,6 +28,9 @@ public partial class SetupWindow : Window
             SetUpUninstall();
         else
             SetUpInstall();
+
+        // After the content is set up, so its height is known.
+        WindowPlacement.CenterOnPrimary(this);
     }
 
     // Set when the user should end up in the installed copy (the caller starts it after this app exits).

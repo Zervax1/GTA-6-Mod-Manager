@@ -5,6 +5,16 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-17
+
+### Added
+- THIRD-PARTY-NOTICES.md and a licenses folder with the licences and copyright notices of the
+  open-source components the installers include. Release notes link to them.
+
+### Fixed
+- The main window and the installer open centred on the primary monitor. They used to open on
+  whichever screen starts at the top-left corner of the desktop, which isn't always the primary.
+
 ## [0.3.1] - 2026-12-17
 
 ### Added
@@ -178,7 +188,8 @@ First release.
 - Tray icon, built-in themes and a custom theme editor.
 - Self-installing builds for Windows and Linux, with automatic app updates from GitHub releases.
 
-[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.1...v0.3.3
 [0.3.1]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.1.5...v0.2.0
