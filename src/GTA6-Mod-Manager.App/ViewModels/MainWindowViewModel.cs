@@ -118,8 +118,6 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(LibraryOpacity))]
     [NotifyPropertyChangedFor(nameof(BrowseOpacity))]
     [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
-    [NotifyPropertyChangedFor(nameof(IsRunnersVisible))]
-    [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
     private bool _isBrowsing;
 
     [ObservableProperty]
@@ -129,20 +127,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(LibraryOpacity))]
     [NotifyPropertyChangedFor(nameof(BrowseOpacity))]
     [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
-    [NotifyPropertyChangedFor(nameof(IsRunnersVisible))]
-    [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
     private bool _isSettings;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLibraryVisible))]
-    [NotifyPropertyChangedFor(nameof(IsSettingsVisible))]
-    [NotifyPropertyChangedFor(nameof(IsMyModsVisible))]
-    [NotifyPropertyChangedFor(nameof(IsRunnersVisible))]
-    [NotifyPropertyChangedFor(nameof(LibraryOpacity))]
-    [NotifyPropertyChangedFor(nameof(BrowseOpacity))]
-    [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
-    [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
-    private bool _isRunners;
 
     public MainWindowViewModel()
     {
@@ -152,7 +137,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         _viseInstaller = new ViseInstaller(_gitHub);
         _appUpdater = new AppUpdater(_gitHub);
-        Browse = new BrowseViewModel(() => _manager.Config.CatalogRefreshMinutes, repo =>
+        Browse = new BrowseViewModel(repo =>
         {
             var parts = repo.Split('/', 2);
             return GitHubReleaseParser.TryParseRepository(repo, out var host, out var owner, out var name, out _) &&
@@ -166,7 +151,6 @@ public partial class MainWindowViewModel : ObservableObject
     public event Action<int>? GitHubLimitWarning;
 
     public void ReportFatal(Exception ex) => SetStatus($"Startup error: {ex.Message}", "error");
-    public void ReportFileError(Exception ex) => SetStatus(ex.Message, "error");
 
     public string ConfigPath => _manager.ConfigPath;
     public string EnsureSelectedTargetDirectory() => _manager.GetTargetDirectory(SelectedLocation);
@@ -181,91 +165,7 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IsModsTab => SelectedLocation == ModLocation.Mods;
     public bool IsPluginsTab => SelectedLocation == ModLocation.Plugins;
     public bool IsScriptsTab => SelectedLocation == ModLocation.Scripts;
-    public bool IsLibraryVisible => !IsBrowsing && !IsSettings && !IsRunners;
-    public bool IsRunnersVisible => IsRunners && !IsBrowsing && !IsSettings;
-    public double RunnersOpacity => IsRunnersVisible ? 1 : 0;
-
-    // The runner that is selected: the one every tab shows and works on. Changing it anywhere (the chips on My Mods, the box on
-    // Browse, a card on Runners) goes through SwitchProfileAsync, and Refresh() then updates every tab from ActiveProfileId.
-    // The saved path of the runner's exe, by runner id (each runner keeps its own).
-    public string GetRunnerExePath(string id) => _manager.GetProfile(id).RunnerExePath ?? string.Empty;
-
-
-    public async Task SetRunnerExePathAsync(string id, string? path)
-    {
-        _manager.SetRunnerExePath(id, path);
-        await _manager.SaveAsync();
-        SyncRunnerCards();
-        NotifyActiveRunnerErrors();
-    }
-
-    // What the selected runner is missing (shown as a red exclamation by its name on My Mods and on its card).
-    public string? ActiveRunnerErrorText => RunnerRequirements.ErrorText(_manager.ActiveProfile);
-    public bool ActiveRunnerHasErrors => ActiveRunnerErrorText is not null;
-
-    private void NotifyActiveRunnerErrors()
-    {
-        OnPropertyChanged(nameof(ActiveRunnerErrorText));
-        OnPropertyChanged(nameof(ActiveRunnerHasErrors));
-    }
-
-    // The Runners tab: one card per runner in the order they were made, then the "+" card. The cards are kept between
-    // refreshes (only added, removed or replaced) so a new one can pop in and the "+" card can slide over.
-    public ObservableCollection<object> RunnerCards { get; } = new();
-    private readonly AddRunnerCardItem _addRunnerCard = new();
-
-    // Set when a runner was just created, so its card plays the pop-in animation once.
-    public string? LastCreatedProfileId { get; set; }
-
-    private void SyncRunnerCards()
-    {
-        var wanted = _manager.Config.Profiles
-            .Select(p => new ProfileItemViewModel(p.Id, p.Name, p.RunnerDirectory, p.Platform, p.FileKind,
-                string.Equals(p.Id, _manager.ActiveProfile.Id, StringComparison.OrdinalIgnoreCase), p.IsCustom,
-                RunnerRequirements.ErrorText(p)))
-            .ToList();
-
-        for (var i = RunnerCards.Count - 1; i >= 0; i--)
-            if (RunnerCards[i] is ProfileItemViewModel card && wanted.All(w => w.Id != card.Id))
-                RunnerCards.RemoveAt(i);
-
-        if (!RunnerCards.Contains(_addRunnerCard))
-            RunnerCards.Add(_addRunnerCard);
-
-        for (var i = 0; i < wanted.Count; i++)
-        {
-            var w = wanted[i];
-            var at = -1;
-            for (var k = 0; k < RunnerCards.Count; k++)
-                if (RunnerCards[k] is ProfileItemViewModel c && c.Id == w.Id) { at = k; break; }
-
-            if (at < 0)
-                RunnerCards.Insert(i, w);
-            else if (((ProfileItemViewModel)RunnerCards[at]).Name != w.Name)
-                RunnerCards[at] = w;
-            else
-            {
-                ((ProfileItemViewModel)RunnerCards[at]).IsActive = w.IsActive;
-                ((ProfileItemViewModel)RunnerCards[at]).ErrorText = w.ErrorText;
-                if (at != i)
-                    RunnerCards.Move(at, i);
-            }
-        }
-    }
-
-    public (string? ProtonPath, string? Command, string? Environment) GetProton(string id)
-    {
-        var p = _manager.Config.Profiles.First(x => x.Id == id);
-        return (p.ProtonPath, p.ProtonCommand, p.ProtonEnvironment);
-    }
-
-    public async Task SetProtonAsync(string id, string? protonPath, string? command, string? environment)
-    {
-        _manager.SetProton(id, protonPath, command, environment);
-        await _manager.SaveAsync();
-        SyncRunnerCards();
-        NotifyActiveRunnerErrors();
-    }
+    public bool IsLibraryVisible => !IsBrowsing && !IsSettings;
     public bool IsMyModsVisible => IsLibraryVisible;
     public bool IsSettingsVisible => IsSettings;
     public double LibraryOpacity => IsLibraryVisible ? 1 : 0;
@@ -304,7 +204,6 @@ public partial class MainWindowViewModel : ObservableObject
         // Keep the download cache and leftover temp folders within their limits.
         _ = Task.Run(AppCache.Trim);
         await _manager.LoadAsync();
-        RunCacheAutoClear(); // after the load: the age comes from the saved settings
 
         // Configs from before the setup chat existed: anyone with a runner folder is already set up.
         if (!_manager.Config.SetupCompleted && _manager.ListProfiles().Any(p => !string.IsNullOrWhiteSpace(p.RunnerDirectory)))
@@ -318,8 +217,6 @@ public partial class MainWindowViewModel : ObservableObject
         Theme = ThemeCatalog.Normalize(_manager.Config.Theme);
         CloseToTray = _manager.Config.CloseToTray;
         AutoUpdate = _manager.Config.AutoUpdate;
-        Motion.Enabled = _manager.Config.AnimationsEnabled;
-        Motion.ParticlesEnabled = _manager.Config.ParticlesEnabled;
         ThemeService.Apply(Theme);
         RefreshThemeSelection();
 
@@ -328,7 +225,7 @@ public partial class MainWindowViewModel : ObservableObject
             await _manager.SaveAsync();
 
         Refresh();
-        SetStatus(IsRunnerConfigured ? "Loaded mod library." : "Choose a game folder for this runner to get started.", "info");
+        SetStatus(IsRunnerConfigured ? "Loaded mod library." : "Choose a runner directory for this profile to get started.", "info");
         StartHourlyUpdateChecks();
         _ = CheckForAppUpdateAsync(manual: false, atStartup: true);
     }
@@ -438,13 +335,6 @@ public partial class MainWindowViewModel : ObservableObject
     // or hourly, which installs the update on its own when automatic updates are on.
     public async Task CheckForAppUpdateAsync(bool manual, bool atStartup = false)
     {
-        if (OperatingSystem.IsMacOS())
-        {
-            AppUpdateStatus = "Install macOS updates from the Releases page.";
-            if (manual)
-                ShellOpen.WebUrl(AppUpdater.ReleasesUrl);
-            return;
-        }
         if (!manual && GitHubCallsThisHour >= GitHubRateTracker.WarningThreshold)
             return;
 
@@ -500,24 +390,6 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public bool AnimationsEnabled => _manager.Config.AnimationsEnabled;
-
-    public bool ParticlesEnabled => _manager.Config.ParticlesEnabled;
-
-    public async Task SetParticlesEnabledAsync(bool enabled)
-    {
-        _manager.Config.ParticlesEnabled = enabled;
-        Motion.ParticlesEnabled = enabled;
-        await _manager.SaveAsync();
-    }
-
-    public async Task SetAnimationsEnabledAsync(bool enabled)
-    {
-        _manager.Config.AnimationsEnabled = enabled;
-        Motion.Enabled = enabled;
-        await _manager.SaveAsync();
-    }
-
     public async Task SetAutoUpdateAsync(bool enabled)
     {
         _manager.Config.AutoUpdate = enabled;
@@ -525,59 +397,6 @@ public partial class MainWindowViewModel : ObservableObject
         await _manager.SaveAsync();
         if (enabled && AvailableAppUpdate is null)
             await CheckForAppUpdateAsync(manual: false);
-    }
-
-    public int CacheClearDays => _manager.Config.CacheClearDays;
-
-    public int CatalogRefreshMinutes => _manager.Config.CatalogRefreshMinutes;
-
-    public async Task SetCatalogRefreshMinutesAsync(int minutes)
-    {
-        _manager.SetCatalogRefreshMinutes(minutes);
-        await _manager.SaveAsync();
-        Browse.RestartRefreshTimer();
-    }
-
-    public async Task SetCacheClearDaysAsync(int days)
-    {
-        _manager.SetCacheClearDays(days);
-        await _manager.SaveAsync();
-        RunCacheAutoClear();
-        SetStatus(days <= 0
-            ? "The cache is no longer cleared automatically."
-            : $"Cache files not used for {days} day(s) are now deleted automatically.", "success");
-    }
-
-    // Deletes cache files past the chosen age. Runs at startup, hourly, and when the setting changes.
-    private void RunCacheAutoClear()
-    {
-        var days = _manager.Config.CacheClearDays;
-        if (days > 0)
-            _ = Task.Run(() => AppCache.ClearExpired(TimeSpan.FromDays(days)));
-    }
-
-    public bool KeepDownloads => _manager.Config.KeepDownloads;
-
-    public async Task SetKeepDownloadsAsync(bool keep)
-    {
-        _manager.SetKeepDownloads(keep);
-        await _manager.SaveAsync();
-        SetStatus(keep
-            ? "Downloaded mods are now kept in storage after they're extracted."
-            : "Downloaded mods are now deleted as soon as they're extracted.", "success");
-    }
-
-    // <cache>/downloads/<repository>/<release tag>/ : where a kept download lives.
-    private static string StoredDownloadDir(ReleaseSelectionContext context)
-    {
-        static string Safe(string text)
-        {
-            var bad = Path.GetInvalidFileNameChars();
-            var clean = new string(text.Select(c => bad.Contains(c) ? '_' : c).ToArray()).Trim('.', ' ');
-            return clean.Length == 0 ? "_" : clean;
-        }
-
-        return Path.Combine(AppCache.Directory("downloads"), Safe(context.RepoKey), Safe(context.Release.Tag));
     }
 
     public async Task SetCloseToTrayAsync(bool closeToTray)
@@ -633,32 +452,12 @@ public partial class MainWindowViewModel : ObservableObject
                 throw;
             }
 
+            await _manager.SaveAsync();
             SelectedLocation = ModLocation.Mods;
-            LastCreatedProfileId = profile.Id;
-            Refresh();   // the card appears (and the slide starts) before the config is written to disk
-            await _manager.SaveAsync();
-            SetStatus(adopted > 0
-                ? $"Created runner '{profile.Name}' and tracked {adopted} existing mod(s)."
-                : $"Created runner '{profile.Name}' ({ProfilePlatformLabel(profile.Platform)}).", "success");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            SetStatus(ex.Message, "error");
-            return false;
-        }
-    }
-
-    // Only the name: the runner's platform and game folder stay as saved.
-    public async Task<bool> RenameProfileAsync(string id, string name)
-    {
-        try
-        {
-            var profile = _manager.GetProfile(id);
-            _manager.UpdateProfile(id, name, profile.Platform, profile.FileKind);
-            await _manager.SaveAsync();
             Refresh();
-            SetStatus($"Renamed the runner to '{profile.Name}'.", "success");
+            SetStatus(adopted > 0
+                ? $"Created profile '{profile.Name}' and tracked {adopted} existing mod(s)."
+                : $"Created profile '{profile.Name}' ({ProfilePlatformLabel(profile.Platform)}).", "success");
             return true;
         }
         catch (Exception ex)
@@ -685,8 +484,8 @@ public partial class MainWindowViewModel : ObservableObject
             await _manager.SaveAsync();
             Refresh();
             SetStatus(adopted > 0
-                ? $"Updated runner '{profile.Name}' and tracked {adopted} existing mod(s)."
-                : $"Updated runner '{profile.Name}'.", "success");
+                ? $"Updated profile '{profile.Name}' and tracked {adopted} existing mod(s)."
+                : $"Updated profile '{profile.Name}'.", "success");
             return true;
         }
         catch (Exception ex)
@@ -701,7 +500,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (!IsRunnerConfigured)
         {
-            SetStatus("Choose a game folder for this runner before installing VISE.", "error");
+            SetStatus("Choose a runner directory for this profile before installing VISE.", "error");
             return false;
         }
 
@@ -752,6 +551,7 @@ public partial class MainWindowViewModel : ObservableObject
     private static string ProfilePlatformLabel(RunnerPlatform platform) => platform switch
     {
         RunnerPlatform.LinuxProton => "Linux (Proton)",
+        RunnerPlatform.LinuxNative => "Linux (native)",
         _ => "Windows"
     };
 
@@ -763,7 +563,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             SetStatus("Creating backup…", "info");
             var result = await Task.Run(() => new BackupService(_manager).Export(path));
-            SetStatus($"Backed up {result.Profiles} runner(s) and {result.Mods} mod(s) ({AppCache.FormatSize(result.Bytes)}).", "success");
+            SetStatus($"Backed up {result.Profiles} profile(s) and {result.Mods} mod(s) ({AppCache.FormatSize(result.Bytes)}).", "success");
             return result;
         }
         catch (Exception ex)
@@ -791,8 +591,8 @@ public partial class MainWindowViewModel : ObservableObject
             ThemeService.Apply(Theme);
             RefreshThemeSelection();
             SetStatus(result.Problems.Count == 0
-                ? $"Restored {result.Profiles.Count} runner(s) and {result.Mods} mod(s)."
-                : $"Restored {result.Profiles.Count} runner(s) and {result.Mods} mod(s), with {result.Problems.Count} problem(s).",
+                ? $"Restored {result.Profiles.Count} profile(s) and {result.Mods} mod(s)."
+                : $"Restored {result.Profiles.Count} profile(s) and {result.Mods} mod(s), with {result.Problems.Count} problem(s).",
                 result.Problems.Count == 0 ? "success" : "warning");
             return result;
         }
@@ -817,7 +617,7 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedLocation = ModLocation.Mods;
             _expandedModIds.Clear();
             Refresh();
-            SetStatus($"Switched to runner '{_manager.ActiveProfile.Name}'.", "info");
+            SetStatus($"Switched to profile '{_manager.ActiveProfile.Name}'.", "info");
         }
         catch (Exception ex)
         {
@@ -825,33 +625,19 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // Set by the window: plays the removal animation of a runner's card and completes when it is done.
-    public Func<string, Task>? RunnerRemoving { get; set; }
-
-    // When Save was last pressed on a runner form (Stopwatch timestamp); the new card's pop-in is timed from it.
-    public long SaveStartedAt { get; set; } = System.Diagnostics.Stopwatch.GetTimestamp();
-
-    public async Task<bool> DeleteProfileAsync(string id)
+    public async Task DeleteProfileAsync(string id)
     {
         try
         {
-            var target = _manager.GetProfile(id);
-            if (!target.IsCustom)
-                throw new InvalidOperationException($"'{target.Name}' can't be deleted. Only runners you added yourself can be.");
-
-            var name = target.Name;
-            if (RunnerRemoving is { } removing)
-                await removing(id);   // the card plays its pop before it goes
+            var name = _manager.ListProfiles().FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? "profile";
             _manager.DeleteProfile(id);
-            Refresh();   // the cards slide over while the config is written
             await _manager.SaveAsync();
-            SetStatus($"Deleted runner '{name}'.", "success");
-            return true;
+            Refresh();
+            SetStatus($"Deleted profile '{name}'.", "success");
         }
         catch (Exception ex)
         {
             SetStatus(ex.Message, "error");
-            return false;
         }
     }
 
@@ -943,7 +729,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (!IsRunnerConfigured)
         {
-            SetStatus("Choose a game folder for this runner before installing mods.", "error");
+            SetStatus("Choose a runner directory for this profile before installing mods.", "error");
             return false;
         }
 
@@ -1008,24 +794,27 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // Manual install: every ticked file becomes part of one mod.
-    // What installing these files would do, for the preview: conflicts, same version, kept config files.
-    public InstallPreview PreviewInstall(IReadOnlyList<InstallSelection> files, string? replacing, string? version) =>
-        _manager.PreviewInstall(files.Select(f => (f.Location, f.InstalledFileName)).ToList(), replacing, version);
-
-    public SharedModList ShareActiveProfile() => SharedModList.FromProfile(_manager.ActiveProfile);
-
-    public async Task AddLocalFilesAsync(InstallRequest request, bool enable = true)
+    public async Task AddLocalFilesAsync(InstallRequest request)
     {
         try
         {
-            var mod = await _manager.InstallFilesAsync(ToSources(request.Files), request.Name, request.Location,
-                enable: enable && _manager.IsRunnerConfigured);
-            var note = !_manager.IsRunnerConfigured && enable
-                ? " Added to the library, but this runner has no runner folder."
-                : string.Empty;
+            var mod = _manager.AddMod(ToSources(request.Files), request.Name, request.Location);
+            var note = string.Empty;
+
+            if (_manager.IsRunnerConfigured)
+            {
+                try { _manager.EnableMod(mod.Id); }
+                catch (Exception ex) { note = $" Added, but not installed: {ex.Message}"; }
+            }
+            else
+            {
+                note = " Added to the library, but this profile has no runner folder.";
+            }
+
+            await _manager.SaveAsync();
             ShowLocation(request.Files.FirstOrDefault()?.Location ?? request.Location);
             Refresh();
-            SetStatus($"Added '{mod.Name}' ({mod.Files.Count} file(s)).{note}", "success");
+            SetStatus($"Added '{mod.Name}' ({mod.Files.Count} file(s)).{note}", note.Length > 0 ? "error" : "success");
         }
         catch (Exception ex)
         {
@@ -1037,7 +826,7 @@ public partial class MainWindowViewModel : ObservableObject
     private static List<ModFileSource> ToSources(IEnumerable<InstallSelection> selections) =>
         selections.Select(s => new ModFileSource(s.SourcePath, s.InstalledFileName, s.Location)).ToList();
 
-    public async Task<ReleaseSelectionContext?> FetchReleaseFromUrlAsync(string url, string? name, string? version = null)
+    public async Task<ReleaseSelectionContext?> FetchReleaseFromUrlAsync(string url, string? name)
     {
         if (!GitHubReleaseParser.TryParseRepository(url, out var host, out var owner, out var repo, out var tag))
         {
@@ -1053,7 +842,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         // A release link (.../releases/tag/v1.2) installs that release; a repository link the latest.
         var displayName = string.IsNullOrWhiteSpace(name) ? repo : name.Trim();
-        return await FetchReleaseAsync(host, owner, repo, displayName, null, version ?? tag);
+        return await FetchReleaseAsync(host, owner, repo, displayName, null, tag);
     }
 
     // The releases of a catalogue repository, for picking a version to install.
@@ -1255,26 +1044,38 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // GitHub install or update: every ticked file becomes part of one mod.
-    public async Task InstallDownloadedFilesAsync(DownloadPreview preview, InstallRequest request, bool enable = true)
+    public async Task InstallDownloadedFilesAsync(DownloadPreview preview, InstallRequest request)
     {
         IsBusy = true;
         try
         {
-            var mod = await _manager.InstallFilesAsync(ToSources(request.Files), request.Name, request.Location,
-                enable: enable && _manager.IsRunnerConfigured,
-                replacing: preview.TargetModId,
-                setRelease: id => ApplyDownloadedRelease(id, preview));
+            string modId;
+            if (!string.IsNullOrWhiteSpace(preview.TargetModId))
+            {
+                _manager.ReplaceModFiles(preview.TargetModId, ToSources(request.Files), keepEnabled: true);
+                modId = preview.TargetModId;
+            }
+            else
+            {
+                var mod = _manager.AddMod(ToSources(request.Files), request.Name, request.Location);
+                modId = mod.Id;
+                if (_manager.IsRunnerConfigured)
+                    _manager.EnableMod(mod.Id);
+            }
 
-            ShowLocation(request.Files.FirstOrDefault()?.Location ?? mod.Location);
+            ApplyDownloadedRelease(modId, preview);
+
+            await _manager.SaveAsync();
+            ShowLocation(request.Files.FirstOrDefault()?.Location ?? _manager.GetMod(modId).Location);
             Refresh();
             Browse.UpdateInstalledFlags();
 
             var verb = preview.TargetModId is null ? "Installed" : "Updated";
-            var installed = $"{verb} '{mod.Name}' from {preview.RepoLabel} ({preview.Tag}), {request.Files.Count} file(s).";
+            var installed = $"{verb} '{_manager.GetMod(modId).Name}' from {preview.RepoLabel} ({preview.Tag}), {request.Files.Count} file(s).";
             SetStatus(installed, "success");
 
             // An older version (a release link or Install version) shows its update straight away.
-            if (await CheckAddedModAsync(mod.Id) is { } newer)
+            if (await CheckAddedModAsync(modId) is { } newer)
                 SetStatus($"{installed} {newer} is available.", "success");
         }
         catch (Exception ex)
@@ -1286,19 +1087,6 @@ public partial class MainWindowViewModel : ObservableObject
         {
             IsBusy = false;
         }
-    }
-
-    public async Task ResolveUpdateAsync(string id, bool rollback)
-    {
-        try
-        {
-            if (rollback) _manager.Rollback(id);
-            else _manager.ConfirmVersion(id);
-            await _manager.SaveAsync();
-            Refresh();
-            SetStatus(rollback ? "Restored the previous version." : "Kept the current version.", "success");
-        }
-        catch (Exception ex) { SetStatus(ex.Message, "error"); }
     }
 
     public ModLocation? LocationOf(string modId)
@@ -1323,7 +1111,6 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task ToggleBrowseAsync()
     {
         IsSettings = false;
-        IsRunners = false;
         IsBrowsing = !IsBrowsing;
         if (IsBrowsing)
         {
@@ -1335,7 +1122,6 @@ public partial class MainWindowViewModel : ObservableObject
     public async Task ShowBrowseAsync()
     {
         IsSettings = false;
-        IsRunners = false;
         if (!IsBrowsing)
         {
             IsBrowsing = true;
@@ -1348,20 +1134,11 @@ public partial class MainWindowViewModel : ObservableObject
     {
         IsSettings = false;
         IsBrowsing = false;
-        IsRunners = false;
-    }
-
-    public void ShowRunners()
-    {
-        IsSettings = false;
-        IsBrowsing = false;
-        IsRunners = true;
     }
 
     public void ShowSettings()
     {
         IsBrowsing = false;
-        IsRunners = false;
         IsSettings = true;
     }
 
@@ -1428,7 +1205,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (!_manager.IsRunnerConfigured)
         {
-            SetStatus("Choose a game folder for this runner first (cog button next to the runner).", "error");
+            SetStatus("Choose a runner directory for this profile first (cog button next to the profile).", "error");
             return;
         }
 
@@ -1459,12 +1236,12 @@ public partial class MainWindowViewModel : ObservableObject
     // GitHub-linked mods in this profile, and how many distinct repositories they come from.
     // Mods sharing a repository share one API call.
     public int CountReposToCheck() =>
-        _manager.ListMods().Where(m => m.HasGitHubLink && !m.VersionPinned).Select(RepoKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        _manager.ListMods().Where(m => m.HasGitHubLink).Select(RepoKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
     // GitHub calls only: GitLab, Codeberg and git.gtahub.st don't share GitHub's 60-an-hour limit.
     // Repos checked in the last few minutes are answered from the cache and cost nothing.
     public int CountApiCallsNeeded() =>
-            _manager.ListMods().Where(m => m.HasGitHubLink && !m.VersionPinned && RepoHosts.IsGitHub(m.RepoHost))
+            _manager.ListMods().Where(m => m.HasGitHubLink && RepoHosts.IsGitHub(m.RepoHost))
             .GroupBy(RepoKey, StringComparer.OrdinalIgnoreCase)
             .Count(g => !GitHubReleaseService.HasFreshLatestRelease(g.First().RepoHost, g.First().GitHubOwner!, g.First().GitHubRepo!));
 
@@ -1472,94 +1249,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     // Called by the "Check All Updates" button after the user confirms.
     public Task CheckAllUpdatesAsync() =>
-        CheckUpdatesForAsync(_manager.ListMods().Where(m => m.HasGitHubLink && !m.VersionPinned).ToList(), quiet: false);
+        CheckUpdatesForAsync(_manager.ListMods().Where(m => m.HasGitHubLink).ToList(), quiet: false);
 
     [RelayCommand]
     private Task CheckModUpdateAsync(ModItemViewModel? mod) =>
-        mod is null ? Task.CompletedTask : CheckUpdatesForAsync(_manager.ListMods().Where(m => m.Id == mod.Id && m.HasGitHubLink && !m.VersionPinned).ToList(), quiet: false);
-
-    // Configuration editor (see ConfigEditorWindow). Errors are shown in the status bar and return null/false.
-    public ConfigDocument? ReadConfig(ModFileItemViewModel file)
-    {
-        try
-        {
-            return _manager.ReadConfigFile(file.ModId!, file.Name, file.Location);
-        }
-        catch (Exception ex)
-        {
-            SetStatus(ex.Message, "error");
-            return null;
-        }
-    }
-
-    public async Task<bool> SaveConfigAsync(ModFileItemViewModel file, string text, ConfigDocument original)
-    {
-        try
-        {
-            _manager.SaveConfigFile(file.ModId!, file.Name, file.Location, text, original);
-            await _manager.SaveAsync();
-            Refresh();
-            SetStatus($"Saved '{file.Name}'.", "success");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            SetStatus($"Couldn't save '{file.Name}': {ex.Message}", "error");
-            return false;
-        }
-    }
-
-    public async Task<bool> ResetConfigAsync(ModFileItemViewModel file)
-    {
-        try
-        {
-            _manager.ResetConfigFile(file.ModId!, file.Name, file.Location);
-            await _manager.SaveAsync();
-            Refresh();
-            SetStatus($"Reset '{file.Name}' to its original.", "success");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            SetStatus($"Couldn't reset '{file.Name}': {ex.Message}", "error");
-            return false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task TogglePinAsync(ModItemViewModel? mod)
-    {
-        if (mod is null)
-            return;
-
-        try
-        {
-            var pin = !mod.IsPinned;
-            _manager.SetVersionPinned(mod.Id, pin);
-            await _manager.SaveAsync();
-            Refresh();
-            SetStatus(pin ? $"Pinned '{mod.Name}' to {mod.VersionText}. It won't be checked for updates." : $"Unpinned '{mod.Name}'.", "success");
-        }
-        catch (Exception ex)
-        {
-            SetStatus(ex.Message, "error");
-        }
-    }
-
-    public async Task SetNoRepositoryAsync(ModItemViewModel mod, bool noRepository)
-    {
-        try
-        {
-            _manager.SetNoRepository(mod.Id, noRepository);
-            await _manager.SaveAsync();
-            Refresh();
-            SetStatus(noRepository ? $"'{mod.Name}' won't be flagged as having no repository." : $"'{mod.Name}' will be flagged until a repository is linked.", "success");
-        }
-        catch (Exception ex)
-        {
-            SetStatus(ex.Message, "error");
-        }
-    }
+        mod is null ? Task.CompletedTask : CheckUpdatesForAsync(_manager.ListMods().Where(m => m.Id == mod.Id && m.HasGitHubLink).ToList(), quiet: false);
 
     // Raised after each background check with the number of updates (the tray tooltip shows it).
     public event Action<int>? BackgroundUpdatesFound;
@@ -1576,7 +1270,6 @@ public partial class MainWindowViewModel : ObservableObject
 
     private async Task RunBackgroundCheckAsync()
     {
-        RunCacheAutoClear();
         await CheckForAppUpdateAsync(manual: false);
 
         if (IsBusy || !IsRunnerConfigured)
@@ -1585,7 +1278,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (CountReposToCheck() == 0 || GitHubCallsThisHour + CountApiCallsNeeded() >= GitHubRateTracker.WarningThreshold)
             return;
 
-        await CheckUpdatesForAsync(_manager.ListMods().Where(m => m.HasGitHubLink && !m.VersionPinned).ToList(), quiet: true);
+        await CheckUpdatesForAsync(_manager.ListMods().Where(m => m.HasGitHubLink).ToList(), quiet: true);
     }
 
     private static string RepoKey(ModEntry mod) => RepoHosts.Key(mod.RepoHost, mod.GitHubOwner!, mod.GitHubRepo!);
@@ -1595,7 +1288,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (targets.Count == 0)
         {
             if (!quiet)
-                SetStatus("No mods are linked to a repository in this runner yet.", "info");
+                SetStatus("No mods are linked to a repository in this profile yet.", "info");
             return;
         }
 
@@ -1672,10 +1365,7 @@ public partial class MainWindowViewModel : ObservableObject
             // The README's install section is fetched alongside the download and shown in the install dialog.
             var installNotes = FetchInstallNotesAsync(context);
 
-            // Settings > Storage: kept downloads go to the cache (and are reused); otherwise they're temporary.
-            var keep = _manager.Config.KeepDownloads;
-            var downloadDir = keep ? StoredDownloadDir(context) : tempRoot;
-            var downloadedPath = await _gitHub.DownloadAssetAsync(asset, downloadDir);
+            var downloadedPath = await _gitHub.DownloadAssetAsync(asset, tempRoot);
             var files = new List<string> { downloadedPath };
 
             if (IsArchive(downloadedPath))
@@ -1683,12 +1373,6 @@ public partial class MainWindowViewModel : ObservableObject
                 // Extract everything; the install dialog shows the archive's contents like a file explorer.
                 var extractDir = Path.Combine(tempRoot, "extracted");
                 _gitHub.ExtractAllFiles(downloadedPath, extractDir);
-                // Unless downloads are kept, the archive is no longer needed once extracted; large ones would
-                // otherwise sit in temp until the install ends.
-                if (!keep)
-                {
-                    try { File.Delete(downloadedPath); } catch { /* the temp sweep removes it later */ }
-                }
                 files = InstallFileItemViewModel.ListChildren(extractDir).ToList();
                 if (files.Count == 0)
                     throw new NotSupportedException($"The downloaded archive {asset.Name} is empty.");
@@ -1768,15 +1452,11 @@ public partial class MainWindowViewModel : ObservableObject
                 p.RunnerDirectory,
                 p.Platform,
                 p.FileKind,
-                string.Equals(p.Id, profile.Id, StringComparison.OrdinalIgnoreCase),
-                p.IsCustom,
-                RunnerRequirements.ErrorText(p)));
+                string.Equals(p.Id, profile.Id, StringComparison.OrdinalIgnoreCase)));
         }
         OnPropertyChanged(nameof(ActiveProfile));
-        NotifyActiveRunnerErrors();
-        SyncRunnerCards();
 
-        ModsWithUpdates = all.Count(m => !m.VersionPinned && m.UpdateStatus == GitHubUpdateStatus.UpdateAvailable);
+        ModsWithUpdates = all.Count(m => m.UpdateStatus == GitHubUpdateStatus.UpdateAvailable);
         RebuildModList(all);
     }
 

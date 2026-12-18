@@ -1,9 +1,6 @@
-using System.Diagnostics;
 using Gta6ModManager.App.Services;
 using Avalonia.Controls;
-using Avalonia.VisualTree;
 using Avalonia.Input;
-using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Gta6ModManager.App.ViewModels;
 using Gta6ModManager.Core.Models;
@@ -61,319 +58,13 @@ public partial class MainWindow : Window
 
     private void OnMyModsTabClick(object? sender, RoutedEventArgs e) => _vm.ShowMyMods();
 
-    private void OnRunnersTabClick(object? sender, RoutedEventArgs e) => _vm.ShowRunners();
-
-    // A single click on a card shows that runner's settings in the side panel (a double click selects it).
-    private void OnRunnerCardTapped(object? sender, Avalonia.Input.TappedEventArgs e)
-    {
-        if (e.Source is Avalonia.Visual v && v.FindAncestorOfType<Button>() is not null)
-            return;
-        if (sender is not Control { Tag: string id } || _vm.Profiles.FirstOrDefault(p => p.Id == id) is not { } runner)
-            return;
-
-        // Already showing: keep the form (and anything typed in it).
-        if (RunnerOptionsPanel.IsVisible && _panelRunnerId == id)
-            return;
-
-        // A fresh form each time, so it shows the runner's current values.
-        ShowRunnerForm(new ProfileSetupView(_vm, runner), id);
-    }
-
-    // The plus card: the same form, empty, to create a new runner.
-    private void OnAddRunnerCardClick(object? sender, RoutedEventArgs e) =>
-        ShowRunnerForm(new ProfileSetupView(_vm), null);
-
-    // The runner whose settings the side panel shows; null for the new-runner form.
-    private string? _panelRunnerId;
-
-    private void ShowRunnerForm(ProfileSetupView form, string? runnerId)
-    {
-        form.UsePanelLayout(showExePath: true);
-        form.Completed += _ => CloseRunnerOptions();
-        _panelRunnerId = runnerId;
-        RunnerSettingsHost.Content = form;
-        RunnerOptionsPanel.IsVisible = true;
-    }
-
-    // Selecting a runner makes it the one every tab shows (the same switch the chips on My Mods and the Browse box make).
-    private async Task SelectRunnerAsync(string? id)
-    {
-        if (id is not null && !string.Equals(id, _vm.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
-            await _vm.SwitchProfileAsync(id);
-    }
-
-    private async void OnRunnerSelectClick(object? sender, RoutedEventArgs e) =>
-        await SelectRunnerAsync((sender as Control)?.Tag as string);
-
-    private async void OnRunnerCardDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
-    {
-        // Double-clicking the cog or the Select button isn't a request to select.
-        if (e.Source is Avalonia.Visual v && v.FindAncestorOfType<Button>() is not null)
-            return;
-        await SelectRunnerAsync((sender as Control)?.Tag as string);
-    }
-
-    // ---- Runner card motion ----
-    // Cards that move sideways (a card was added or removed before them) slide to their new place. A card that wraps to
-    // another row (the window is narrow, or the side panel is open) fades in at its new place instead of sweeping across the
-    // other cards. A new card pops in; a deleted one swells, pops and throws particles. The cards' layout never changes
-    // while this runs: only their render transform and opacity, so the next layout is always right.
-
-    private static readonly TimeSpan SlideTime = TimeSpan.FromMilliseconds(1800);
-    private static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(320);
-    private static readonly TimeSpan PopInTime = TimeSpan.FromMilliseconds(380);
-    // The new card begins to pop in this long after Save was pressed (or at once, if saving already took that long).
-    private static readonly TimeSpan PopInDelay = TimeSpan.FromMilliseconds(250);
-
-    private readonly Tweener _tweener = new();
-    private readonly Dictionary<Control, Avalonia.Point> _cardPositions = new();
-    private double _cardAreaWidth;
-
-    private static Control ContainerOf(Control card) => card.GetVisualParent() as Control ?? card;
-
-    private void OnRunnerLayoutUpdated(object? sender, EventArgs e)
-    {
-        if (RunnerItems.ItemsPanelRoot is not { } panel)
-            return;
-
-        // The area itself changed width (window resized, side panel opened or closed): everything reflows, so no animation.
-        var reflow = Math.Abs(panel.Bounds.Width - _cardAreaWidth) > 1;
-        _cardAreaWidth = panel.Bounds.Width;
-
-        var present = new HashSet<Control>();
-        foreach (var child in panel.Children)
-        {
-            present.Add(child);
-            var position = child.Bounds.Position;
-            if (_cardPositions.TryGetValue(child, out var old) && !reflow && old != position)
-                Relocate(child, old, position);
-            _cardPositions[child] = position;
-        }
-
-        foreach (var gone in _cardPositions.Keys.Where(k => !present.Contains(k)).ToList())
-            _cardPositions.Remove(gone);
-    }
-
-    private void Relocate(Control container, Avalonia.Point from, Avalonia.Point to)
-    {
-        if (!Motion.Enabled)
-            return;
-
-        if (Math.Abs(from.Y - to.Y) < 1)
-        {
-            // Same row: slide from where it was.
-            var dx = from.X - to.X;
-            var move = new Avalonia.Media.TranslateTransform(dx, 0);
-            container.RenderTransform = move;
-            _tweener.Run((container, "move"), SlideTime, Tweener.EaseOf(new Avalonia.Animation.Easings.SineEaseInOut()),
-                t => move.X = dx * (1 - t),
-                () => container.RenderTransform = null);
-        }
-        else
-        {
-            // Another row: appear there.
-            container.RenderTransform = null;
-            _tweener.Run((container, "fade"), FadeTime, Tweener.EaseOf(new Avalonia.Animation.Easings.CubicEaseOut()),
-                t => container.Opacity = t,
-                () => container.Opacity = 1);
-        }
-    }
-
-    // ---- Cards coming in (Browse and Runners) ----
-    // Each row fades in and slides up from the bottom, one row after the other.
-
-    private readonly List<Control> _enterQueue = new();
-    private bool _enterScheduled;
-
-    private void QueueEnter(Control container)
-    {
-        if (!Motion.Enabled)
-            return;
-
-        container.Opacity = 0;   // hidden at once, so it never shows for a frame before its turn
-        _enterQueue.Add(container);
-        if (_enterScheduled)
-            return;
-
-        _enterScheduled = true;
-        Avalonia.Threading.Dispatcher.UIThread.Post(RunEnter, Avalonia.Threading.DispatcherPriority.Loaded);
-    }
-
-    private void RunEnter()
-    {
-        _enterScheduled = false;
-        var batch = _enterQueue.ToList();
-        _enterQueue.Clear();
-
-        // Rows are told apart by where the cards ended up after layout.
-        var rows = batch.Select(c => Math.Round(c.Bounds.Y / 10) * 10).Distinct().OrderBy(y => y).ToList();
-        foreach (var container in batch)
-        {
-            var row = rows.IndexOf(Math.Round(container.Bounds.Y / 10) * 10);
-            var delay = TimeSpan.FromMilliseconds(Math.Min(row, 10) * 110);
-            var rise = new Avalonia.Media.TranslateTransform(0, 28);
-            container.RenderTransform = rise;
-
-            void Start() => _tweener.Run((container, "enter"), TimeSpan.FromMilliseconds(650), Tweener.EaseOf(new Avalonia.Animation.Easings.CubicEaseOut()),
-                t =>
-                {
-                    rise.Y = 28 * (1 - t);
-                    container.Opacity = t;
-                },
-                () =>
-                {
-                    container.Opacity = 1;
-                    container.RenderTransform = null;
-                });
-
-            if (delay > TimeSpan.Zero)
-                _ = Task.Delay(delay).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(Start));
-            else
-                Start();
-        }
-    }
-
-    // A runner that was just created pops in (once).
-    private void OnRunnerCardAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
-    {
-        if (sender is not Control { Tag: string id } card || id != _vm.LastCreatedProfileId)
-            return;
-
-        _vm.LastCreatedProfileId = null;
-        if (!Motion.Enabled)
-            return;
-
-        var container = ContainerOf(card);
-        container.Opacity = 0;
-        container.RenderTransformOrigin = Avalonia.RelativePoint.Center;
-        var scale = new Avalonia.Media.ScaleTransform(0.4, 0.4);
-        container.RenderTransform = scale;
-
-        // The particles start gathering at once (as soon as the card has a place), while the card itself waits for its delay.
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            if (Avalonia.VisualExtensions.TranslatePoint(card, new Avalonia.Point(card.Bounds.Width / 2, card.Bounds.Height / 2), ParticleLayer) is { } middle)
-                SpawnParticles(middle, count: 18, minDistance: 170, maxDistance: 250, millis: 250, minSize: 2, maxSize: 5, converge: true);
-        }, Avalonia.Threading.DispatcherPriority.Loaded);
-
-        var wait = PopInDelay - Stopwatch.GetElapsedTime(_vm.SaveStartedAt);
-        if (wait > TimeSpan.Zero)
-            _ = Task.Delay(wait).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(Start));
-        else
-            Start();
-
-        void Start() => _tweener.Run((container, "pop"), PopInTime, Tweener.EaseOf(new Avalonia.Animation.Easings.BackEaseOut()),
-            t =>
-            {
-                var size = 0.4 + 0.6 * t;
-                scale.ScaleX = size;
-                scale.ScaleY = size;
-                container.Opacity = Math.Min(1, t * 3);
-            },
-            () =>
-            {
-                container.Opacity = 1;
-                container.RenderTransform = null;
-            });
-    }
-
-    // A runner being deleted: its card swells and pops, throws particles, then the cards after it slide over.
-    private Task PopRunnerCardAsync(string id)
-    {
-        if (!Motion.Enabled)
-            return Task.CompletedTask;
-
-        var card = this.GetVisualDescendants().OfType<Avalonia.Controls.Border>()
-            .FirstOrDefault(b => b.Classes.Contains("runner-card") && b.Tag as string == id);
-        if (card is null)
-            return Task.CompletedTask;
-
-        var done = new TaskCompletionSource();
-        var container = ContainerOf(card);
-        container.RenderTransformOrigin = Avalonia.RelativePoint.Center;
-        var scale = new Avalonia.Media.ScaleTransform(1, 1);
-        container.RenderTransform = scale;
-
-        // The card's middle, taken now: the card goes away when this finishes.
-        var center = Avalonia.VisualExtensions.TranslatePoint(card, new Avalonia.Point(card.Bounds.Width / 2, card.Bounds.Height / 2), ParticleLayer);
-
-        _tweener.Run((container, "pop-out"), TimeSpan.FromMilliseconds(200), Tweener.EaseOf(new Avalonia.Animation.Easings.CubicEaseIn()),
-            t =>
-            {
-                var size = 1 + 0.4 * t;
-                scale.ScaleX = size;
-                scale.ScaleY = size;
-                // Solid while it swells, gone in the last moment.
-                container.Opacity = t < 0.85 ? 1 : Math.Max(0, 1 - (t - 0.85) / 0.15);
-            },
-            () =>
-            {
-                container.Opacity = 0;
-                if (center is { } origin)
-                    SpawnParticles(origin, count: 22, minDistance: 70, maxDistance: 190, millis: 420, minSize: 3, maxSize: 8, converge: false);
-                done.TrySetResult();
-            });
-        return done.Task;
-    }
-
-    // Bits of the card fly outward and fade from where it popped.
-    private void SpawnParticles(Avalonia.Point origin, int count, double minDistance, double maxDistance, int millis, double minSize, double maxSize, bool converge)
-    {
-        if (!Motion.Particles)
-            return;
-
-        var accent = this.TryFindResource("Accent", ActualThemeVariant, out var found) && found is Avalonia.Media.IBrush brush
-            ? brush
-            : Avalonia.Media.Brushes.White;
-        var accentSoft = this.TryFindResource("AccentSoft", ActualThemeVariant, out var soft) && soft is Avalonia.Media.IBrush softBrush
-            ? softBrush
-            : accent;
-
-        var random = new Random();
-        var easing = Tweener.EaseOf(new Avalonia.Animation.Easings.CubicEaseOut());
-        for (var i = 0; i < count; i++)
-        {
-            var size = minSize + random.NextDouble() * (maxSize - minSize);
-            var move = new Avalonia.Media.TranslateTransform();
-            var shape = new Avalonia.Controls.Shapes.Ellipse
-            {
-                Width = size, Height = size, Fill = i % 3 == 0 ? accentSoft : accent, RenderTransform = move
-            };
-            Avalonia.Controls.Canvas.SetLeft(shape, origin.X - size / 2);
-            Avalonia.Controls.Canvas.SetTop(shape, origin.Y - size / 2);
-            ParticleLayer.Children.Add(shape);
-
-            // Converging: start far out and are pulled into the middle. Otherwise: thrown outward from the middle.
-            var angle = converge ? i * Math.PI * 2 / count + random.NextDouble() * 0.3 : random.NextDouble() * Math.PI * 2;
-            var distance = minDistance + random.NextDouble() * (maxDistance - minDistance);
-            _tweener.Run(shape, TimeSpan.FromMilliseconds(millis), converge ? Tweener.EaseOf(new Avalonia.Animation.Easings.QuadraticEaseIn()) : easing,
-                t =>
-                {
-                    var reach = converge ? distance * (1 - t) : distance * t;
-                    move.X = Math.Cos(angle) * reach;
-                    move.Y = Math.Sin(angle) * reach;
-                    // Gathering ones are bright until they arrive and vanish into the card; thrown ones fade as they fly.
-                    shape.Opacity = converge ? (t < 0.85 ? 1 : (1 - t) / 0.15) : 1 - t;
-                },
-                () => ParticleLayer.Children.Remove(shape));
-        }
-    }
-
-    private void OnRunnerOptionsCloseClick(object? sender, RoutedEventArgs e) => CloseRunnerOptions();
-
-    private void CloseRunnerOptions()
-    {
-        RunnerOptionsPanel.IsVisible = false;
-        RunnerSettingsHost.Content = null;
-    }
-
     private async void OnBrowseTabClick(object? sender, RoutedEventArgs e) => await _vm.ShowBrowseAsync();
 
     private void OnOpenCurrentFolderClick(object? sender, RoutedEventArgs e)
     {
         if (!_vm.IsRunnerConfigured)
         {
-            _vm.StatusMessage = "Choose a game folder in runner settings first.";
+            _vm.StatusMessage = "Choose a runner folder in profile settings first.";
             return;
         }
 
@@ -383,28 +74,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ReserveSystemButtonSpace();
         WindowPlacement.CenterOnPrimary(this);
         DataContext = _vm;
-        _vm.RunnerRemoving = PopRunnerCardAsync;
-        RunnerItems.LayoutUpdated += OnRunnerLayoutUpdated;
-        BrowseItems.ContainerPrepared += (_, e) => QueueEnter(e.Container);
-        // Runner cards built when the tab is first shown come in too (the just-created one has its own pop-in).
-        RunnerItems.ContainerPrepared += (_, e) =>
-        {
-            if (e.Container is Control { DataContext: ProfileItemViewModel created } && created.Id == _vm.LastCreatedProfileId)
-                return;
-            if (_vm.IsRunnersVisible)
-                QueueEnter(e.Container);
-        };
-        _vm.PropertyChanged += (_, e) =>
-        {
-            // Opening the Runners tab brings its cards in again.
-            if (e.PropertyName == nameof(MainWindowViewModel.IsRunnersVisible) && _vm.IsRunnersVisible &&
-                RunnerItems.ItemsPanelRoot is { } panel)
-                foreach (var child in panel.Children)
-                    QueueEnter(child);
-        };
         SettingsPage.Initialize(_vm);
 
         AddModButton.Click += OnAddModClick;
@@ -425,14 +96,27 @@ public partial class MainWindow : Window
             try
             {
                 await _vm.InitializeAsync();
-                // Windows can activate the window before the active profile has loaded.
-                Activated += async (_, _) => await _vm.RecheckViseAsync();
+
+                // First start: profile setup with guide bubbles. "Save" or "Skip for now" finishes it;
+                // closing the window with × shows it again next start.
+                // Later starts whose profile lost its runner folder go straight to its settings.
+                if (_vm.NeedsFirstRunSetup)
+                {
+                    var result = await new ProfileSetupWindow(_vm, _vm.ActiveProfile, guided: true).ShowDialog<bool?>(this);
+                    if (result is not null)
+                        await _vm.MarkSetupCompletedAsync();
+                }
+                else if (!_vm.IsRunnerConfigured)
+                    await new ProfileSetupWindow(_vm, _vm.ActiveProfile).ShowDialog<bool>(this);
             }
             catch (Exception ex)
             {
                 _vm.ReportFatal(ex);
             }
         };
+
+        // VISE may have been installed or removed while the app was in the background.
+        Activated += async (_, _) => await _vm.RecheckViseAsync();
 
         Closing += OnClosing;
     }
@@ -539,9 +223,9 @@ public partial class MainWindow : Window
             return;
 
         var confirm = new ConfirmWindow(
-            "Delete runner",
+            "Delete profile",
             $"Delete '{profile.Name}' and its tracked mod list? Files in the runner folder will not be deleted.",
-            "Delete Runner");
+            "Delete Profile");
 
         if (!await confirm.ShowDialog<bool>(this))
             return;
@@ -577,51 +261,7 @@ public partial class MainWindow : Window
             await InstallFromRepoAsync(result.RepoUrl, result.DisplayName);
     }
 
-    private static readonly FilePickerFileType ListType = new("Runner mod list") { Patterns = ["*.json"] };
-
-    private async void OnExportList(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var file = await StorageProvider.SaveFilePickerAsync(new() { Title = "Export runner mod list",
-                SuggestedFileName = "mod-list.json", FileTypeChoices = [ListType], ShowOverwritePrompt = true });
-            if (file?.TryGetLocalPath() is { } path)
-                await File.WriteAllTextAsync(path, _vm.ShareActiveProfile().Serialize());
-        }
-        catch (Exception ex) { _vm.ReportFileError(ex); }
-    }
-
-    private async void OnImportList(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Import runner mod list", FileTypeFilter = [ListType] });
-            if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
-            var list = SharedModList.Read(path);
-            if (_vm.ActiveProfile?.Platform != list.Platform || _vm.ActiveFileKind != list.FileKind)
-                throw new InvalidOperationException($"Select or create a {list.Platform} runner using {list.FileKind} files before importing.");
-            var summary = string.Join("\n", list.Mods.Select(m =>
-                $"{m.Name} · {m.Version ?? "unspecified version"} · {(m.Enabled ? "enabled" : "disabled")} · {m.Repository ?? "supply local files"}"));
-            if (!await new ConfirmWindow($"Import into {_vm.ActiveProfileName}?", summary, "Review installs").ShowDialog<bool>(this)) return;
-            foreach (var mod in list.Mods)
-            {
-                if (mod.Repository is { } url)
-                {
-                    var context = await _vm.FetchReleaseFromUrlAsync(url, mod.Name, mod.Version);
-                    if (context != null) await ShowAssetAndInstallDialogsAsync(context, mod.Enabled);
-                }
-                else
-                {
-                    var local = await StorageProvider.OpenFilePickerAsync(new() { Title = $"Supply files for {mod.Name} (cancel to skip)", AllowMultiple = true });
-                    var paths = local.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
-                    if (paths.Count > 0) await InstallLocalAsync(paths, mod.Name, mod.Enabled);
-                }
-            }
-        }
-        catch (Exception ex) { _vm.ReportFileError(ex); }
-    }
-
-    private async Task InstallLocalAsync(IReadOnlyList<string> paths, string? importedName = null, bool enable = true)
+    private async Task InstallLocalAsync(IReadOnlyList<string> paths)
     {
         var (entries, tempDir) = _vm.PrepareLocalSources(paths);
         var keepTemp = false;
@@ -633,34 +273,32 @@ public partial class MainWindow : Window
             if (File.Exists(paths[0]) && !MainWindowViewModel.IsArchive(paths[0]))
                 defaultName = Path.GetFileNameWithoutExtension(paths[0]);
 
-            defaultName = importedName ?? defaultName;
-            var (installerPath, installerText, installerButton) = InstallerOffer(entries, isUpdate: false, enable);
-            var window = new InstallPreviewWindow(new InstallPreviewOptions(
+            switch (await OfferInstallerAsync(entries, isUpdate: false))
+            {
+                case null:
+                    return;
+                case { Length: > 0 } installer:
+                    // The installer may still be using its files; the temp sweep removes them later.
+                    keepTemp = true;
+                    await _vm.RunModInstallerAsync(installer, defaultName, preview: null);
+                    return;
+            }
+
+            var picker = new InstallFilesWindow(new InstallFilesOptions(
                 entries,
                 _vm.ActiveFileKind,
                 ModLocation.Mods,
                 _vm.IsViseCoreInstalled,
                 defaultName,
                 RepoUrl: null,
-                IsUpdate: false,
-                Version: null,
-                ActiveProfileName: _vm.ActiveProfileName,
-                Evaluate: files => _vm.PreviewInstall(files, null, null),
-                InstallerPath: installerPath,
-                InstallerText: installerText,
-                InstallerButton: installerButton));
+                IsUpdate: false));
 
-            if (!await window.ShowDialog<bool>(this))
+            if (!await picker.ShowDialog<bool>(this) || picker.Result is null)
                 return;
 
-            if (window.InstallerToRun is { } installer)
-            {
-                // The installer may still be using its files; the temp sweep removes them later.
-                keepTemp = true;
-                await _vm.RunModInstallerAsync(installer, defaultName, preview: null);
-            }
-            else if (window.Result is { } request)
-                await _vm.AddLocalFilesAsync(request, enable);
+            var destinationDialog = new InstallDestinationWindow(picker.Result);
+            if (await destinationDialog.ShowDialog<bool>(this) && destinationDialog.Result is not null)
+                await _vm.AddLocalFilesAsync(destinationDialog.Result);
         }
         finally
         {
@@ -773,23 +411,13 @@ public partial class MainWindow : Window
             return;
 
         var options = new ModOptionsWindow(mod);
-        var chosen = await options.ShowDialog<bool>(this);
-        if (!mod.HasGitHubLink && options.NoRepository != mod.NoRepository)
-            await _vm.SetNoRepositoryAsync(mod, options.NoRepository);
-        if (!chosen)
+        if (!await options.ShowDialog<bool>(this))
             return;
 
         switch (options.Choice)
         {
             case ModOption.Versions:
                 await ShowVersionsAsync(mod);
-                break;
-            case ModOption.Rollback:
-                await _vm.ResolveUpdateAsync(mod.Id, rollback: true);
-                break;
-            case ModOption.KeepVersion:
-                if (await new ConfirmWindow("Keep this version?", "This removes the saved rollback copy for this mod.", "Keep version").ShowDialog<bool>(this))
-                    await _vm.ResolveUpdateAsync(mod.Id, rollback: false);
                 break;
             case ModOption.CheckForUpdate:
                 await _vm.CheckModUpdateCommand.ExecuteAsync(mod);
@@ -817,7 +445,7 @@ public partial class MainWindow : Window
             new ReleaseSelectionContext(mod.GitHubOwner!, mod.GitHubRepo!, mod.Name, picker.Result, mod.Id, mod.RepoHost));
     }
 
-    private async Task ShowAssetAndInstallDialogsAsync(ReleaseSelectionContext context, bool enable = true)
+    private async Task ShowAssetAndInstallDialogsAsync(ReleaseSelectionContext context)
     {
         var assetDialog = new SelectAssetWindow(
             context.Release.Assets,
@@ -830,16 +458,14 @@ public partial class MainWindow : Window
 
         var preview = await _vm.DownloadSelectedAssetAsync(context, assetDialog.Result);
         if (preview is not null)
-            await ShowInstallDialogAsync(preview, enable);
+            await ShowInstallDialogAsync(preview);
     }
 
-    // If the files include an installer for this OS, the preview offers to run it instead of copying files.
+    // If the files include an installer for this OS, offers to run it.
+    // Returns the installer to run, "" to choose files instead, or null if the user closed the prompt.
     // Updating an installed mod prefers its update script (update.sh, update.cmd) over the installer.
-    private static (string? Path, string? Text, string? Button) InstallerOffer(IReadOnlyList<string> entries, bool isUpdate, bool enable)
+    private async Task<string?> OfferInstallerAsync(IReadOnlyList<string> entries, bool isUpdate)
     {
-        if (!enable)
-            return (null, null, null);
-
         var installer = isUpdate ? InstallerDetector.FindForUpdate(entries) : InstallerDetector.Find(entries);
         if (installer is null)
         {
@@ -848,57 +474,67 @@ public partial class MainWindow : Window
             {
                 var thisOs = InstallerDetector.OsName(OperatingSystem.IsWindows());
                 var otherOs = InstallerDetector.OsName(!OperatingSystem.IsWindows());
-                return (null,
-                    $"This mod comes with {Path.GetFileName(foreign)}, an installer for {otherOs}, but none for {thisOs}, so it can't be run here. " +
-                    "Review the files below and pick the ones to install yourself; the mod's README usually says which it needs.",
-                    null);
+                var notice = new ConfirmWindow(
+                    "This mod can't be installed automatically",
+                    $"It comes with {Path.GetFileName(foreign)}, an installer for {otherOs}, but has no installer for {thisOs}, " +
+                    "so it can't be run here.\n\nYou can still choose the files to install yourself; the mod's README " +
+                    "usually says which ones it needs.",
+                    "Choose files",
+                    "Cancel");
+                return await notice.ShowDialog<bool?>(this) == true ? string.Empty : null;
             }
 
-            return (null, null, null);
+            return string.Empty;
         }
 
         var isUpdater = isUpdate && InstallerDetector.IsUpdateScript(installer);
-        return (installer,
-            $"This mod includes {Path.GetFileName(installer)}. It can {(isUpdater ? "update" : "install")} the mod itself, in a " +
-            (OperatingSystem.IsWindows() ? "Command Prompt" : "terminal") + " window you can follow. Only run installers from mods you trust. " +
-            "An external installer controls its own changes, so the conflict checks and rollback here do not apply to it.",
-            isUpdater ? "Run update" : "Run installer");
+        var prompt = new ConfirmWindow(
+            isUpdater ? "This mod has an update script" : "This mod has an installer",
+            $"It includes {Path.GetFileName(installer)}. Run it to {(isUpdater ? "update" : "install")} the mod automatically? It opens in a " +
+            (OperatingSystem.IsWindows() ? "Command Prompt" : "terminal") + " window so you can follow along and answer any questions it asks.\n\n" +
+            "Only run installers from mods you trust. Choose files instead to pick what gets installed yourself.",
+            isUpdater ? "Run update" : "Run installer",
+            "Choose files");
+        return await prompt.ShowDialog<bool?>(this) switch
+        {
+            true => installer,
+            false => string.Empty,
+            null => null
+        };
     }
 
-    private async Task ShowInstallDialogAsync(DownloadPreview preview, bool enable = true)
+    private async Task ShowInstallDialogAsync(DownloadPreview preview)
     {
         var keepTemp = false;
         try
         {
-            var isUpdate = preview.TargetModId is not null;
-            var (installerPath, installerText, installerButton) = InstallerOffer(preview.Files, isUpdate, enable);
-            var window = new InstallPreviewWindow(new InstallPreviewOptions(
+            switch (await OfferInstallerAsync(preview.Files, preview.TargetModId is not null))
+            {
+                case null:
+                    return;
+                case { Length: > 0 } installer:
+                    // The installer may still be using its files; the temp sweep removes them later.
+                    keepTemp = true;
+                    await _vm.RunModInstallerAsync(installer, preview.DisplayName, preview);
+                    return;
+            }
+            var dialog = new InstallFilesWindow(new InstallFilesOptions(
                 preview.Files,
                 _vm.ActiveFileKind,
                 preview.TargetLocation ?? ModLocation.Mods,
                 _vm.IsViseCoreInstalled,
                 preview.DisplayName,
                 GitHubReleaseParser.NormalizeRepositoryUrl(preview.Host, preview.Owner, preview.Repo),
-                IsUpdate: isUpdate,
-                Version: preview.Tag,
-                ActiveProfileName: _vm.ActiveProfileName,
-                Evaluate: files => _vm.PreviewInstall(files, preview.TargetModId, preview.Tag),
-                InstallNotes: preview.InstallNotes,
-                InstallerPath: installerPath,
-                InstallerText: installerText,
-                InstallerButton: installerButton));
+                IsUpdate: preview.TargetModId is not null,
+                InstallNotes: preview.InstallNotes));
 
-            if (!await window.ShowDialog<bool>(this))
-                return;
-
-            if (window.InstallerToRun is { } installer)
+            var accepted = await dialog.ShowDialog<bool>(this);
+            if (accepted && dialog.Result is not null)
             {
-                // The installer may still be using its files; the temp sweep removes them later.
-                keepTemp = true;
-                await _vm.RunModInstallerAsync(installer, preview.DisplayName, preview);
+                var destinationDialog = new InstallDestinationWindow(dialog.Result);
+                if (await destinationDialog.ShowDialog<bool>(this) && destinationDialog.Result is not null)
+                    await _vm.InstallDownloadedFilesAsync(preview, destinationDialog.Result);
             }
-            else if (window.Result is { } request)
-                await _vm.InstallDownloadedFilesAsync(preview, request, enable);
         }
         finally
         {
@@ -917,13 +553,6 @@ public partial class MainWindow : Window
         await _vm.LinkModToGitHubAsync(mod.Id, dialog.Result.RepoUrl, dialog.Result.DownloadedTag);
     }
 
-    // The question mark beside an unlinked mod's checkbox.
-    private async void OnUnlinkedIconClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: ModItemViewModel mod })
-            await LinkRepositoryAsync(mod);
-    }
-
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => ShowSettings();
 
     private async void OnAppUpdateClick(object? sender, RoutedEventArgs e) => await _vm.UpdateAppAsync();
@@ -936,59 +565,6 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
-
-    // The Edit button on a configuration file in an opened mod row.
-    private async void OnEditConfigClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: ModFileItemViewModel file } || file.ModId is null)
-            return;
-
-        var document = _vm.ReadConfig(file);
-        if (document is null)
-            return;
-
-        var modName = _vm.Mods.FirstOrDefault(m => m.Id == file.ModId)?.Name ?? "Mod";
-        var editor = new ConfigEditorWindow(modName, file.Name, document);
-        switch (await editor.ShowDialog<ConfigEditResult>(this))
-        {
-            case ConfigEditResult.Saved:
-                await _vm.SaveConfigAsync(file, editor.EditedText, document);
-                break;
-            case ConfigEditResult.Reset:
-                await _vm.ResetConfigAsync(file);
-                break;
-        }
-    }
-
-    // The system's window buttons are drawn over the top bar: keep its content clear of them.
-    // Windows puts them top right; macOS puts its traffic lights top left. Elsewhere the system title bar stays.
-    private void ReserveSystemButtonSpace()
-    {
-        if (OperatingSystem.IsWindows())
-            TopBarGrid.Margin = new Avalonia.Thickness(0, 0, 138, 0);
-        else if (OperatingSystem.IsMacOS())
-            TopBarGrid.Margin = new Avalonia.Thickness(72, 0, 0, 0);
-    }
-
-    private static bool IsOnButton(object? source) =>
-        source is Avalonia.Visual v && v.FindAncestorOfType<Button>(includeSelf: true) is not null;
-
-    // Dragging the bar moves the window and double-clicking it maximises, as a title bar does.
-    // Clicks on the buttons and tabs in it are left alone.
-    private void OnTopBarPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!IsOnButton(e.Source) && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-            BeginMoveDrag(e);
-    }
-
-    private void OnTopBarDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (!IsOnButton(e.Source) && CanResize)
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-    }
-
-    // Buttons inside a row's clickable area must not also expand or collapse the row.
-    private void OnStopTapped(object? sender, Avalonia.Input.TappedEventArgs e) => e.Handled = true;
 
     // Also used by the tray menu.
     public void ShowSettings()

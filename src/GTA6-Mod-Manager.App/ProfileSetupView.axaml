@@ -4,7 +4,7 @@
         x:Class="Gta6ModManager.App.ProfileSetupView">
   <Grid RowDefinitions="*,Auto" Margin="24">
     <ScrollViewer Grid.Row="0" Padding="0,0,8,0">
-      <StackPanel Spacing="16">
+      <StackPanel Spacing="16" local:Entrance.Stagger="True">
         <StackPanel Spacing="4">
           <!-- The pencil shows only while the pointer is near the name or the pencil (see Border.profile-name). -->
           <Border Classes="profile-name" HorizontalAlignment="Left" Background="Transparent" Padding="0,8,28,8" Margin="0,-8,40,-8">

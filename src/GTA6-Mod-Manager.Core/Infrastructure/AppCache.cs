@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Gta6ModManager.Core.Infrastructure;
 
-// Everything the app can download again: GitHub API answers, the PortWatch catalogue,
+// Everything the app can download again: GitHub API answers and release files, the PortWatch catalogue,
 // VISE bundles, and temporary extraction folders. Images are kept in memory only.
 public static class AppCache
 {
@@ -111,13 +111,9 @@ public static class AppCache
             try
             {
                 var legacyImages = Path.Combine(Root, "images");
-                // Release files are no longer kept (they went in github-assets in older versions).
-                var legacyAssets = Path.Combine(Root, "github-assets");
-                var freed = FolderSize(legacyAssets)
+                var freed = TrimFolder(Path.Combine(Root, "github-assets"), MaxAssetBytes, MaxAssetAge, perSubfolder: true)
                             + FolderSize(legacyImages);
                 DeleteContents(legacyImages);
-                DeleteContents(legacyAssets);
-                try { if (System.IO.Directory.Exists(legacyAssets)) System.IO.Directory.Delete(legacyAssets); } catch { }
                 freed += SweepTemp();
                 if (freed > 0)
                     Log.Info($"Cache trimmed: freed {FormatSize(freed)}.");
@@ -126,129 +122,6 @@ public static class AppCache
             {
                 Log.Warn("Cache trim failed.", ex);
             }
-        }
-    }
-
-    // Marks a stored download or VISE bundle as used just now, so ClearExpired counts its age from the last use.
-    public static void Touch(string dir)
-    {
-        try { System.IO.Directory.SetLastWriteTimeUtc(dir, DateTime.UtcNow); }
-        catch { /* best effort */ }
-    }
-
-    // The automatic clear (Settings > Storage): deletes whatever in the cache hasn't been used for maxAge.
-    // A stored download (downloads/<repository>/<tag>) and an extracted VISE bundle go as a whole once the
-    // newest thing in them is that old; the small API/catalogue/README files go one by one.
-    // Returns the bytes freed. Files in use are skipped and tried again next time.
-    public static long ClearExpired(TimeSpan maxAge)
-    {
-        if (maxAge < TimeSpan.FromHours(1))
-            return 0;
-
-        lock (TrimGate)
-        {
-            long freed = 0;
-            var cutoff = DateTime.UtcNow - maxAge;
-            try
-            {
-                var downloads = Path.Combine(Root, "downloads");
-                var viseBundles = Path.Combine(Root, "vise-bundles");
-                foreach (var unit in UnitDirectories(downloads, depth: 2).Concat(UnitDirectories(viseBundles, depth: 1))
-                             .Concat(UnitDirectories(LegacyViseBundles, depth: 1)))
-                    freed += DeleteIfOlder(unit, cutoff);
-
-                if (System.IO.Directory.Exists(Root))
-                {
-                    foreach (var file in System.IO.Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories).ToList())
-                    {
-                        if (PathGuard.IsInside(downloads, file) || PathGuard.IsInside(viseBundles, file))
-                            continue; // those are handled as whole folders above
-
-                        var info = new FileInfo(file);
-                        if (Newest(info) >= cutoff)
-                            continue;
-                        try { var size = info.Length; info.Delete(); freed += size; }
-                        catch { /* in use */ }
-                    }
-                }
-
-                // Folders left empty (a repository with no stored tags, an emptied cache area).
-                foreach (var root in new[] { Root, LegacyViseBundles })
-                    RemoveEmptyFolders(root, keepRoot: true);
-
-                if (freed > 0)
-                    Log.Info($"Cache auto-clear: freed {FormatSize(freed)} (not used for {maxAge.TotalDays:0} day(s)).");
-            }
-            catch (Exception ex)
-            {
-                Log.Warn("Cache auto-clear failed.", ex);
-            }
-
-            return freed;
-        }
-    }
-
-    private static IEnumerable<string> UnitDirectories(string root, int depth)
-    {
-        if (!System.IO.Directory.Exists(root))
-            return Array.Empty<string>();
-
-        IEnumerable<string> level = new[] { root };
-        for (var i = 0; i < depth; i++)
-            level = level.SelectMany(d => System.IO.Directory.EnumerateDirectories(d)).ToList();
-        return level.ToList();
-    }
-
-    // Extracted files keep the archive's old timestamps, so a folder's age also counts its own (and its
-    // subfolders') last change and creation, which are from when it was made or last used.
-    // A timestamp from the future (archives carry whatever their author's clock said) counts as now.
-    private static DateTime Newest(FileSystemInfo info)
-    {
-        var newest = info.LastWriteTimeUtc > info.CreationTimeUtc ? info.LastWriteTimeUtc : info.CreationTimeUtc;
-        var now = DateTime.UtcNow;
-        return newest > now ? now : newest;
-    }
-
-    private static DateTime NewestIn(string dir)
-    {
-        var newest = Newest(new DirectoryInfo(dir));
-        foreach (var entry in new DirectoryInfo(dir).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
-        {
-            var t = Newest(entry);
-            if (t > newest)
-                newest = t;
-        }
-
-        return newest;
-    }
-
-    private static long DeleteIfOlder(string dir, DateTime cutoff)
-    {
-        try
-        {
-            if (NewestIn(dir) >= cutoff)
-                return 0;
-            var size = FolderSize(dir);
-            System.IO.Directory.Delete(dir, recursive: true);
-            return size;
-        }
-        catch
-        {
-            return 0; // in use, or gone already
-        }
-    }
-
-    private static void RemoveEmptyFolders(string dir, bool keepRoot)
-    {
-        if (!System.IO.Directory.Exists(dir))
-            return;
-
-        foreach (var sub in System.IO.Directory.EnumerateDirectories(dir))
-            RemoveEmptyFolders(sub, keepRoot: false);
-
-        if (!keepRoot && !System.IO.Directory.EnumerateFileSystemEntries(dir).Any())
-        {
-            try { System.IO.Directory.Delete(dir); } catch { /* in use */ }
         }
     }
 

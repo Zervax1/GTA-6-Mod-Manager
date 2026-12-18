@@ -44,7 +44,8 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
   to, the Add Mod (+) button and the profile's options on the right, and tabs for My Mods, Browse and Settings.
 - **Backups**: Settings, Backup, Export saves profiles, settings and every mod's files in one `.zip`.
   Import restores them as new profiles, offline, without touching what you already have.
-- **Profiles**: one per runner folder, each with its own platform (Windows or Linux with Proton) and mod list. A guided setup on first start walks through creating one.
+- **Profiles**: one per runner folder, each with its own platform (Windows, Linux with Proton, Linux
+  native) and mod list. A guided setup on first start walks through creating one.
 - **A library per folder**: tabs for `mods/`, and for VISE's `plugins/` and `scripts/` once VISE is
   installed. Files already in those folders are picked up automatically. Type anywhere to search.
 - **Install from a repository**: paste a link from GitHub, GitLab, Codeberg or git.gtahub.st. The
@@ -62,18 +63,11 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
   sorting. Launchers are listed but can't be installed from here.
 - **Updates**: check one mod or all of them, and get an hourly background check. GitHub's limit of 60
   anonymous requests an hour is tracked, with a warning before you reach it.
-- **Pin a version**: the pin icon beside a mod's version keeps it as is. Pinned mods are skipped by
-  update checks and never shown as outdated.
-- **Edit configuration files**: open a mod's row and press Edit beside an `.ini`, `.cfg`, `.conf`,
-  `.json`, `.xml`, `.toml` or `.yaml` file. Reset to original puts back the file the mod shipped with.
-- **Command line**: `gta6-mod-manager list | enable | disable | pin | unpin | check`, optionally with
-  `--profile <name>`. Run `gta6-mod-manager help`. Installing updates stays in the app.
 - **VISE**: install or uninstall the VISE plugin loader from a profile, quietly in the background.
 - **Runs in the tray**, one copy at a time. Built-in themes, plus a custom theme from any colours
   (picker or hex codes), starting from any built-in theme.
 - **Small cache**: downloads are reused rather than copied, temporary folders are deleted after each
-  install, and cached files you haven't used for a set time (14 days by default) are deleted
-  automatically.
+  install, and old or excess cached files are dropped automatically.
 - **Logs** for debugging, opened from Settings.
 - **Updates itself** from this repository's releases, by hand or automatically.
 
@@ -86,22 +80,6 @@ and do not require the .NET runtime.
 - **Linux (x64, glibc)**: make `GTA6-Mod-Manager-Setup-linux-x64` executable with `chmod +x`, then run
   it from a terminal. It installs for your user account and adds an app-launcher entry; no admin rights
   are needed.
-- **NixOS (x86_64)** uses the same Linux installer. Copy [runtime.nix](nixos/runtime.nix) beside
-  your `configuration.nix` and add `./runtime.nix` to its `imports` list. Run
-  `sudo nixos-rebuild switch`, then sign out and back into an X11 or XWayland-enabled desktop
-  before running the installer as your normal user. The module provides the ELF loader and
-  libraries for both setup and subsequent launches. See the [NixOS nix-ld guide](https://wiki.nixos.org/wiki/Nix-ld).
-
-## Sharing profiles and rolling back updates
-
-Use **Mod list → Export profile mod list** to share the active profile's platform, mod names,
-repository links, versions, and enabled states. Import into a matching profile to review linked
-downloads and supply local-only files. Use a backup when you also want to transfer the files.
-
-For manager-installed files, the destination review identifies conflicting owners. **Keep existing**
-skips those files. After updating, open the mod's options to roll back or confirm a successful
-game launch. The saved version remains available across restarts and further updates until you
-confirm or roll back. External installer scripts manage their own files.
 
 ## Supported code hosts
 
@@ -129,19 +107,15 @@ dotnet run --project src/GTA6-Mod-Manager.App      # run from source
 ### Installers
 
 ```bash
-./build.sh              # every platform: Windows, Linux and Linux musl
+./build.sh              # both installers: Linux and Windows
 ./build.sh linux        # only dist/GTA6-Mod-Manager-Setup-linux-x64
 ./build.sh windows      # only dist/GTA6-Mod-Manager-Setup-win-x64.exe
 ./build.sh linux-musl   # for Alpine and other musl distros
 ```
 
-Any OS builds every platform. The file names carry no version, because the self-updater and the release
-workflow look for them. The version is inside the executable (its file properties on Windows).
-
-On Windows, `.\build.ps1` takes the same targets (`.\build.ps1 -Targets linux,windows`) and builds every
-platform by default. Each installer is a
+On Windows, `.\build.ps1` takes the same targets and also builds both by default. Each installer is a
 single self-contained file (about 25 MB) that needs no .NET installed. The Linux build runs on any x64
-glibc distribution with the required desktop libraries and ELF loader (see the NixOS steps above).
+glibc distribution.
 
 The installer is the app itself: run it, choose where it goes, and it copies itself into place.
 Installing doesn't need admin rights.
@@ -199,13 +173,12 @@ custom theme editor, the cache (size, Clear cache), logs (Open logs) and install
 
 | What | Kept |
 | --- | --- |
-| Downloaded release files | kept after extraction (Settings, Storage, "Keep downloaded mods in storage"; on by default) and reused for the same release; deleted right after extraction when that is off |
+| Downloaded release files | up to 100 MB, none older than 14 days (least recently used go first) |
 | Catalogue images | memory only; not saved to disk |
 | API answers and READMEs | refreshed after an hour |
 | Temporary downloads and extraction | deleted after the install dialog closes; leftovers after 12 hours |
-| Anything in the cache not used for a while | deleted automatically after 14 days by default (Settings, Storage: Never, 1, 7, 14 or 30 days); checked at startup and hourly |
 
-Clear cache in Settings empties all of it at once.
+Nothing used in the last hour is trimmed. Clear cache in Settings empties all of it.
 
 ### Logs
 
@@ -249,7 +222,8 @@ left empty.
 - Works on X11, and on Wayland through XWayland (Plasma, GNOME and others run it by default).
 - The tray icon uses StatusNotifierItem: native on KDE Plasma, and on GNOME with the AppIndicator
   extension. Without a tray, starting the app again brings its window back.
-- Runners use Windows mod files (`.asi`, `.dll`), on Windows and through Proton.
+- Proton runners use Windows mod files (`.asi`, `.dll`); only Linux (native) runners use Linux (`.so`)
+  files.
 
 ## Project layout
 

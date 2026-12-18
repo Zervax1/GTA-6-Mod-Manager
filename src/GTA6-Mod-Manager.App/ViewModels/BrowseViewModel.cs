@@ -143,14 +143,25 @@ public sealed partial class BrowseViewModel : ObservableObject
         });
     }
 
+    private bool _rebuildingCategories;
+
     private void RefreshCategories()
     {
-        var current = SelectedCategory;
-        Categories.Clear();
-        Categories.Add(AllCategories);
-        foreach (var label in _all.Select(m => m.CategoryLabel).Distinct().OrderBy(l => l, StringComparer.OrdinalIgnoreCase))
-            Categories.Add(label);
-        SelectedCategory = Categories.Contains(current) ? current : AllCategories;
+        // Rebuilding the list bounces the selected category (cleared, then set again); the cards must not be rebuilt for that.
+        _rebuildingCategories = true;
+        try
+        {
+            var current = SelectedCategory;
+            Categories.Clear();
+            Categories.Add(AllCategories);
+            foreach (var label in _all.Select(m => m.CategoryLabel).Distinct().OrderBy(l => l, StringComparer.OrdinalIgnoreCase))
+                Categories.Add(label);
+            SelectedCategory = Categories.Contains(current) ? current : AllCategories;
+        }
+        finally
+        {
+            _rebuildingCategories = false;
+        }
     }
 
     // Fetches the catalogue and applies only what differs from what is shown. Mods that haven't changed keep their
@@ -234,6 +245,9 @@ public sealed partial class BrowseViewModel : ObservableObject
 
     private void ApplyFilter()
     {
+        if (_rebuildingCategories)
+            return;
+
         IEnumerable<CatalogModViewModel> query = _all;
 
         if (!string.Equals(SelectedCategory, AllCategories, StringComparison.Ordinal))
@@ -255,7 +269,19 @@ public sealed partial class BrowseViewModel : ObservableObject
             _ => query.OrderByDescending(m => m.ListedAt)
         };
 
+        var previous = Visible.ToList();
         _filtered = query.ToList();
+
+        // Nothing different to show (a refresh that changed nothing here): leave the cards alone, so they don't come in again.
+        if (previous.Count > 0 && previous.Count <= _filtered.Count && previous.SequenceEqual(_filtered.Take(previous.Count)) &&
+            previous.Count == Math.Min(_filtered.Count, Math.Max(PageSize, previous.Count)))
+        {
+            HasMore = Visible.Count < _filtered.Count;
+            if (_loaded)
+                StatusText = _filtered.Count == 0 && _all.Count > 0 ? "No mods match your search." : string.Empty;
+            return;
+        }
+
         Visible.Clear();
         ShowMore();
 

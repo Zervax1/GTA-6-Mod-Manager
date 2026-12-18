@@ -7,8 +7,7 @@ using Gta6ModManager.Core.Services;
 namespace Gta6ModManager.App.ViewModels;
 
 // A file that belongs to a mod, shown when its folder row is expanded.
-public sealed record ModFileItemViewModel(string Name, string InstalledPath, string SizeText, bool IsInstalled, bool IsMissing,
-    string? ModId = null, ModLocation Location = ModLocation.Mods, bool CanEdit = false)
+public sealed record ModFileItemViewModel(string Name, string InstalledPath, string SizeText, bool IsInstalled, bool IsMissing)
 {
     public bool IsNotInstalled => !IsInstalled;
 }
@@ -19,7 +18,6 @@ public partial class ModItemViewModel : ObservableObject
     public ModItemViewModel(ModEntry entry, string? targetDirectory, bool isExpanded, ModLocation selectedLocation, Func<ModLocation, string?>? directoryFor = null)
     {
         ManagedByInstaller = entry.ManagedByInstaller;
-        CanRollback = entry.PreviousVersion != null;
         Id = entry.Id;
         Name = entry.Name;
         Location = entry.Location;
@@ -34,8 +32,6 @@ public partial class ModItemViewModel : ObservableObject
         LatestReleaseUrl = entry.LatestReleaseUrl;
         LastCheckedText = entry.LastCheckedAt?.LocalDateTime.ToString("MMM d, yyyy HH:mm") ?? "Never";
         UpdateStatus = entry.UpdateStatus;
-        _isPinned = entry.VersionPinned;
-        NoRepository = entry.NoRepository;
         _isExpanded = isExpanded;
 
         Files = entry.Files.Where(f => ModManager.FileLocation(entry, f) == selectedLocation).Select(f =>
@@ -49,10 +45,7 @@ public partial class ModItemViewModel : ObservableObject
                 installedPath,
                 stored.Exists ? FormatSize(stored.Length) : "missing",
                 fileDirectory is not null && File.Exists(installedPath),
-                !stored.Exists,
-                entry.Id,
-                fileLocation,
-                !entry.ManagedByInstaller && stored.Exists && ModManager.IsEditableConfig(f.InstalledName));
+                !stored.Exists);
         }).ToList();
 
         // Installer-managed mods have no stored copies: list what their installer put in place.
@@ -79,11 +72,9 @@ public partial class ModItemViewModel : ObservableObject
     public string? GitHubOwner { get; }
     public string? GitHubRepo { get; }
     public string? LatestReleaseUrl { get; }
-    public bool NoRepository { get; }
     public IReadOnlyList<ModFileItemViewModel> Files { get; }
 
     public bool ManagedByInstaller { get; }
-    public bool CanRollback { get; }
     public bool CanToggle => !ManagedByInstaller;
 
     public string FilesSummary => ManagedByInstaller && Files.Count == 0 ? "installed by its installer" : Files.Count == 1 ? Files[0].Name : $"{Files.Count} files";
@@ -122,20 +113,6 @@ public partial class ModItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsStatusNeutral))]
     private GitHubUpdateStatus _updateStatus;
 
-    // Pinned mods stay on their version: no update arrow, no "update available", skipped by update checks.
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUpdate))]
-    [NotifyPropertyChangedFor(nameof(ShowCheckButton))]
-    [NotifyPropertyChangedFor(nameof(UpdateStatusText))]
-    [NotifyPropertyChangedFor(nameof(IsStatusNeutral))]
-    [NotifyPropertyChangedFor(nameof(PinTip))]
-    [NotifyPropertyChangedFor(nameof(IsUpToDate))]
-    [NotifyPropertyChangedFor(nameof(HasCheckError))]
-    private bool _isPinned;
-
-    public bool CanPin => HasGitHubLink && HasVersion;
-    public string PinTip => IsPinned ? "Pinned to this version. Click to allow updates again" : "Pin this version: skip update checks for this mod";
-
     public string StatusText => ManagedByInstaller ? "Installed" : Enabled ? "Enabled" : "Disabled";
     public bool IsDisabled => !Enabled;
     public string ToggleLabel => Enabled ? "Disable" : "Enable";
@@ -144,19 +121,17 @@ public partial class ModItemViewModel : ObservableObject
 
     public bool HasGitHubLink => !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
     public string GitHubLabel => HasGitHubLink ? RepoHosts.Label(RepoHost, GitHubOwner!, GitHubRepo!) : "No repository link";
-    // The question mark beside the checkbox: no repository linked, and the user hasn't said it has none.
-    public bool ShowUnlinkedIcon => !HasGitHubLink && !NoRepository;
     public string RepoHostButtonText => RepoHosts.DisplayName(RepoHost);
     public string VersionText => string.IsNullOrWhiteSpace(DownloadedTag) ? "" : DownloadedTag!;
     public bool HasVersion => !string.IsNullOrWhiteSpace(VersionText);
 
-    public bool HasUpdate => !IsPinned && UpdateStatus == GitHubUpdateStatus.UpdateAvailable;
+    public bool HasUpdate => UpdateStatus == GitHubUpdateStatus.UpdateAvailable;
     // The row's check-for-updates button; the update arrow takes its place once there's an update.
-    public bool ShowCheckButton => HasGitHubLink && !HasUpdate && !IsPinned;
-    public bool IsUpToDate => !IsPinned && UpdateStatus == GitHubUpdateStatus.UpToDate;
-    public bool HasCheckError => !IsPinned && UpdateStatus == GitHubUpdateStatus.Error;
-    public bool IsStatusNeutral => IsPinned || (!HasUpdate && !IsUpToDate && !HasCheckError);
-    public string UpdateStatusText => IsPinned ? "Pinned" : HasUpdate ? $"Update: {LatestTag}" : GitHubReleaseComparer.StatusText(UpdateStatus);
+    public bool ShowCheckButton => HasGitHubLink && !HasUpdate;
+    public bool IsUpToDate => UpdateStatus == GitHubUpdateStatus.UpToDate;
+    public bool HasCheckError => UpdateStatus == GitHubUpdateStatus.Error;
+    public bool IsStatusNeutral => !HasUpdate && !IsUpToDate && !HasCheckError;
+    public string UpdateStatusText => HasUpdate ? $"Update: {LatestTag}" : GitHubReleaseComparer.StatusText(UpdateStatus);
 
     // Shown instead of an icon: up to two letters from the name, in a colour that stays the same for that name.
     public string Initials => MakeInitials(Name);

@@ -5,40 +5,6 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
-## [0.3.6] - 2026-12-18
-
-### Added
-- A yellow question mark beside a mod's checkbox when it isn't linked to a repository. Click it to link one, or tick "This mod has no repository" in the mod's options to hide it.
-
-### Changed
-- Browse Mods no longer lists launchers from the PortWatch catalogue.
-
-### Fixed
-- Linux and macOS: zips made on Windows that store folders with `\` now extract into real folders. Before, each file came out with a name like `MyMod\config.ini`, which the install dialog wouldn't let you rename.
-
-## [0.3.5] - 2026-12-17
-
-### Added
-- Pin a mod's version with the pin icon beside its version. Pinned mods are skipped by single, all and hourly update checks and never show as outdated.
-- Edit a mod's configuration files (`.ini`, `.cfg`, `.conf`, `.json`, `.xml`, `.toml`, `.yaml`) from its opened row. The original stays stored, so Reset to original is available, and updates carry your edits forward.
-- Command line: `profiles`, `list`, `enable`, `disable`, `pin`, `unpin` and `check`, with `--profile`. Run `gta6-mod-manager help`.
-- A clear message when antivirus blocks or removes a mod's `.dll`, `.asi` or `.exe`, pointing to Protection history.
-- Settings, Storage: a folder button and a trash button for the cache, the app data and the logs. The app data trash asks first, deletes everything the manager stores, then closes the app.
-- Settings, Storage: "Keep downloaded mods in storage" (on by default). Downloaded release files stay in the cache after extraction and are reused when the same release is installed again. Turn it off to delete them as soon as they are extracted.
-- Settings, Storage: "Clear the cache automatically" (Never, 1, 7, 14 or 30 days; 14 by default). Cache files and stored downloads that haven't been used for that long are deleted at startup and hourly. Reusing a stored download or VISE bundle counts as using it.
-- Build scripts (`build.sh`, `build.ps1`) now build every platform from any OS, including Linux musl.
-
-### Changed
-- The main window has no title bar of its own: the top bar is the drag area and the system's close, minimise and maximise buttons sit on it.
-- The profile's settings and delete buttons now sit beside the profile name and appear when the pointer is near them. The big buttons are ordered add, reload, folder.
-- The mod list menu button and Check All Updates are the same height.
-
-## [0.3.4] - 2026-12-17
-
-### Fixed
-- Fixed a Windows startup crash that could leave the main window blank when it gained focus
-  before profiles finished loading.
-
 ## [0.3.3] - 2026-12-17
 
 ### Added
@@ -222,10 +188,7 @@ First release.
 - Tray icon, built-in themes and a custom theme editor.
 - Self-installing builds for Windows and Linux, with automatic app updates from GitHub releases.
 
-[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.6...HEAD
-[0.3.6]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.5...v0.3.6
-[0.3.5]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.4...v0.3.5
-[0.3.4]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.3...v0.3.4
+[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.3...HEAD
 [0.3.3]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.1...v0.3.3
 [0.3.1]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.2.0...v0.3.0

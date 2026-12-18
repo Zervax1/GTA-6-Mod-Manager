@@ -7,7 +7,7 @@
     VerticalAlignment="Stretch"
         MinHeight="0">
 
-  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="8,8,8,64">
+  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="8">
 
         <Border Grid.Row="0" Grid.ColumnSpan="2" Classes="card" Padding="12">
           <StackPanel Spacing="6">
@@ -75,62 +75,21 @@
                 <TextBlock x:Name="CacheSizeText" FontSize="13" FontWeight="SemiBold" />
                 <TextBlock Classes="subtle" FontSize="12" Text="Release downloads and VISE bundles. Images stay in memory only." />
               </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Classes="secondary small" Click="OnOpenCacheFolderClick" ToolTip.Tip="Open cache folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
-                <Button Classes="secondary small" Click="OnClearCacheClick" ToolTip.Tip="Clear cache"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" Foreground="{DynamicResource ErrorText}" /></Button>
-              </StackPanel>
+              <Button Grid.Column="1" Classes="secondary small" Click="OnClearCacheClick" VerticalAlignment="Center" ToolTip.Tip="Clear cache"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" /></Button>
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Text="Clear the cache automatically" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
-                           Text="Deletes cache files and stored downloads that haven't been used for this long." />
-              </StackPanel>
-              <ComboBox x:Name="CacheClearBox" Grid.Column="1" MinWidth="130" VerticalAlignment="Center" SelectionChanged="OnCacheClearChanged">
-                <ComboBoxItem Content="Never" Tag="0" />
-                <ComboBoxItem Content="After 1 day" Tag="1" />
-                <ComboBoxItem Content="After 7 days" Tag="7" />
-                <ComboBoxItem Content="After 14 days" Tag="14" />
-                <ComboBoxItem Content="After 30 days" Tag="30" />
-              </ComboBox>
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Text="Check PortWatch for new mods" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
-                           Text="The saved catalogue is shown at once; only what changed on the site is applied. It is always checked when the app starts." />
-              </StackPanel>
-              <ComboBox x:Name="CatalogRefreshBox" Grid.Column="1" MinWidth="130" VerticalAlignment="Center" SelectionChanged="OnCatalogRefreshChanged">
-                <ComboBoxItem Content="Only at startup" Tag="0" />
-                <ComboBoxItem Content="Every 10 minutes" Tag="10" />
-                <ComboBoxItem Content="Every 30 minutes" Tag="30" />
-                <ComboBoxItem Content="Every hour" Tag="60" />
-                <ComboBoxItem Content="Every 3 hours" Tag="180" />
-              </ComboBox>
-            </Grid>
-            <CheckBox x:Name="KeepDownloadsBox" IsCheckedChanged="OnKeepDownloadsChanged" VerticalAlignment="Center"
-                      Content="Keep downloaded mods in storage"
-                      ToolTip.Tip="Checked: the release file stays in the cache after it's extracted and is reused next time. Unchecked: it's deleted as soon as it's extracted." />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <StackPanel Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="App data" FontSize="13" FontWeight="SemiBold" />
                 <TextBlock x:Name="DataPathText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
-                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="Settings, profiles, stored mod copies and cache. The trash deletes all of it." />
               </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Classes="secondary small" Click="OnOpenDataFolderClick" ToolTip.Tip="Open app data folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
-                <Button Classes="secondary small" Click="OnDeleteDataClick" ToolTip.Tip="Delete all app data"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" Foreground="{DynamicResource ErrorText}" /></Button>
-              </StackPanel>
+              <Button Grid.Column="1" Classes="secondary small" Click="OnOpenDataFolderClick" VerticalAlignment="Center" ToolTip.Tip="Open folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <StackPanel Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="Logs" FontSize="13" FontWeight="SemiBold" />
                 <TextBlock Classes="subtle" FontSize="12" Text="Daily logs are kept for 14 days." />
               </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Classes="secondary small" Click="OnOpenLogsClick" ToolTip.Tip="Open logs folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
-                <Button Classes="secondary small" Click="OnClearLogsClick" ToolTip.Tip="Delete logs"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" Foreground="{DynamicResource ErrorText}" /></Button>
-              </StackPanel>
+              <Button Grid.Column="1" Classes="secondary small" Click="OnOpenLogsClick" VerticalAlignment="Center" ToolTip.Tip="Open logs folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
             </Grid>
             <TextBlock x:Name="StorageStatusText" FontSize="12" TextWrapping="Wrap" IsVisible="False" Classes="success" />
           </StackPanel>
@@ -152,10 +111,6 @@
               <CheckBox x:Name="AutoUpdateBox" Grid.Column="2" Content="Install updates automatically" IsCheckedChanged="OnAutoUpdateChanged"
                         VerticalAlignment="Center" HorizontalAlignment="Right" />
             </Grid>
-            <CheckBox x:Name="ParticlesBox" Content="Particles" IsCheckedChanged="OnParticlesChanged" VerticalAlignment="Center"
-                      ToolTip.Tip="Particles when a runner appears or is deleted. Needs animations on." />
-            <CheckBox x:Name="AnimationsBox" Content="Animations" IsCheckedChanged="OnAnimationsChanged" VerticalAlignment="Center"
-                      ToolTip.Tip="The slide, pop and shake effects. Off: things appear and disappear at once." />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <TextBlock Text="When closed" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -175,6 +130,5 @@
             <TextBlock x:Name="BackupStatusText" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
           </StackPanel>
         </Border>
-
     </Grid>
 </UserControl>
