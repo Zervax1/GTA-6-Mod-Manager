@@ -55,6 +55,99 @@ public sealed class ModManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Mod_folder_moves_whole_unless_it_holds_other_files()
+    {
+        var appData = Path.Combine(_root, "appdata");
+        var runner = Path.Combine(_root, "runner");
+        var source = Path.Combine(_root, "src");
+        Directory.CreateDirectory(runner);
+        Directory.CreateDirectory(source);
+        var sources = new List<ModFileSource>();
+        foreach (var name in new[] { "Pack/a.dat", "Pack/deep/b.dat", "loose.dat" })
+        {
+            var path = Path.Combine(source, name.Replace('/', '_'));
+            await File.WriteAllTextAsync(path, name);
+            sources.Add(new ModFileSource(path, name));
+        }
+
+        var manager = new ModManager(new ConfigStore(Path.Combine(appData, "config.json")));
+        await manager.LoadAsync();
+        manager.SetRunnerDirectory(runner);
+        var mod = manager.AddMod(sources, "Pack");
+        var mods = Path.Combine(runner, "mods");
+        var disabled = Path.Combine(runner, ModManager.DisabledFolderName, "mods");
+
+        // Own folder: moved whole, edits kept both ways.
+        manager.EnableMod(mod.Id);
+        await File.WriteAllTextAsync(Path.Combine(mods, "Pack", "deep", "b.dat"), "edited");
+        manager.DisableMod(mod.Id);
+        Assert.False(Directory.Exists(Path.Combine(mods, "Pack")));
+        Assert.False(File.Exists(Path.Combine(mods, "loose.dat")));
+        Assert.Equal("edited", await File.ReadAllTextAsync(Path.Combine(disabled, "Pack", "deep", "b.dat")));
+        manager.EnableMod(mod.Id);
+        Assert.Equal("edited", await File.ReadAllTextAsync(Path.Combine(mods, "Pack", "deep", "b.dat")));
+        Assert.Equal("loose.dat", await File.ReadAllTextAsync(Path.Combine(mods, "loose.dat")));
+        Assert.False(Directory.Exists(Path.Combine(runner, ModManager.DisabledFolderName)));
+
+        // A file of the user's in the folder: only the mod's files leave, theirs stays.
+        var userFile = Path.Combine(mods, "Pack", "mine.txt");
+        await File.WriteAllTextAsync(userFile, "user");
+        manager.DisableMod(mod.Id);
+        Assert.Equal("user", await File.ReadAllTextAsync(userFile));
+        Assert.False(File.Exists(Path.Combine(mods, "Pack", "a.dat")));
+        Assert.True(File.Exists(Path.Combine(disabled, "Pack", "a.dat")));
+        Assert.False(File.Exists(Path.Combine(disabled, "Pack", "mine.txt")));
+        manager.EnableMod(mod.Id);
+        Assert.True(File.Exists(Path.Combine(mods, "Pack", "a.dat")));
+        Assert.Equal("edited", await File.ReadAllTextAsync(Path.Combine(mods, "Pack", "deep", "b.dat")));
+        Assert.Equal("user", await File.ReadAllTextAsync(userFile));
+
+        manager.RemoveMod(mod.Id);
+        Assert.Equal("user", await File.ReadAllTextAsync(userFile));
+        Assert.False(File.Exists(Path.Combine(mods, "Pack", "a.dat")));
+    }
+
+    // A mod with many files used to rewrite the managed-files index once per file.
+    [Fact]
+    public async Task Mod_with_many_files_enables_and_disables_quickly_and_keeps_the_index_right()
+    {
+        const int count = 1500;
+        var appData = Path.Combine(_root, "appdata");
+        var runner = Path.Combine(_root, "runner");
+        var source = Path.Combine(_root, "big");
+        Directory.CreateDirectory(runner);
+        Directory.CreateDirectory(source);
+        var sources = new List<ModFileSource>();
+        for (var i = 0; i < count; i++)
+        {
+            var path = Path.Combine(source, $"file{i}.dat");
+            await File.WriteAllTextAsync(path, i.ToString());
+            sources.Add(new ModFileSource(path, $"big/sub{i % 10}/file{i}.dat"));
+        }
+
+        var manager = new ModManager(new ConfigStore(Path.Combine(appData, "config.json")));
+        await manager.LoadAsync();
+        manager.SetRunnerDirectory(runner);
+        var mod = manager.AddMod(sources, "Big mod");
+        var index = Path.Combine(manager.GetRunManagedDir(), "managed-files.txt");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        manager.EnableMod(mod.Id);
+        manager.DisableMod(mod.Id);
+        manager.EnableMod(mod.Id);
+        watch.Stop();
+
+        Assert.Equal(count, Directory.EnumerateFiles(Path.Combine(runner, "mods"), "*.dat", SearchOption.AllDirectories).Count());
+        Assert.Equal(count, File.ReadAllLines(index).Count(line => line.EndsWith("|" + mod.Id)));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed}");
+
+        manager.DisableMod(mod.Id);
+        Assert.False(Directory.Exists(Path.Combine(runner, "mods", "big")));
+        Assert.Empty(File.ReadAllLines(index));
+        Console.WriteLine($"TIMING enable+disable+enable of {count} files: {watch.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
     public async Task Config_round_trip_preserves_each_file_destination()
     {
         var configPath = Path.Combine(_root, "appdata", "config.json");

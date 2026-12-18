@@ -11,7 +11,7 @@ namespace Gta6ModManager.Core.Infrastructure;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ManagerConfig))]
-[JsonSerializable(typeof(SharedModList))]
 [JsonSerializable(typeof(InstallJournal))]
 [JsonSerializable(typeof(BackupService.BackupManifest))]
+[JsonSerializable(typeof(RunnerSessionInfo))]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;

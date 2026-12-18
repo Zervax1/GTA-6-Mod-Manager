@@ -61,19 +61,37 @@
           <local:GuideBubble x:Name="ViseBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
-        <!-- Side panel only: the executable that Play starts for this runner. Saved as soon as it is typed or chosen. -->
+        <!-- Side panel only: what Play starts for this runner. A known runner (larp-more-better, vodka) is found in its game
+             folder: it can start its launcher or the game exe, and its exe path stays folded away unless the user opens it.
+             Any other runner needs its exe typed or chosen. Saved as soon as it changes. -->
         <Border x:Name="ExeSection" Classes="card" IsVisible="False">
-          <StackPanel Spacing="10">
-            <TextBlock Classes="section" Text="PATH TO RUNNER EXE"/>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBox x:Name="RunnerExeBox" local:Required.IsRequired="True" Watermark="Type or choose the runner's .exe"
-                       LostFocus="OnRunnerExeCommit" KeyDown="OnRunnerExeKeyDown" />
-              <Button Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnBrowseRunnerExeClick"
-                      ToolTip.Tip="Choose the executable">
-                <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
-              </Button>
-            </Grid>
-            <TextBlock x:Name="RunnerExeStatus" Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="False" />
+          <StackPanel Spacing="12">
+            <StackPanel x:Name="KnownRunnerPanel" Spacing="8" IsVisible="False">
+              <TextBlock Classes="section" Text="START WITH"/>
+              <Grid x:Name="StartWithButtons" ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Button x:Name="DirectButton" Classes="platform-toggle" Content="Game exe" Click="OnStartWithClick"
+                        ToolTip.Tip="Start the game exe directly" />
+                <Button x:Name="LauncherButton" Grid.Column="1" Classes="platform-toggle" Content="Launcher" Click="OnStartWithClick"
+                        ToolTip.Tip="Start the runner's own launcher, where its settings are and you press Play" />
+              </Grid>
+              <TextBlock x:Name="DetectedText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+            <local:CollapsibleBox x:Name="ExeBox" Header="PATH TO RUNNER EXE">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBox x:Name="RunnerExeBox" local:Required.IsRequired="True" Watermark="Type or choose the runner's .exe"
+                           LostFocus="OnRunnerExeCommit" KeyDown="OnRunnerExeKeyDown" />
+                  <Button Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnBrowseRunnerExeClick"
+                          ToolTip.Tip="Choose the executable">
+                    <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
+                  </Button>
+                </Grid>
+                <TextBlock x:Name="RunnerExeStatus" Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="False" />
+                <Button x:Name="UseDetectedButton" Classes="secondary small" HorizontalAlignment="Left" IsVisible="False"
+                        Content="Use the detected exe" Click="OnUseDetectedExeClick"
+                        ToolTip.Tip="Go back to the exe found in the game folder, which follows the Start with choice" />
+              </StackPanel>
+            </local:CollapsibleBox>
           </StackPanel>
         </Border>
 
@@ -135,6 +153,13 @@
                          Foreground="{DynamicResource ErrorText}" />
               <TextBlock Classes="section" Text="ENVIRONMENT VARIABLES" Margin="0,6,0,0"/>
               <local:EnvVarEditor x:Name="ProtonEnvBox" />
+              <CheckBox x:Name="ProtonDebugBox" Margin="0,6,0,0" IsCheckedChanged="OnProtonDebugChanged">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Write Proton's debug log" FontSize="13" />
+                  <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                             Text="Starts the game with PROTON_LOG=1 and keeps the log with the session on the Logs tab. The log gets large and the game runs a little slower, so leave this off unless you're tracking down a problem." />
+                </StackPanel>
+              </CheckBox>
             </StackPanel>
         </local:CollapsibleBox>
 

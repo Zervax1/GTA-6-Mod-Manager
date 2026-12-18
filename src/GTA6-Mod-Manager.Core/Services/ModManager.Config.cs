@@ -149,7 +149,17 @@ public sealed partial class ModManager
         return file.StoredPath;
     }
 
-    private static bool SamePath(string a, string b) =>
-        string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    // A path the user typed may not parse; it then only matches itself.
+    private static bool SamePath(string a, string b)
+    {
+        try
+        {
+            return string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch
+        {
+            return string.Equals(a, b, StringComparison.Ordinal);
+        }
+    }
 }

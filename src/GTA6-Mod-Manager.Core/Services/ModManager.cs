@@ -56,6 +56,8 @@ public sealed partial class ModManager
     {
         _config = await _store.LoadAsync(cancellationToken);
         RecoverInstall();
+        foreach (var profile in _config.Profiles)
+            CheckDetectedExe(profile);
     }
 
     private readonly List<(string Root, List<ModFile> Files)> _obsoleteRevisions = new();
@@ -105,6 +107,7 @@ public sealed partial class ModManager
         };
         _config.Profiles.Add(profile);
         _config.ActiveProfileId = profile.Id;
+        Log.Info($"Created runner '{profile.Name}' ({profile.Id}, {platform}).");
         return profile;
     }
 
@@ -122,6 +125,8 @@ public sealed partial class ModManager
         if (_config.Profiles.Any(p => !ReferenceEquals(p, profile) && string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"A profile named '{trimmed}' already exists.");
 
+        if (profile.Name != trimmed || profile.Platform != platform)
+            Log.Info($"Updated runner '{profile.Name}' ({profile.Id}): name '{trimmed}', {platform}.");
         profile.Name = trimmed;
         profile.Platform = platform;
         profile.FileKind = ResolveFileKind(platform, fileKind);
@@ -135,6 +140,8 @@ public sealed partial class ModManager
     {
         if (_config.Profiles.All(p => !string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)))
             throw new KeyNotFoundException($"Profile not found: {id}");
+        if (!string.Equals(_config.ActiveProfileId, id, StringComparison.OrdinalIgnoreCase))
+            Log.Info($"Selected runner '{GetProfile(id).Name}' ({id}).");
         _config.ActiveProfileId = id;
     }
 
@@ -146,6 +153,7 @@ public sealed partial class ModManager
         var profile = GetProfile(id);
 
         _config.Profiles.Remove(profile);
+        Log.Info($"Deleted runner '{profile.Name}' ({id}) and its list of {profile.Mods.Count} mod(s).");
         if (string.Equals(_config.ActiveProfileId, id, StringComparison.OrdinalIgnoreCase))
             _config.ActiveProfileId = _config.Profiles[0].Id;
     }
@@ -163,6 +171,8 @@ public sealed partial class ModManager
         return InProfile(profileId, () =>
         {
             Current.RunnerDirectory = full;
+            Log.Info($"Game folder of '{Current.Name}' set to {full}.");
+            ApplyDetectedExe(Current);
 
             // Find an existing mods folder inside the selected runner; create one if absent.
             // Scanning is idempotent (duplicates are filtered), so re-selecting the same runner
@@ -185,6 +195,10 @@ public sealed partial class ModManager
             added += ScanExistingMods(ModLocation.Scripts, hashes);
         }
 
+        if (added > 0)
+            Log.Info($"Found {added} untracked mod file(s) in the folders of '{Current.Name}' and added them to its list.");
+        else
+            Log.Debug($"Scanned the folders of '{Current.Name}': nothing new.");
         return added;
     }
 
@@ -199,16 +213,103 @@ public sealed partial class ModManager
 
     public void SetKeepDownloads(bool keep) => _config.KeepDownloads = keep;
 
+    public void SetLibrarySort(string column, bool descending)
+    {
+        _config.LibrarySort = column;
+        _config.LibrarySortDescending = descending;
+    }
+
     public void SetProton(string id, string? protonPath, string? command, string? environment)
     {
         var profile = GetProfile(id);
         profile.ProtonPath = string.IsNullOrWhiteSpace(protonPath) ? null : protonPath.Trim();
         profile.ProtonCommand = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
         profile.ProtonEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
+        Log.Debug($"Proton settings of '{profile.Name}': {profile.ProtonPath ?? "no Proton"}; command {profile.ProtonCommand ?? "(none)"}.");
     }
 
-    public void SetRunnerExePath(string id, string? path) =>
-        GetProfile(id).RunnerExePath = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+    public void SetProtonDebugLog(string id, bool on)
+    {
+        var profile = GetProfile(id);
+        if (profile.ProtonDebugLog == on)
+            return;
+        profile.ProtonDebugLog = on;
+        Log.Info($"Proton debug log for '{profile.Name}' turned {(on ? "on" : "off")}.");
+    }
+
+    // A path the user typed or chose. For a known runner, one other than the detected exe is kept as theirs (switching the
+    // game folder or the launcher no longer changes it); an empty one goes back to the detected exe.
+    public void SetRunnerExePath(string id, string? path)
+    {
+        var profile = GetProfile(id);
+        var value = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+        var detected = KnownRunners.Detect(profile)?.ExeFor(profile.UseLauncher);
+        if (detected is not null && (value is null || SamePath(value, detected)))
+        {
+            profile.RunnerExeCustom = false;
+            ApplyDetectedExe(profile);
+            return;
+        }
+
+        profile.RunnerExeCustom = detected is not null;
+        ChangeExe(profile, value);
+    }
+
+    // Known runners: Play starts the launcher, or the game exe.
+    public void SetUseLauncher(string id, bool useLauncher)
+    {
+        var profile = GetProfile(id);
+        if (profile.UseLauncher == useLauncher)
+            return;
+        profile.UseLauncher = useLauncher;
+        Log.Info($"'{profile.Name}' now starts {(useLauncher ? "its launcher" : "the game exe directly")}.");
+        ApplyDetectedExe(profile);
+    }
+
+    // Fills in a known runner's exe from its game folder (the launcher or the game exe), unless the user set their own.
+    public void ApplyDetectedExe(ModProfile profile)
+    {
+        if (profile.RunnerExeCustom || KnownRunners.Detect(profile) is not { } known)
+            return;
+        var exe = known.ExeFor(profile.UseLauncher);
+        if (profile.RunnerExePath is null || !SamePath(profile.RunnerExePath, exe))
+        {
+            ChangeExe(profile, exe);
+            Log.Info($"Detected {known.Name}: '{profile.Name}' starts {exe}.");
+        }
+    }
+
+    // On load: a known runner with no exe gets the detected one; one whose exe is neither of the detected ones was set by
+    // hand (before detection existed) and is kept.
+    private static void CheckDetectedExe(ModProfile profile)
+    {
+        if (profile.RunnerExeCustom || KnownRunners.Detect(profile) is not { } known)
+            return;
+        if (profile.RunnerExePath is null)
+        {
+            profile.RunnerExePath = known.ExeFor(profile.UseLauncher);
+            return;
+        }
+
+        if (SamePath(profile.RunnerExePath, known.GameExe))
+            profile.UseLauncher = false;
+        else if (known.LauncherExe is not null && SamePath(profile.RunnerExePath, known.LauncherExe))
+            profile.UseLauncher = true;
+        else
+            profile.RunnerExeCustom = true;
+    }
+
+    // Sets the exe, and moves the Proton command along with it while it is still the one the form wrote for the old exe.
+    private static void ChangeExe(ModProfile profile, string? exe)
+    {
+        var old = profile.RunnerExePath;
+        if (old == exe)
+            return;
+        Log.Info($"Runner exe of '{profile.Name}' set to {exe ?? "(none)"}.");
+        profile.RunnerExePath = exe;
+        if (old is not null && exe is not null && profile.ProtonCommand == RunnerLauncher.DefaultProtonCommand(old))
+            profile.ProtonCommand = RunnerLauncher.DefaultProtonCommand(exe);
+    }
 
     public void SetCatalogRefreshMinutes(int minutes) => _config.CatalogRefreshMinutes = Math.Clamp(minutes, 0, 24 * 60);
 
@@ -305,8 +406,10 @@ public sealed partial class ModManager
 
         if (markInstalled)
         {
+            var index = ReadManagedIndex();
             foreach (var file in entry.Files)
-                MarkManagedTarget(IndexKey(FileLocation(entry, file), file.InstalledName), id);
+                MarkManagedTarget(index, IndexKey(FileLocation(entry, file), file.InstalledName), id);
+            WriteManagedIndex(index);
         }
 
         Mods.Add(entry);
@@ -590,9 +693,9 @@ public sealed partial class ModManager
         return added;
     }
 
+    // By name: the library applies whatever column the user sorts by.
     public IReadOnlyList<ModEntry> ListMods() => Mods
-        .OrderByDescending(m => m.Enabled)
-        .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+        .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
         .ThenBy(m => m.Id)
         .ToList();
 
@@ -613,43 +716,80 @@ public sealed partial class ModManager
                 $"Stored file '{missing.InstalledName}' is missing. " +
                 (IsNativeBinary(missing.InstalledName) ? AntivirusHint : "The mod may be corrupted."), missing.StoredPath);
 
+        var index = ReadManagedIndex();
+        var dirs = new Dictionary<ModLocation, string>();
+        string TargetDir(ModLocation location) =>
+            dirs.TryGetValue(location, out var dir) ? dir : dirs[location] = GetTargetDirectory(location);
+
         // Check every file first so a conflict doesn't leave the mod half-installed.
+        var managedDir = GetManagedModsDir();
         foreach (var file in mod.Files)
         {
             var location = FileLocation(mod, file);
-            var installDir = GetTargetDirectory(location);
-            var targetPath = PathGuard.CombineRelative(installDir, file.InstalledName);
-            if (File.Exists(targetPath) && !IsManagedTarget(IndexKey(location, file.InstalledName)))
+            if (!PathGuard.IsInside(managedDir, file.StoredPath))
+                throw new InvalidOperationException($"'{file.InstalledName}' isn't stored in the manager's folder; remove and re-add the mod.");
+            var targetPath = PathGuard.CombineRelative(TargetDir(location), file.InstalledName);
+            if (File.Exists(targetPath) && !index.ContainsKey(IndexKey(location, file.InstalledName)))
                 throw new InvalidOperationException($"A file named '{file.InstalledName}' already exists in {LocationFolderName(location)}/ and is not managed by this tool. Move/rename it first.");
         }
 
         var restored = 0;
-        foreach (var file in mod.Files)
+        var touchedDisabled = new HashSet<string>(StringComparer.Ordinal);
+        var done = new HashSet<ModFile>(ReferenceEqualityComparer.Instance);
+        try
         {
-            var location = FileLocation(mod, file);
-            var installDir = GetTargetDirectory(location);
-            if (!PathGuard.IsInside(GetManagedModsDir(), file.StoredPath))
-                throw new InvalidOperationException($"'{file.InstalledName}' isn't stored in the manager's folder; remove and re-add the mod.");
-            var target = PathGuard.CombineRelative(installDir, file.InstalledName);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            // A folder Disable put aside whole comes back in one rename. (Not during an install,
+            // which writes a marker per file so an interrupted install can be undone.)
+            if (_installId == null)
+            {
+                foreach (var (location, folder, files) in FolderGroups(mod))
+                {
+                    if (DisabledLocationRoot(location) is not { } disabledRoot)
+                        continue;
+                    var moved = TryMoveWholeFolder(disabledRoot, TargetDir(location), folder, files);
+                    foreach (var file in moved)
+                    {
+                        MarkManagedTarget(index, IndexKey(location, file.InstalledName), mod.Id);
+                        done.Add(file);
+                        restored++;
+                    }
+                    if (moved.Count > 0)
+                        touchedDisabled.Add(Path.Combine(disabledRoot, folder));
+                }
+            }
 
-            // A copy put aside by Disable comes back as it was (keeping any edits made in the runner);
-            // otherwise the stored original is copied in.
-            var disabled = DisabledPath(location, file.InstalledName);
-            if (disabled is not null && File.Exists(disabled))
+            foreach (var file in mod.Files)
             {
-                // Marker first, so an interrupted install can remove the file it moved into the runner.
-                if (_installId != null) File.WriteAllText(MarkerPath(target), ComputeSha256(disabled));
-                File.Move(disabled, target, overwrite: true);
+                if (done.Contains(file))
+                    continue;
+                var location = FileLocation(mod, file);
+                var target = PathGuard.CombineRelative(TargetDir(location), file.InstalledName);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+
+                // A copy put aside by Disable comes back as it was (keeping any edits made in the runner);
+                // otherwise the stored original is copied in.
+                var disabled = DisabledPath(location, file.InstalledName);
+                if (disabled is not null && File.Exists(disabled))
+                {
+                    // Marker first, so an interrupted install can remove the file it moved into the runner.
+                    if (_installId != null) File.WriteAllText(MarkerPath(target), ComputeSha256(disabled));
+                    File.Move(disabled, target, overwrite: true);
+                    touchedDisabled.Add(disabled);
+                    restored++;
+                }
+                else
+                {
+                    if (_installId != null) PublishInstallFile(file.StoredPath, target);
+                    else CopyWithAvHint(file.StoredPath, target, file.InstalledName);
+                }
+                MarkManagedTarget(index, IndexKey(location, file.InstalledName), mod.Id);
+            }
+        }
+        finally
+        {
+            WriteManagedIndex(index);
+            foreach (var disabled in touchedDisabled)
                 RemoveEmptyDisabledFolders(disabled);
-                restored++;
-            }
-            else
-            {
-                if (_installId != null) PublishInstallFile(file.StoredPath, target);
-                else CopyWithAvHint(file.StoredPath, target, file.InstalledName);
-            }
-            MarkManagedTarget(IndexKey(location, file.InstalledName), mod.Id);
         }
 
         mod.Enabled = true;
@@ -673,36 +813,66 @@ public sealed partial class ModManager
             return;
         }
 
-        foreach (var file in mod.Files)
+        var index = ReadManagedIndex();
+        var dirs = new Dictionary<ModLocation, string?>();
+        string? InstallDir(ModLocation location) =>
+            dirs.TryGetValue(location, out var dir) ? dir : dirs[location] = FindTargetDirectory(Current.RunnerDirectory!, location, create: false);
+        var done = new HashSet<ModFile>(ReferenceEqualityComparer.Instance);
+        try
         {
-            var location = FileLocation(mod, file);
-            var installDir = FindTargetDirectory(Current.RunnerDirectory!, location, create: false);
-            var key = IndexKey(location, file.InstalledName);
-            var targetPath = installDir is null || PathGuard.NormalizeRelative(file.InstalledName) is null
-                ? null
-                : PathGuard.CombineRelative(installDir, file.InstalledName);
-
-            var disabled = DisabledPath(location, file.InstalledName);
-            if (targetPath is not null && File.Exists(targetPath) && (IsManagedTarget(key) || mod.Enabled))
+            // A folder of the mod's own goes to .disabled/ in one rename. Same rule as below: only files this tool put there.
+            if (keepDisabledCopy)
             {
-                if (keepDisabledCopy && disabled is not null)
+                foreach (var (location, folder, files) in FolderGroups(mod))
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(disabled)!);
-                    File.Move(targetPath, disabled, overwrite: true);
+                    if (InstallDir(location) is not { } installDir || DisabledLocationRoot(location) is not { } disabledRoot ||
+                        !(mod.Enabled || files.All(f => index.ContainsKey(IndexKey(location, f.InstalledName)))))
+                        continue;
+                    foreach (var file in TryMoveWholeFolder(installDir, disabledRoot, folder, files))
+                    {
+                        index.Remove(IndexKey(location, file.InstalledName));
+                        done.Add(file);
+                    }
                 }
-                else
-                {
-                    File.Delete(targetPath);
-                }
-                PathGuard.RemoveEmptyParents(installDir!, targetPath); // folders the mod brought along
             }
 
-            if (!keepDisabledCopy && disabled is not null && File.Exists(disabled))
+            foreach (var file in mod.Files)
             {
-                File.Delete(disabled);
-                RemoveEmptyDisabledFolders(disabled);
+                if (done.Contains(file))
+                    continue;
+                var location = FileLocation(mod, file);
+                var installDir = InstallDir(location);
+                var key = IndexKey(location, file.InstalledName);
+                var targetPath = installDir is null || PathGuard.NormalizeRelative(file.InstalledName) is null
+                    ? null
+                    : PathGuard.CombineRelative(installDir, file.InstalledName);
+
+                var disabled = DisabledPath(location, file.InstalledName);
+                if (targetPath is not null && File.Exists(targetPath) && (index.ContainsKey(key) || mod.Enabled))
+                {
+                    if (keepDisabledCopy && disabled is not null)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(disabled)!);
+                        File.Move(targetPath, disabled, overwrite: true);
+                    }
+                    else
+                    {
+                        File.Delete(targetPath);
+                    }
+                    PathGuard.RemoveEmptyParents(installDir!, targetPath); // folders the mod brought along
+                }
+
+                if (!keepDisabledCopy && disabled is not null && File.Exists(disabled))
+                {
+                    File.Delete(disabled);
+                    RemoveEmptyDisabledFolders(disabled);
+                }
+                index.Remove(key);
             }
-            UnmarkManagedTarget(key);
+        }
+        finally
+        {
+            WriteManagedIndex(index);
         }
 
         mod.Enabled = false;
@@ -732,6 +902,78 @@ public sealed partial class ModManager
         if (root is null || PathGuard.NormalizeRelative(installedName) is null)
             return null;
         return PathGuard.CombineRelative(Path.Combine(root, LocationFolderName(location)), installedName);
+    }
+
+    private string? DisabledLocationRoot(ModLocation location) =>
+        DisabledRoot() is { } root ? Path.Combine(root, LocationFolderName(location)) : null;
+
+    private static readonly StringComparer PathComparer =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    // A mod's files that sit in a folder of their own ("BigMod/..."), grouped by destination and top folder.
+    // Loose files, and folders holding a single file, aren't worth a folder move.
+    private static IEnumerable<(ModLocation Location, string Folder, List<ModFile> Files)> FolderGroups(ModEntry mod) =>
+        mod.Files
+            .Select(f => (File: f, Location: FileLocation(mod, f), Parts: PathGuard.NormalizeRelative(f.InstalledName)?.Split('/')))
+            .Where(x => x.Parts is { Length: > 1 })
+            .GroupBy(x => (x.Location, x.Parts![0]), x => x.File,
+                EqualityComparer<(ModLocation, string)>.Create(
+                    (a, b) => a.Item1 == b.Item1 && PathComparer.Equals(a.Item2, b.Item2),
+                    k => HashCode.Combine(k.Item1, PathComparer.GetHashCode(k.Item2))))
+            .Where(g => g.Count() > 1)
+            .Select(g => (g.Key.Item1, g.Key.Item2, g.ToList()));
+
+    // Moves fromRoot/folder to toRoot/folder in one rename, instead of one move per file, when the folder holds nothing
+    // but these files (no other mod's or the user's files, no links) and nothing is in the way at the destination.
+    // Returns the files that moved with it: none when the folder had to be left for the file-by-file path
+    // (which also covers the two folders being on different drives).
+    private static HashSet<ModFile> TryMoveWholeFolder(string fromRoot, string toRoot, string folder, List<ModFile> files)
+    {
+        var none = new HashSet<ModFile>();
+        if (!PathGuard.IsPlainName(folder))
+            return none;
+        var from = Path.Combine(fromRoot, folder);
+        var to = Path.Combine(toRoot, folder);
+        if (!Directory.Exists(from) || Directory.Exists(to) || File.Exists(to))
+            return none;
+
+        var expected = new Dictionary<string, ModFile>(PathComparer);
+        foreach (var file in files)
+            expected[Path.GetFullPath(PathGuard.CombineRelative(fromRoot, file.InstalledName))] = file;
+
+        var moved = new HashSet<ModFile>(ReferenceEqualityComparer.Instance);
+        if (!HoldsOnly(new DirectoryInfo(from), expected, moved) || moved.Count == 0)
+            return none;
+
+        try
+        {
+            Directory.CreateDirectory(toRoot);
+            Directory.Move(from, to);
+        }
+        catch (IOException)
+        {
+            return none;
+        }
+        return moved;
+    }
+
+    private static bool HoldsOnly(DirectoryInfo dir, Dictionary<string, ModFile> expected, HashSet<ModFile> found)
+    {
+        foreach (var entry in dir.EnumerateFileSystemInfos())
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return false;
+            if (entry is DirectoryInfo sub)
+            {
+                if (!HoldsOnly(sub, expected, found))
+                    return false;
+            }
+            else if (expected.TryGetValue(entry.FullName, out var file))
+                found.Add(file);
+            else
+                return false;
+        }
+        return true;
     }
 
     private void RemoveEmptyDisabledFolders(string filePath)
@@ -889,6 +1131,7 @@ public sealed partial class ModManager
         mod.PreviousVersion = null;
         mod.UpdateStatus = GitHubUpdateStatus.Unknown;
         DeleteRevisionFiles(current.Files);
+        Log.Info($"Rolled '{mod.Name}' ({mod.Id}) back to {previous.Tag ?? "its previous version"}.");
     }
 
     public void ConfirmVersion(string id)
@@ -945,6 +1188,7 @@ public sealed partial class ModManager
             if (!installer) TakeOutOfRunner(mod.Id, keepDisabledCopy: false);
             mod.ManagedByInstaller = false;
             Apply(next);
+            mod.UpdatedAt = DateTimeOffset.UtcNow;
         }
         catch
         {
@@ -1117,30 +1361,33 @@ public sealed partial class ModManager
 
     private string ManagedIndexPath() => Path.Combine(GetRunManagedDir(), "managed-files.txt");
 
-    private bool IsManagedTarget(string key)
+    // The index is read once per operation and written once at the end, not per file:
+    // rewriting it for every file made mods with many files slow to enable and disable.
+    private Dictionary<string, string> ReadManagedIndex()
     {
-        var index = ManagedIndexPath();
-        if (!File.Exists(index)) return false;
-        return File.ReadAllLines(index).Any(line => string.Equals(ParseIndexLine(line).key, key, StringComparison.OrdinalIgnoreCase));
+        var index = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var path = ManagedIndexPath();
+        if (File.Exists(path))
+            foreach (var line in File.ReadAllLines(path))
+            {
+                var (key, modId) = ParseIndexLine(line);
+                index.Remove(key);   // a later line for the same file wins, and moves to the end
+                index[key] = modId;
+            }
+        return index;
     }
 
-    private void MarkManagedTarget(string key, string modId)
+    private void WriteManagedIndex(Dictionary<string, string> index)
     {
-        var index = ManagedIndexPath();
-        var lines = File.Exists(index) ? File.ReadAllLines(index).ToList() : new List<string>();
-        lines.RemoveAll(line => string.Equals(ParseIndexLine(line).key, key, StringComparison.OrdinalIgnoreCase));
-        lines.Add($"{key}|{modId}");
-        File.WriteAllLines(index, lines);
+        var path = ManagedIndexPath();
+        if (index.Count > 0 || File.Exists(path))
+            File.WriteAllLines(path, index.Select(e => $"{e.Key}|{e.Value}"));
     }
 
-    private void UnmarkManagedTarget(string key)
+    private static void MarkManagedTarget(Dictionary<string, string> index, string key, string modId)
     {
-        var index = ManagedIndexPath();
-        if (!File.Exists(index)) return;
-        var lines = File.ReadAllLines(index)
-            .Where(line => !string.Equals(ParseIndexLine(line).key, key, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        File.WriteAllLines(index, lines);
+        index.Remove(key);
+        index[key] = modId;
     }
 
     private static (string key, string modId) ParseIndexLine(string line)

@@ -24,6 +24,7 @@ public partial class MainWindow
         Add("Browse", async () => await _vm.ShowBrowseAsync());
         Add("Settings", ShowSettings);
         Add("Runners", _vm.ShowRunners);
+        Add("Logs", _vm.ShowLogs);
         Add("Test animations", Demo);
         if (!_vm.IsBusy)
         {
@@ -38,7 +39,6 @@ public partial class MainWindow
     }
     private void ClosePalette()
     {
-        if (Palette.IsVisible) UiAudio.Play(UiSound.Close);
         Palette.IsVisible = false;
         Pages.Effect = null;
         FocusManager?.ClearFocus();
@@ -61,7 +61,6 @@ public partial class MainWindow
                 Query.Text = "";
                 SearchCommands();
                 Palette.IsVisible = true;
-                UiAudio.Play(UiSound.Open);
                 Pages.Effect = new BlurEffect { Radius = 5 };
                 Query.Focus();
             }

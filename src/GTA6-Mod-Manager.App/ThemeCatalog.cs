@@ -177,6 +177,9 @@ public static class ThemeService
         Solid(r, "ItemHoverBg", WithAlpha(Blend(item, accent, light ? 0.06 : 0.10), light ? 0xFF : 0xB3));
 
         Solid(r, "FlyoutBg", WithAlpha(light ? Colors.White : Blend(bg, surface, 0.6), 0xF7));
+        // Dropdown lists share the context menu panel. Fluent's ComboBox template reads this key directly,
+        // so a style cannot override it.
+        r["ComboBoxDropDownBackground"] = r["FlyoutBg"];
         Gradient(r, "InputBg", WithAlpha(light ? Colors.White : bg, light ? 0xF2 : 0xB3), WithAlpha(light ? Colors.White : bg, light ? 0xE6 : 0x99));
 
         var button = light ? Colors.White : Blend(surface, Colors.White, 0.05);
@@ -225,6 +228,19 @@ public static class ThemeService
                 new GradientStop(WithAlpha(Blend(surface, accent, light ? 0.18 : 0.34), light ? 0xF2 : 0xF0), 0),
                 new GradientStop(WithAlpha(Blend(surface, accentAlt, light ? 0.10 : 0.22), light ? 0xE6 : 0xD9), 0.55),
                 new GradientStop(WithAlpha(surface, light ? 0xD9 : 0x99), 1)
+            }
+        };
+
+        // The library table's header: the hero's accent glow, fainter, running left to right.
+        r["TableHeaderBg"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(WithAlpha(Blend(surface, accent, light ? 0.14 : 0.30), light ? 0xF2 : 0xD9), 0),
+                new GradientStop(WithAlpha(Blend(surface, accentAlt, light ? 0.08 : 0.18), light ? 0xE6 : 0xB3), 0.6),
+                new GradientStop(WithAlpha(surface, light ? 0xD9 : 0x80), 1)
             }
         };
 

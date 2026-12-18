@@ -24,7 +24,8 @@ internal abstract class AudioOutput : IDisposable
     }
 
     // Linux: feeds raw samples to a sound server client. pacat is part of PulseAudio's utilities and also
-    // works with pipewire-pulse.
+    // works with pipewire-pulse. No event or notification role: desktops mute those with "System sounds",
+    // and these are the app's own sounds, turned on in its settings.
     private sealed class PipeOutput(Process process) : AudioOutput
     {
         private readonly Stream _input = process.StandardInput.BaseStream;
@@ -35,8 +36,8 @@ internal abstract class AudioOutput : IDisposable
             (string File, string Args)[] players =
             [
                 ("/usr/bin/pacat", $"--playback --raw --format=s16le --rate={Rate} --channels=2 --latency-msec=25 " +
-                                   "--client-name=\"GTA6 Mod Manager\" --stream-name=\"UI sounds\" --property=media.role=event"),
-                ("/usr/bin/pw-cat", $"--playback --raw --format=s16 --rate={Rate} --channels=2 --latency=25ms --media-role=Notification -"),
+                                   "--client-name=\"GTA6 Mod Manager\" --stream-name=\"UI sounds\""),
+                ("/usr/bin/pw-cat", $"--playback --raw --format=s16 --rate={Rate} --channels=2 --latency=25ms -"),
                 ("/usr/bin/aplay", $"-q -t raw -f S16_LE -r {Rate} -c 2 --buffer-time=40000 -")
             ];
             foreach (var (file, args) in players)

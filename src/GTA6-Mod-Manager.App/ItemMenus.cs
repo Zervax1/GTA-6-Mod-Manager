@@ -59,8 +59,6 @@ public partial class MainWindow
         menu.Add("Rename runner…", () => OpenRunner(profile, true), "IconPencil");
         menu.Folder("Open runner folder", profile.RunnerDirectory);
         menu.Copy("Copy runner path", profile.RunnerDirectory);
-        if (profile.IsActive)
-            menu.Add("Export mod list…", () => OnExportList(null, new()), "IconFile");
         if (profile.IsCustom)
         {
             menu.Separator();
@@ -107,9 +105,6 @@ public partial class MainWindow
             menu.Add("Enable all in tab", () => _vm.EnableAllCommand.Execute(null), enabled: !_vm.IsBusy && _vm.AllModsEnabled != true);
             menu.Add("Disable all in tab", () => _vm.DisableAllCommand.Execute(null), enabled: !_vm.IsBusy && _vm.AllModsEnabled != false);
         }
-        menu.Separator();
-        menu.Add("Import mod list…", () => OnImportList(null, new()), enabled: !_vm.IsBusy);
-        menu.Add("Export mod list…", () => OnExportList(null, new()), enabled: !_vm.IsBusy);
         menu.Show(e);
     }
 

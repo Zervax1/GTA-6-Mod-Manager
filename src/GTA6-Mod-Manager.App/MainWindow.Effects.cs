@@ -75,7 +75,6 @@ public partial class MainWindow
         Fx.Toast = message;
         Fx.Error = error;
         Fx.ToastEnd = Fx.Time + 3;
-        UiAudio.Play(error ? UiSound.Error : UiSound.Success);
     }
     internal void Demo()
     {
@@ -88,11 +87,6 @@ public partial class MainWindow
         Fx.Play("burst", target, .8, 1.35);
         Fx.Play("check", target, 1, 1.35);
         Fx.Play("remove", new Rect(80, target.Y, Bounds.Width - 160, 32), .65, 2.15);
-        // Effect delays run on the effects clock, which follows Animation speed.
-        UiAudio.Play(UiSound.Scan, .15 / Motion.Rate);
-        UiAudio.Play(UiSound.On, .65 / Motion.Rate);
-        UiAudio.Play(UiSound.Installed, 1.35 / Motion.Rate);
-        UiAudio.Play(UiSound.Remove, 2.15 / Motion.Rate);
         Notify(Motion.Particles ? "Effects preview" : "Preview · particles off");
     }
 
@@ -102,9 +96,6 @@ public partial class MainWindow
     {
         _vm.Activity += kind =>
         {
-            if (kind == "update") UiAudio.Play(UiSound.Update);
-            if (kind == "scan") UiAudio.Play(UiSound.Scan);
-            if (kind == "installed") UiAudio.Play(UiSound.Installed);
             if (kind == "update") Dispatcher.UIThread.Post(() =>
             {
                 foreach (var icon in ModItems.GetVisualDescendants().OfType<Button>().Where(x => x.IsEffectivelyVisible && x.Classes.Contains("update-icon")))
@@ -128,9 +119,7 @@ public partial class MainWindow
         };
         _vm.RowEffect += (mod, kind) =>
         {
-            var row = ModItems.GetVisualDescendants().OfType<Border>().FirstOrDefault(x => x.Classes.Contains("mod-row") && x.DataContext == mod);
-            // On and off already sounded on the check box press. Bulk toggles would only stack.
-            if (kind == "remove") UiAudio.Play(UiSound.Remove);
+            var row = ModItems.ContainerFromItem(mod)?.GetVisualDescendants().OfType<Border>().FirstOrDefault(x => x.Classes.Contains("mod-row"));
             if (row != null) Fx.Play(kind, Area(row), .62);
         };
         _vm.PropertyChanged += (_, e) =>
@@ -154,7 +143,6 @@ public partial class MainWindow
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             var drop = Zip(e) != null;
-            if (drop && !Fx.Drop) UiAudio.Play(UiSound.Lift);
             Fx.Drop = drop;
             e.DragEffects = Fx.Drop ? DragDropEffects.Copy : DragDropEffects.None;
             Fx.InvalidateVisual();
@@ -167,7 +155,6 @@ public partial class MainWindow
             Fx.InvalidateVisual();
             e.Handled = true;
             if (Zip(e) is not { } path) return;
-            UiAudio.Play(UiSound.Drop);
             try { await InstallLocalAsync([path]); }
             catch (Exception ex) { Notify(ex.Message, true); }
         });
@@ -185,10 +172,6 @@ public partial class MainWindow
         var before = grid.Tag is int value ? value : 0;
         grid.Tag = count;
         if (!_glowReady || !grid.IsEffectivelyVisible) return;
-        // A mechanical counter: one tick per step (at most five), rising for up and falling for down.
-        var steps = Math.Min(Math.Abs(count - before), 5);
-        for (var i = 0; i < steps; i++)
-            UiAudio.Play(UiSound.Count, i * .04 / Motion.Rate, Math.Pow(count > before ? 1.06 : .94, i));
         var current = (TextBlock)grid.Children[0];
         var old = (TextBlock)grid.Children[1];
         old.Text = before.ToString();
@@ -216,10 +199,12 @@ public partial class MainWindow
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || e.Source is not Visual v) return;
         var button = v as Button ?? v.FindAncestorOfType<Button>();
         var box = v as CheckBox ?? v.FindAncestorOfType<CheckBox>();
-        if (button == null && box == null) return;
-        if (box != null) UiAudio.Play(box.IsChecked == true ? UiSound.Off : UiSound.On);
-        else if (button?.Command == _vm.TogglePinCommand) UiAudio.Play(UiSound.Snap);
-        else UiAudio.Play(UiSound.Tick);
+        if (button == null && box == null)
+        {
+            if (v.GetSelfAndVisualAncestors().OfType<Control>().Any(x => x.Classes.Contains("runner-card"))) UiAudio.Play(UiSound.Tick);
+            return;
+        }
+        UiAudio.Play(UiSound.Tick);
         if (box != null)
         {
             Bounce(box, 6);
@@ -236,7 +221,6 @@ public partial class MainWindow
             if (old == null) continue;
             var r = Area(button);
             var start = Area(old).Center.X;
-            if (old != button) UiAudio.Play(start < r.Center.X ? UiSound.Whoosh : UiSound.WhooshBack);
             Fx.Play(start < r.Center.X ? "tab" : "back", new Rect(Math.Min(start, r.Center.X), r.Bottom - 3, Math.Abs(r.Center.X - start), 1), .32);
         }
     }

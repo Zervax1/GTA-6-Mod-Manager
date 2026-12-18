@@ -120,6 +120,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
     [NotifyPropertyChangedFor(nameof(IsRunnersVisible))]
     [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
+    [NotifyPropertyChangedFor(nameof(IsLogsVisible))]
     private bool _isBrowsing;
 
     [ObservableProperty]
@@ -131,6 +132,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
     [NotifyPropertyChangedFor(nameof(IsRunnersVisible))]
     [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
+    [NotifyPropertyChangedFor(nameof(IsLogsVisible))]
     private bool _isSettings;
 
     [ObservableProperty]
@@ -142,7 +144,23 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(BrowseOpacity))]
     [NotifyPropertyChangedFor(nameof(SettingsOpacity))]
     [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
+    [NotifyPropertyChangedFor(nameof(IsLogsVisible))]
     private bool _isRunners;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLibraryVisible))]
+    [NotifyPropertyChangedFor(nameof(IsMyModsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsRunnersVisible))]
+    [NotifyPropertyChangedFor(nameof(IsLogsVisible))]
+    [NotifyPropertyChangedFor(nameof(LibraryOpacity))]
+    [NotifyPropertyChangedFor(nameof(RunnersOpacity))]
+    private bool _isLogs;
+
+    // The Logs tab: the manager's log and every runner session.
+    // Made on first use, so the designer-only view models don't start its timer.
+    public LogsViewModel Logs => _logs ??= new();
+    private LogsViewModel? _logs;
+    public bool IsLogsVisible => IsLogs && !IsBrowsing && !IsSettings;
 
     public MainWindowViewModel()
     {
@@ -177,8 +195,8 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IsModsTab => SelectedLocation == ModLocation.Mods;
     public bool IsPluginsTab => SelectedLocation == ModLocation.Plugins;
     public bool IsScriptsTab => SelectedLocation == ModLocation.Scripts;
-    public bool IsLibraryVisible => !IsBrowsing && !IsSettings && !IsRunners;
-    public bool IsRunnersVisible => IsRunners && !IsBrowsing && !IsSettings;
+    public bool IsLibraryVisible => !IsBrowsing && !IsSettings && !IsRunners && !IsLogs;
+    public bool IsRunnersVisible => IsRunners && !IsBrowsing && !IsSettings && !IsLogs;
     public double RunnersOpacity => IsRunnersVisible ? 1 : 0;
 
     // The runner that is selected: the one every tab shows and works on. Changing it anywhere (the chips on My Mods, the box on
@@ -186,6 +204,19 @@ public partial class MainWindowViewModel : ObservableObject
     // The saved path of the runner's exe, by runner id (each runner keeps its own).
     public string GetRunnerExePath(string id) => _manager.GetProfile(id).RunnerExePath ?? string.Empty;
 
+
+    public bool GetRunnerExeCustom(string id) => _manager.GetProfile(id).RunnerExeCustom;
+    public bool GetUseLauncher(string id) => _manager.GetProfile(id).UseLauncher;
+
+    // Known runners: start their launcher, or the game exe. The exe (and a Proton command still written for the old exe)
+    // follows unless the user set their own.
+    public async Task SetUseLauncherAsync(string id, bool useLauncher)
+    {
+        _manager.SetUseLauncher(id, useLauncher);
+        await _manager.SaveAsync();
+        SyncRunnerCards();
+        NotifyActiveRunnerErrors();
+    }
 
     public async Task SetRunnerExePathAsync(string id, string? path)
     {
@@ -203,6 +234,132 @@ public partial class MainWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ActiveRunnerErrorText));
         OnPropertyChanged(nameof(ActiveRunnerHasErrors));
+        OnPropertyChanged(nameof(PlayTip));
+        OnPropertyChanged(nameof(PlayProblem));
+        OnPropertyChanged(nameof(HasPlayProblem));
+        OnPropertyChanged(nameof(CanPressPlay));
+    }
+
+    // Why the selected runner can't be played (a required setting missing, the exe gone...), or null. The Play button is
+    // then greyed out with a red exclamation beside it that says why. A running game can always be stopped.
+    public string? PlayProblem => IsGameRunning ? null : RunnerLauncher.Problem(_manager.ActiveProfile);
+    public bool HasPlayProblem => PlayProblem is not null;
+    public bool CanPressPlay => !IsStoppingGame && !HasPlayProblem;
+
+    // The Play button: starts the selected runner (its exe on Windows, its Proton command on Linux). When the runner can't
+    // be started the button stays clickable and says why, in its tooltip and in the status bar.
+    public string PlayTip => IsGameRunning
+        ? $"Stop {_manager.ActiveProfile.Name}"
+        : RunnerLauncher.Problem(_manager.ActiveProfile) ?? $"Play {_manager.ActiveProfile.Name}";
+
+    public string PlayLabel => IsGameRunning ? "STOP" : "PLAY";
+
+    // Whether the selected runner's game is running (a session Play started, or its exe found among the processes):
+    // the Play button then stops it.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlayTip))]
+    [NotifyPropertyChangedFor(nameof(PlayLabel))]
+    [NotifyPropertyChangedFor(nameof(PlayProblem))]
+    [NotifyPropertyChangedFor(nameof(HasPlayProblem))]
+    [NotifyPropertyChangedFor(nameof(CanPressPlay))]
+    private bool _isGameRunning;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPressPlay))]
+    private bool _isStoppingGame;
+
+    private readonly DispatcherTimer _gameWatch = new() { Interval = TimeSpan.FromSeconds(2) };
+    private bool _checkingGame;
+
+    // Called once by the main window: looks every 2 seconds, and at once when a session starts or ends.
+    public void StartGameWatch()
+    {
+        _gameWatch.Tick += (_, _) => CheckGameRunning();
+        _gameWatch.Start();
+        RunnerSessions.Started += _ => Dispatcher.UIThread.Post(CheckGameRunning);
+        RunnerSessions.Ended += session => Dispatcher.UIThread.Post(() =>
+        {
+            CheckGameRunning();
+            // A non-zero exit nobody asked for (closing the game normally, Alt+F4 included, exits with 0; Stop is marked).
+            if (session.State != RunnerSessionState.Failed)
+                return;
+            var code = session.Info.ExitCode is { } c ? RunnerSessions.DescribeExitCode(c) : "unknown";
+            SetStatus($"{session.Info.RunnerName} stopped with an error (exit code {code}). Its output is on the Logs tab.", "error");
+            GameCrashed?.Invoke(session);
+        });
+        CheckGameRunning();
+    }
+
+    // Raised on the UI thread when a game ends with an error code it wasn't stopped with.
+    public event Action<RunnerSession>? GameCrashed;
+
+    // Looking through the processes is done off the UI thread.
+    private async void CheckGameRunning()
+    {
+        if (_checkingGame)
+            return;
+        _checkingGame = true;
+        try
+        {
+            var profile = _manager.ActiveProfile;
+            var running = await Task.Run(() => RunnerProcesses.IsRunning(profile));
+            if (ReferenceEquals(profile, _manager.ActiveProfile) && !IsStoppingGame)
+                IsGameRunning = running;
+            NotifyActiveRunnerErrors();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"Could not check whether the game is running: {ex.Message}");
+        }
+        finally
+        {
+            _checkingGame = false;
+        }
+    }
+
+    partial void OnActiveProfileIdChanged(string value)
+    {
+        IsGameRunning = false;
+        NotifyActiveRunnerErrors();
+        CheckGameRunning();
+    }
+
+    // Asks the selected runner's game to close, and kills it if it hasn't after a few seconds.
+    public async Task StopGameAsync()
+    {
+        var profile = _manager.ActiveProfile;
+        IsStoppingGame = true;
+        SetStatus($"Stopping {profile.Name}.", "info", toast: false);
+        try
+        {
+            var killed = await RunnerProcesses.StopAsync(profile);
+            SetStatus(killed > 0 ? $"{profile.Name} didn't close by itself, so it was ended." : $"{profile.Name} closed.", killed > 0 ? "warning" : "success");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not stop {profile.Name}: {ex.Message}", "error");
+        }
+        finally
+        {
+            IsStoppingGame = false;
+            CheckGameRunning();
+        }
+    }
+
+    [RelayCommand]
+    private void Play()
+    {
+        var profile = _manager.ActiveProfile;
+        try
+        {
+            RunnerSessions.Start(profile);
+            IsGameRunning = true;
+            SetStatus($"Starting {profile.Name}. Its output is on the Logs tab.", "success");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not start {profile.Name}: {ex.Message}", "error");
+        }
     }
 
     // The Runners tab: one card per runner in the order they were made, then the "+" card. The cards are kept between
@@ -253,6 +410,14 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var p = _manager.Config.Profiles.First(x => x.Id == id);
         return (p.ProtonPath, p.ProtonCommand, p.ProtonEnvironment);
+    }
+
+    public bool GetProtonDebugLog(string id) => _manager.GetProfile(id).ProtonDebugLog;
+
+    public async Task SetProtonDebugLogAsync(string id, bool on)
+    {
+        _manager.SetProtonDebugLog(id, on);
+        await _manager.SaveAsync();
     }
 
     public async Task SetProtonAsync(string id, string? protonPath, string? command, string? environment)
@@ -1015,8 +1180,6 @@ public partial class MainWindowViewModel : ObservableObject
     public InstallPreview PreviewInstall(IReadOnlyList<InstallSelection> files, string? replacing, string? version) =>
         _manager.PreviewInstall(files.Select(f => (f.Location, f.InstalledFileName)).ToList(), replacing, version);
 
-    public SharedModList ShareActiveProfile() => SharedModList.FromProfile(_manager.ActiveProfile);
-
     public async Task AddLocalFilesAsync(InstallRequest request, bool enable = true)
     {
         try
@@ -1349,6 +1512,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         IsSettings = false;
         IsRunners = false;
+        IsLogs = false;
         IsBrowsing = !IsBrowsing;
         if (IsBrowsing)
         {
@@ -1361,6 +1525,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         IsSettings = false;
         IsRunners = false;
+        IsLogs = false;
         if (!IsBrowsing)
         {
             IsBrowsing = true;
@@ -1374,19 +1539,30 @@ public partial class MainWindowViewModel : ObservableObject
         IsSettings = false;
         IsBrowsing = false;
         IsRunners = false;
+        IsLogs = false;
     }
 
     public void ShowRunners()
     {
         IsSettings = false;
         IsBrowsing = false;
+        IsLogs = false;
         IsRunners = true;
+    }
+
+    public void ShowLogs()
+    {
+        IsSettings = false;
+        IsBrowsing = false;
+        IsRunners = false;
+        IsLogs = true;
     }
 
     public void ShowSettings()
     {
         IsBrowsing = false;
         IsRunners = false;
+        IsLogs = false;
         IsSettings = true;
     }
 
@@ -1414,10 +1590,10 @@ public partial class MainWindowViewModel : ObservableObject
             else
                 _manager.EnableMod(mod.Id);
 
-            await _manager.SaveAsync();
             RowEffect?.Invoke(mod, mod.Enabled ? "off" : "on");
-            Refresh();
-            SetStatus(mod.Enabled ? $"Disabled '{mod.Name}'." : $"Enabled '{mod.Name}' in {_manager.TargetDirectoryDisplay(mod.Location)}.", "success");
+            RefreshModRows([mod.Id]);
+            SetStatus(mod.Enabled ? $"Disabled '{mod.Name}'." : $"Enabled '{mod.Name}' in {_manager.TargetDirectoryDisplay(mod.Location)}.", "success", toast: false);
+            await _manager.SaveAsync();   // the row updates before the config is written
         }
         catch (Exception ex)
         {
@@ -1460,27 +1636,31 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         var errors = 0;
+        var changed = new List<string>();
         foreach (var mod in _manager.ListMods().Where(m => !m.Enabled && !m.ManagedByInstaller && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
         {
+            changed.Add(mod.Id);
             try { _manager.EnableMod(mod.Id); }
             catch { errors++; }
         }
+        RefreshModRows(changed);
+        SetStatus(errors == 0 ? "All enabled." : $"Enabled with {errors} error(s).", errors == 0 ? "success" : "error", toast: errors > 0);
         await _manager.SaveAsync();
-        Refresh();
-        SetStatus(errors == 0 ? "All enabled." : $"Enabled with {errors} error(s).", errors == 0 ? "success" : "error");
     }
 
     [RelayCommand]
     private async Task DisableAllAsync()
     {
+        var changed = new List<string>();
         foreach (var mod in _manager.ListMods().Where(m => m.Enabled && !m.ManagedByInstaller && ModManager.IncludesLocation(m, SelectedLocation)).ToList())
         {
+            changed.Add(mod.Id);
             try { _manager.DisableMod(mod.Id); }
             catch { /* ignore */ }
         }
+        RefreshModRows(changed);
+        SetStatus("All disabled.", "success", toast: false);
         await _manager.SaveAsync();
-        Refresh();
-        SetStatus("All disabled.", "success");
     }
 
     // GitHub-linked mods in this profile, and how many distinct repositories they come from.
@@ -1827,15 +2007,148 @@ public partial class MainWindowViewModel : ObservableObject
 
         var targetDir = IsRunnerConfigured ? _manager.TargetDirectoryDisplay(SelectedLocation) : null;
 
-        var search = LibrarySearchText.Trim();
         Mods.Clear();
-        foreach (var entry in all.Where(m => ModManager.IncludesLocation(m, SelectedLocation) && (search.Length == 0 || MatchesSearch(m, search))))
-            Mods.Add(new ModItemViewModel(entry, targetDir, _expandedModIds.Contains(entry.Id), SelectedLocation,
-                location => IsRunnerConfigured ? _manager.TargetDirectoryDisplay(location) : null));
+        foreach (var entry in VisibleMods(all))
+            Mods.Add(CreateModRow(entry, targetDir, _expandedModIds.Contains(entry.Id)));
 
         OnPropertyChanged(nameof(HasMods));
         OnPropertyChanged(nameof(HasNoMods));
+        UpdateToggleAll(all);
+    }
 
+    private IEnumerable<ModEntry> VisibleMods(IReadOnlyList<ModEntry> all)
+    {
+        var search = LibrarySearchText.Trim();
+        return Sorted(all.Where(m => ModManager.IncludesLocation(m, SelectedLocation) && (search.Length == 0 || MatchesSearch(m, search))));
+    }
+
+    // The library table's columns that sort. Each starts in its natural order (enabled first, A to Z, highest version first,
+    // up to date first, newest first); clicking the same header again reverses it. Ties always fall back to the name, A to Z.
+    public static readonly string[] SortColumns = ["Enabled", "Name", "Version", "Status", "Updated"];
+
+    private string SortColumn => SortColumns.Contains(_manager.Config.LibrarySort) ? _manager.Config.LibrarySort : "Name";
+    public bool SortReversed => _manager.Config.LibrarySortDescending;
+    public bool IsSortEnabled => SortColumn == "Enabled";
+    public bool IsSortName => SortColumn == "Name";
+    public bool IsSortVersion => SortColumn == "Version";
+    public bool IsSortStatus => SortColumn == "Status";
+    public bool IsSortUpdated => SortColumn == "Updated";
+
+    private IEnumerable<ModEntry> Sorted(IEnumerable<ModEntry> mods)
+    {
+        var reversed = SortReversed;
+        var byName = StringComparer.OrdinalIgnoreCase;
+        IOrderedEnumerable<ModEntry> ordered = SortColumn switch
+        {
+            "Enabled" => reversed ? mods.OrderBy(m => m.Enabled) : mods.OrderByDescending(m => m.Enabled),
+            // Mods without a version stay at the bottom either way.
+            "Version" => reversed
+                ? mods.OrderBy(m => string.IsNullOrWhiteSpace(m.DownloadedTag)).ThenBy(m => m.DownloadedTag, VersionComparer.Instance)
+                : mods.OrderBy(m => string.IsNullOrWhiteSpace(m.DownloadedTag)).ThenByDescending(m => m.DownloadedTag, VersionComparer.Instance),
+            "Status" => reversed ? mods.OrderByDescending(StatusRank) : mods.OrderBy(StatusRank),
+            "Updated" => reversed ? mods.OrderBy(m => m.LastUpdatedAt) : mods.OrderByDescending(m => m.LastUpdatedAt),
+            _ => reversed ? mods.OrderByDescending(m => m.Name, byName) : mods.OrderBy(m => m.Name, byName),
+        };
+        return SortColumn == "Name" ? ordered.ThenBy(m => m.Id) : ordered.ThenBy(m => m.Name, byName).ThenBy(m => m.Id);
+    }
+
+    // Compares version tags by their numbers, so v1.10 comes after v1.9: digits as numbers, anything else as text.
+    private sealed class VersionComparer : IComparer<string?>
+    {
+        public static readonly VersionComparer Instance = new();
+
+        public int Compare(string? a, string? b)
+        {
+            a = a?.Trim().TrimStart('v', 'V') ?? "";
+            b = b?.Trim().TrimStart('v', 'V') ?? "";
+            int i = 0, j = 0;
+            while (i < a.Length && j < b.Length)
+            {
+                if (char.IsDigit(a[i]) && char.IsDigit(b[j]))
+                {
+                    var si = i; while (i < a.Length && char.IsDigit(a[i])) i++;
+                    var sj = j; while (j < b.Length && char.IsDigit(b[j])) j++;
+                    var na = a[si..i].TrimStart('0');
+                    var nb = b[sj..j].TrimStart('0');
+                    var byNumber = na.Length != nb.Length ? na.Length.CompareTo(nb.Length) : string.CompareOrdinal(na, nb);
+                    if (byNumber != 0) return byNumber;
+                }
+                else
+                {
+                    var byChar = char.ToLowerInvariant(a[i]).CompareTo(char.ToLowerInvariant(b[j]));
+                    if (byChar != 0) return byChar;
+                    i++; j++;
+                }
+            }
+            return (a.Length - i).CompareTo(b.Length - j);
+        }
+    }
+
+    // Up to date, pinned, update available, check failed, not checked yet, not linked to a repository.
+    private static int StatusRank(ModEntry mod) =>
+        !mod.HasGitHubLink ? 5
+        : mod.VersionPinned ? 1
+        : mod.UpdateStatus switch
+        {
+            GitHubUpdateStatus.UpToDate or GitHubUpdateStatus.OlderThanDownloaded => 0,
+            GitHubUpdateStatus.UpdateAvailable => 2,
+            GitHubUpdateStatus.Error => 3,
+            _ => 4
+        };
+
+    [RelayCommand]
+    private async Task SortByAsync(string? column)
+    {
+        if (column is null || !SortColumns.Contains(column))
+            return;
+        _manager.SetLibrarySort(column, column == SortColumn && !SortReversed);
+        foreach (var name in new[] { nameof(SortReversed), nameof(IsSortEnabled), nameof(IsSortName), nameof(IsSortVersion), nameof(IsSortStatus), nameof(IsSortUpdated) })
+            OnPropertyChanged(name);
+        RefreshModRows([]);   // moves the rows into the new order without recreating them
+        await _manager.SaveAsync();
+    }
+
+    private ModItemViewModel CreateModRow(ModEntry entry, string? targetDir, bool expanded) =>
+        new(entry, targetDir, expanded, SelectedLocation,
+            location => IsRunnerConfigured ? _manager.TargetDirectoryDisplay(location) : null);
+
+    // For enable/disable: rebuilds only the rows of the mods that changed and moves the others into place,
+    // instead of recreating every row (and the runner list) the way Refresh does.
+    private void RefreshModRows(IEnumerable<string> changedIds)
+    {
+        var all = _manager.ListMods();
+        var wanted = VisibleMods(all).ToList();
+        var shown = new HashSet<string>(Mods.Select(m => m.Id), StringComparer.OrdinalIgnoreCase);
+        if (wanted.Count != Mods.Count || !wanted.All(e => shown.Contains(e.Id)))
+        {
+            RebuildModList(all);
+            return;
+        }
+
+        var changed = new HashSet<string>(changedIds, StringComparer.OrdinalIgnoreCase);
+        var targetDir = IsRunnerConfigured ? _manager.TargetDirectoryDisplay(SelectedLocation) : null;
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var entry = wanted[i];
+            var current = i;
+            while (!string.Equals(Mods[current].Id, entry.Id, StringComparison.OrdinalIgnoreCase))
+                current++;
+
+            if (changed.Contains(entry.Id))
+            {
+                var expanded = Mods[current].IsExpanded;
+                Mods.RemoveAt(current);
+                Mods.Insert(i, CreateModRow(entry, targetDir, expanded));
+            }
+            else if (current != i)
+                Mods.Move(current, i);
+        }
+
+        UpdateToggleAll(all);
+    }
+
+    private void UpdateToggleAll(IReadOnlyList<ModEntry> all)
+    {
         // The header checkbox covers the whole tab (not just search results), like Enable/Disable All.
         var toggleable = all.Where(m => !m.ManagedByInstaller && ModManager.IncludesLocation(m, SelectedLocation)).ToList();
         CanToggleAll = toggleable.Count > 0;
@@ -1855,7 +2168,8 @@ public partial class MainWindowViewModel : ObservableObject
     public string AllModsTip => AllModsEnabled == true ? "Disable all" : AllModsEnabled == null ? "Some are on: click to disable all" : "Enable all";
 
     // Every message the status bar shows is also logged, so the log reads as a history of what happened.
-    private void SetStatus(string message, string kind)
+    // toast: false keeps the message in the status bar only (routine results like enabling a mod).
+    private void SetStatus(string message, string kind, bool toast = true)
     {
         if (kind == "error")
             Log.Warn($"Status: {message}");
@@ -1864,6 +2178,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         StatusMessage = message;
         StatusKind = kind;
-        Notice?.Invoke(message, kind);
+        if (toast)
+            Notice?.Invoke(message, kind);
     }
 }

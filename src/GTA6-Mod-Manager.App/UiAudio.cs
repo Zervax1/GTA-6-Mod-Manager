@@ -1,8 +1,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Gta6ModManager.App;
 
@@ -14,6 +18,7 @@ internal static class UiAudio
     private const int Chunk = Rate / 200;    // 5 ms per write
     private const int Lead = Rate * 35 / 1000; // how far ahead of the clock the mixer stays
     private const int MaxVoices = 16;
+    private const double MaxGain = .5; // 100% volume: -6 dB, so the top of the slider is not jarring
 
     private sealed class Voice
     {
@@ -33,47 +38,32 @@ internal static class UiAudio
     private static Thread? _thread;
     private static int _failures;
 
-    private static bool IsExtra(UiSound s) => s >= UiSound.Whoosh;
-
-    // Minimum gap between two plays of a sound, so fast clicking and bulk changes stay tidy.
-    private static double Cooldown(UiSound s) => s switch
-    {
-        UiSound.Count => .025,
-        UiSound.Tick => .035,
-        UiSound.On or UiSound.Off or UiSound.Snap => .045,
-        UiSound.Whoosh or UiSound.WhooshBack => .12,
-        UiSound.Success or UiSound.Error or UiSound.Scan => .2,
-        UiSound.Installed or UiSound.Update or UiSound.Startup => .3,
-        _ => .06
-    };
+    // Minimum gap between two plays of a sound, so fast clicking stays tidy.
+    private static double Cooldown(UiSound s) => s == UiSound.Hover ? .045 : .035;
 
     // Plays sound after delay seconds. pitch shifts it (1 = as made).
     public static void Play(UiSound sound, double delay = 0, double pitch = 1)
     {
         var o = Motion.Options;
-        if (!o.Sound || o.Volume <= 0 || IsExtra(sound) && !o.ExtraSounds) return;
-        // Clicks only happen in a focused window. These come from background work, so stay quiet unless the
-        // user is looking. Installs, updates and errors always play.
-        if (sound is UiSound.Success or UiSound.Scan or UiSound.Count && !AppFocused()) return;
+        if (!o.Sound || o.Volume <= 0) return;
+        // Hovering over a window in the background makes no sound.
+        if (sound == UiSound.Hover && !AppFocused()) return;
         var data = Clip(sound);
         if (data.Length == 0) return;
         var now = Stopwatch.GetTimestamp() + (long)(delay * Stopwatch.Frequency);
         lock (Gate)
         {
             if (Last.TryGetValue(sound, out var last) && Math.Abs(now - last) < Cooldown(sound) * Stopwatch.Frequency) return;
-            // The install and update chimes already end on a confirmation: a success ping on top is clutter.
-            if (sound == UiSound.Success && new[] { UiSound.Installed, UiSound.Update }.Any(x =>
-                    Last.TryGetValue(x, out var t) && Math.Abs(now - t) < .9 * Stopwatch.Frequency)) return;
             Last[sound] = now;
             if (Voices.Count >= MaxVoices) Voices.RemoveAt(0);
             // A little variation in pitch and level so repeated sounds never sound mechanical.
-            var spread = sound is UiSound.Tick or UiSound.On or UiSound.Off or UiSound.Snap or UiSound.Count or UiSound.Remove or UiSound.Drop ? .03 : .008;
+            const double spread = .03;
             var volume = Math.Clamp(o.Volume, 0, 100) / 100d;
             Voices.Add(new Voice
             {
                 Data = data,
                 Step = pitch * (1 + (Jitter.NextDouble() * 2 - 1) * spread),
-                Gain = (float)(volume * volume * (1 + (Jitter.NextDouble() * 2 - 1) * .06)),
+                Gain = (float)(MaxGain * volume * volume * (1 + (Jitter.NextDouble() * 2 - 1) * .06)),
                 Wait = (int)(Math.Max(0, delay) * Rate)
             });
         }
@@ -83,6 +73,35 @@ internal static class UiAudio
             _thread.Start();
         }
         Wake.Set();
+    }
+
+    private static Control? _hovered;
+
+    // Things that can be clicked. Runner cards are plain borders that react to taps.
+    private static bool Clickable(Control c) =>
+        c is Button or ComboBox or ComboBoxItem or ListBoxItem or MenuItem or TabItem || c.Classes.Contains("runner-card");
+
+    // Hover sounds for every window and popup (context menus and dropdown lists open in their own top level),
+    // and click sounds for dialogs and popups. MainWindow plays its own clicks, with its pin and mod-toggle rules.
+    public static void HookWindows()
+    {
+        InputElement.PointerMovedEvent.AddClassHandler<TopLevel>((_, e) =>
+        {
+            var target = (e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<Control>().FirstOrDefault(Clickable);
+            if (target is { IsEffectivelyEnabled: false }) target = null;
+            if (target == _hovered) return;
+            _hovered = target;
+            if (target != null) Play(UiSound.Hover);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        InputElement.PointerExitedEvent.AddClassHandler<TopLevel>((_, _) => _hovered = null);
+        InputElement.PointerPressedEvent.AddClassHandler<TopLevel>(PlayClick, RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    private static void PlayClick(TopLevel top, PointerPressedEventArgs e)
+    {
+        if (top is MainWindow || e.Source is not Visual v) return;
+        if (v is CheckBox || v.FindAncestorOfType<CheckBox>() != null || v.GetSelfAndVisualAncestors().OfType<Control>().Any(Clickable))
+            Play(UiSound.Tick);
     }
 
     // Makes every sound for the current theme and speed in the background, so the first play of a long one

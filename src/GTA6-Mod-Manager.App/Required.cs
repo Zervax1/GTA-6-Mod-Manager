@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Rendering.Composition;
 using Avalonia.VisualTree;
@@ -70,6 +71,10 @@ public static class Required
     // selection (RefreshAll), because "selected" is just a style class.
     private static void Hook(Control c)
     {
+        // Checked again once it is on screen: the first check ran while the form was still being built, before any
+        // choice (a selected toggle, a filled-in box) was applied, and must not leave a stale error behind.
+        c.Loaded -= OnLoaded;
+        c.Loaded += OnLoaded;
         if (c is TextBox box)
         {
             box.TextChanged -= OnTextChanged;
@@ -84,6 +89,12 @@ public static class Required
             combo.DropDownClosed -= OnDropDownClosed;
             combo.DropDownClosed += OnDropDownClosed;
         }
+    }
+
+    private static void OnLoaded(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control c)
+            Refresh(c);
     }
 
     // The user has been in the field and left it: from now on an empty one shows its error.
@@ -116,7 +127,8 @@ public static class Required
         TextBox box => string.IsNullOrWhiteSpace(box.Text),
         ComboBox combo => combo.SelectedItem is null,
         Button button => !button.Classes.Contains("selected"),
-        Panel panel => !panel.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("selected")),
+        Panel panel => !panel.GetLogicalDescendants().OfType<Button>().Concat(panel.GetVisualDescendants().OfType<Button>())
+            .Any(b => b.Classes.Contains("selected")),
         _ => false
     };
 
@@ -127,15 +139,25 @@ public static class Required
     // Re-checks every required control under a root (after selections or visibility changed).
     public static void RefreshAll(Visual root)
     {
-        foreach (var c in root.GetVisualDescendants().OfType<Control>().Where(GetIsRequired))
+        foreach (var c in RequiredUnder(root))
             Refresh(c);
+    }
+
+    // The visual tree only holds a UserControl's content once it has been laid out; the logical tree has it as soon as
+    // the XAML is loaded. Both are walked, so a check during setup reaches every field.
+    private static IEnumerable<Control> RequiredUnder(Visual root)
+    {
+        var all = root.GetVisualDescendants().OfType<Control>();
+        if (root is ILogical logical)
+            all = all.Concat(logical.GetLogicalDescendants().OfType<Control>());
+        return all.Where(GetIsRequired).Distinct();
     }
 
     // Checks every required control under the root, shakes the ones in error, and returns true when none is.
     public static bool Validate(Visual root)
     {
         var failed = new List<Control>();
-        foreach (var c in root.GetVisualDescendants().OfType<Control>().Where(GetIsRequired))
+        foreach (var c in RequiredUnder(root))
         {
             SetIsQuiet(c, false);   // trying to save shows every error
             Refresh(c);

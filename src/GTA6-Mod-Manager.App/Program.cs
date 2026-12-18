@@ -8,6 +8,9 @@ namespace Gta6ModManager.App;
 
 internal static class Program
 {
+    // When this run of the app began (shown on the Logs tab).
+    public static readonly DateTime StartedAt = DateTime.Now;
+
     [STAThread]
     public static void Main(string[] args)
     {

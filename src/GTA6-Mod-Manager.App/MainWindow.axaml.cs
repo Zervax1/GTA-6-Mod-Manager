@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     public MainWindowViewModel ViewModel => _vm;
     private bool _hintedTray;
 
-    private TextBox ActiveSearchBox => _vm.IsBrowsing ? BrowseSearchBox : LibrarySearchBox;
+    private TextBox ActiveSearchBox => _vm.IsBrowsing ? BrowseSearchBox : _vm.IsLogsVisible ? LogsPage.SearchBox : LibrarySearchBox;
 
     private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -63,6 +63,46 @@ public partial class MainWindow : Window
     private void OnMyModsTabClick(object? sender, RoutedEventArgs e) => _vm.ShowMyMods();
 
     private void OnRunnersTabClick(object? sender, RoutedEventArgs e) => _vm.ShowRunners();
+
+    private void OnLogsTabClick(object? sender, RoutedEventArgs e) => _vm.ShowLogs();
+
+    // The game ended with an error code: a desktop notification (the manager is often hidden while the game runs), then
+    // the manager comes forward with a notice that leads to the session's logs.
+    private async void OnGameCrashed(RunnerSession session)
+    {
+        var name = session.Info.RunnerName;
+        var code = session.Info.ExitCode is { } c ? RunnerSessions.DescribeExitCode(c) : "unknown";
+        var message = $"{name} stopped with an error (exit code {code}) after {RunnerSessions.FormatDuration(session.Duration)}.";
+        DesktopNotification.Show($"{name} stopped with an error", message);
+
+        (Avalonia.Application.Current as App)?.ShowMainWindow();
+        var notice = new ConfirmWindow($"{name} stopped with an error",
+            message + " This wasn't a normal close. The game's output and the logs of its mods are on the Logs tab.",
+            "Show logs", "Close");
+        if (await notice.ShowDialog<bool?>(this) == true)
+        {
+            _vm.ShowLogs();
+            _vm.Logs.SelectSession(session);
+        }
+    }
+
+    // Play, or while the game runs, Stop (after asking: unsaved progress in the game is lost).
+    private async void OnPlayClick(object? sender, RoutedEventArgs e)
+    {
+        if (!_vm.IsGameRunning)
+        {
+            _vm.PlayCommand.Execute(null);
+            return;
+        }
+
+        var name = _vm.ActiveProfileName;
+        var confirm = new ConfirmWindow(
+            $"Stop {name}?",
+            $"The game is asked to close, and is ended if it hasn't closed after {RunnerProcesses.GraceTime.TotalSeconds:0} seconds. Anything not saved in the game is lost.",
+            "Stop game", "Cancel");
+        if (await confirm.ShowDialog<bool?>(this) == true)
+            await _vm.StopGameAsync();
+    }
 
     // A single click on a card shows that runner's settings in the side panel (a double click selects it).
     private void OnRunnerCardTapped(object? sender, Avalonia.Input.TappedEventArgs e)
@@ -387,7 +427,7 @@ public partial class MainWindow : Window
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             _navigationPending = false;
-            int next = _vm.IsSettingsVisible ? 3 : _vm.IsRunnersVisible ? 2 : _vm.IsBrowsing ? 1 : 0;
+            int next = _vm.IsSettingsVisible ? 4 : _vm.IsLogsVisible ? 3 : _vm.IsRunnersVisible ? 2 : _vm.IsBrowsing ? 1 : 0;
             int location = (int)_vm.SelectedLocation;
             if (next != _pageIndex)
             {
@@ -459,6 +499,8 @@ public partial class MainWindow : Window
         ReserveSystemButtonSpace();
         WindowPlacement.CenterOnPrimary(this);
         DataContext = _vm;
+        _vm.GameCrashed += OnGameCrashed;
+        _vm.StartGameWatch();
         _vm.RunnerRemoving = PopRunnerCardAsync;
         RunnerItems.LayoutUpdated += OnRunnerLayoutUpdated;
         Entrance.Skip = c => c.DataContext is ProfileItemViewModel runner && runner.Id == _vm.LastCreatedProfileId;
@@ -469,6 +511,8 @@ public partial class MainWindow : Window
                 QueueNavigation();
             if (e.PropertyName == nameof(MainWindowViewModel.AnimationsEnabled))
                 UpdateTabGlow();
+            if (e.PropertyName == nameof(MainWindowViewModel.IsLogsVisible))
+                _vm.Logs.IsActive = _vm.IsLogsVisible;
         };
         _glowTimer.Tick += (_, _) =>
         {
@@ -518,7 +562,6 @@ public partial class MainWindow : Window
                 _glowReady = true;
                 UpdateTabGlow();
                 UiAudio.Prepare();
-                if (IsVisible) UiAudio.Play(UiSound.Startup, .15);
                 // Windows can activate the window before the active profile has loaded.
                 Activated += async (_, _) => await _vm.RecheckViseAsync();
             }
@@ -664,50 +707,6 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(result.RepoUrl))
             await InstallFromRepoAsync(result.RepoUrl, result.DisplayName);
-    }
-
-    private static readonly FilePickerFileType ListType = new("Runner mod list") { Patterns = ["*.json"] };
-
-    private async void OnExportList(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var file = await StorageProvider.SaveFilePickerAsync(new() { Title = "Export runner mod list",
-                SuggestedFileName = "mod-list.json", FileTypeChoices = [ListType], ShowOverwritePrompt = true });
-            if (file?.TryGetLocalPath() is { } path)
-                await File.WriteAllTextAsync(path, _vm.ShareActiveProfile().Serialize());
-        }
-        catch (Exception ex) { _vm.ReportFileError(ex); }
-    }
-
-    private async void OnImportList(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Import runner mod list", FileTypeFilter = [ListType] });
-            if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
-            var list = SharedModList.Read(path);
-            if (_vm.ActiveProfile?.Platform != list.Platform || _vm.ActiveFileKind != list.FileKind)
-                throw new InvalidOperationException($"Select or create a {list.Platform} runner using {list.FileKind} files before importing.");
-            var summary = string.Join("\n", list.Mods.Select(m =>
-                $"{m.Name} · {m.Version ?? "unspecified version"} · {(m.Enabled ? "enabled" : "disabled")} · {m.Repository ?? "supply local files"}"));
-            if (!await new ConfirmWindow($"Import into {_vm.ActiveProfileName}?", summary, "Review installs").ShowDialog<bool>(this)) return;
-            foreach (var mod in list.Mods)
-            {
-                if (mod.Repository is { } url)
-                {
-                    var context = await _vm.FetchReleaseFromUrlAsync(url, mod.Name, mod.Version);
-                    if (context != null) await ShowAssetAndInstallDialogsAsync(context, mod.Enabled);
-                }
-                else
-                {
-                    var local = await StorageProvider.OpenFilePickerAsync(new() { Title = $"Supply files for {mod.Name} (cancel to skip)", AllowMultiple = true });
-                    var paths = local.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
-                    if (paths.Count > 0) await InstallLocalAsync(paths, mod.Name, mod.Enabled);
-                }
-            }
-        }
-        catch (Exception ex) { _vm.ReportFileError(ex); }
     }
 
     private async Task InstallLocalAsync(IReadOnlyList<string> paths, string? importedName = null, bool enable = true)
@@ -1064,6 +1063,11 @@ public partial class MainWindow : Window
 
     private void OnModRowTapped(object? sender, Avalonia.Input.TappedEventArgs e)
     {
+        // The row's checkbox and buttons share its grid: their clicks do their own thing, not open the row.
+        for (var v = e.Source as Avalonia.Visual; v != null && v != sender; v = Avalonia.VisualTree.VisualExtensions.GetVisualParent(v))
+            if (v is Button or CheckBox)
+                return;
+
         if (sender is Control { DataContext: ModItemViewModel mod })
         {
             mod.IsExpanded = !mod.IsExpanded;

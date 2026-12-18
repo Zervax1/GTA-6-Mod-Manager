@@ -93,8 +93,7 @@ public partial class SettingsWindow
         Flag("Interactive cursor", () => o.Cursor, b => o.Cursor = b);
         Flag("Parallax", () => o.Parallax, b => o.Parallax = b);
         Flag("Local time lighting", () => o.Clock, b => o.Clock = b);
-        Flag("UI sounds", () => o.Sound, b => o.Sound = b, UiSound.Success);
-        Flag("Extra sounds", () => o.ExtraSounds, b => o.ExtraSounds = b, UiSound.Whoosh);
+        Flag("UI sounds", () => o.Sound, b => o.Sound = b, UiSound.Tick);
         Range("Particle density", () => o.Density, v => o.Density = v);
         Range("Animation speed", () => o.Speed, v => o.Speed = v, 50, 200);
         Range("Glow intensity", () => o.Glow, v => o.Glow = v);
@@ -121,9 +120,8 @@ public partial class SettingsWindow
             o.Speed = 100;
             o.Density = new[] { 0, 40, 100 }[i];
             o.Glow = new[] { 0, 60, 100 }[i];
-            // Minimal is silent, Balanced plays the core sounds, Cinematic plays everything.
+            // Minimal is silent; Balanced and Cinematic play the click and hover sounds.
             o.Sound = i > 0;
-            o.ExtraSounds = i == 2;
             foreach (var update in refresh) update();
             sync = false;
             save.Stop();

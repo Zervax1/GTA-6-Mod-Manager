@@ -37,12 +37,51 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
         LatestTag = entry.LatestTag;
         LatestReleaseUrl = entry.LatestReleaseUrl;
         LastCheckedText = entry.LastCheckedAt?.LocalDateTime.ToString("MMM d, yyyy HH:mm") ?? "Never";
+        UpdatedText = entry.LastUpdatedAt.LocalDateTime.ToString("MMM d, yyyy");
+        UpdatedTip = entry.UpdatedAt is { } updated
+            ? $"Updated {updated.LocalDateTime:MMM d, yyyy HH:mm}"
+            : $"Added {entry.AddedAt.LocalDateTime:MMM d, yyyy HH:mm}";
         UpdateStatus = entry.UpdateStatus;
         _isPinned = entry.VersionPinned;
         NoRepository = entry.NoRepository;
         _isExpanded = isExpanded;
 
-        Files = entry.Files.Where(f => ModManager.FileLocation(entry, f) == selectedLocation).Select(f =>
+        // The file list checks every file on disk, so it's built the first time the row is expanded, not with the row:
+        // a mod with thousands of files made every refresh and toggle slow.
+        _files = new Lazy<IReadOnlyList<ModFileItemViewModel>>(() => BuildFiles(entry, targetDirectory, selectedLocation, directoryFor));
+        // The summary ("12 files", or the one file's name) only needs the names, which cost nothing.
+        var names = entry.ManagedByInstaller
+            ? entry.InstallerFiles.Select(key => (Key: key, Parsed: ModManager.ParseIndexKey(key)))
+                .Where(k => k.Parsed.Location == selectedLocation)
+                .Select(k => k.Parsed.Location == ModLocation.Mods ? k.Parsed.FileName : k.Key)
+            : entry.Files.Where(f => ModManager.FileLocation(entry, f) == selectedLocation).Select(f => f.InstalledName);
+        var nameList = names.ToList();
+        _fileCount = nameList.Count;
+        _firstFileName = nameList.FirstOrDefault();
+    }
+
+    private readonly Lazy<IReadOnlyList<ModFileItemViewModel>> _files;
+    private readonly int _fileCount;
+    private readonly string? _firstFileName;
+
+    private static IReadOnlyList<ModFileItemViewModel> BuildFiles(ModEntry entry, string? targetDirectory, ModLocation selectedLocation,
+        Func<ModLocation, string?>? directoryFor)
+    {
+        // Installer-managed mods have no stored copies: list what their installer put in place.
+        if (entry.ManagedByInstaller)
+        {
+            return entry.InstallerFiles.Where(key => ModManager.ParseIndexKey(key).Location == selectedLocation).Select(key =>
+            {
+                var (location, fileName) = ModManager.ParseIndexKey(key);
+                var dir = directoryFor?.Invoke(location);
+                var path = dir is null ? key : Path.Combine(dir, fileName);
+                var info = new FileInfo(path);
+                var label = location == ModLocation.Mods ? fileName : key;
+                return new ModFileItemViewModel(label, path, info.Exists ? FormatSize(info.Length) : "missing", info.Exists, false);
+            }).ToList();
+        }
+
+        return entry.Files.Where(f => ModManager.FileLocation(entry, f) == selectedLocation).Select(f =>
         {
             var fileLocation = ModManager.FileLocation(entry, f);
             var fileDirectory = directoryFor?.Invoke(fileLocation) ?? targetDirectory;
@@ -58,20 +97,6 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
                 fileLocation,
                 !entry.ManagedByInstaller && stored.Exists && ModManager.IsEditableConfig(f.InstalledName));
         }).ToList();
-
-        // Installer-managed mods have no stored copies: list what their installer put in place.
-        if (entry.ManagedByInstaller)
-        {
-            Files = entry.InstallerFiles.Where(key => ModManager.ParseIndexKey(key).Location == selectedLocation).Select(key =>
-            {
-                var (location, fileName) = ModManager.ParseIndexKey(key);
-                var dir = directoryFor?.Invoke(location);
-                var path = dir is null ? key : Path.Combine(dir, fileName);
-                var info = new FileInfo(path);
-                var label = location == ModLocation.Mods ? fileName : key;
-                return new ModFileItemViewModel(label, path, info.Exists ? FormatSize(info.Length) : "missing", info.Exists, false);
-            }).ToList();
-        }
     }
 
     public string Id { get; }
@@ -83,17 +108,23 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
     public string? GitHubOwner { get; }
     public string? GitHubRepo { get; }
     public string? LatestReleaseUrl { get; }
+    public string UpdatedText { get; }
+    public string UpdatedTip { get; }
     public bool NoRepository { get; }
-    public IReadOnlyList<ModFileItemViewModel> Files { get; }
+    public IReadOnlyList<ModFileItemViewModel> Files => _files.Value;
+
+    // What the row's file list shows: nothing until the row is expanded.
+    public IReadOnlyList<ModFileItemViewModel>? VisibleFiles => IsExpanded ? Files : null;
 
     public bool ManagedByInstaller { get; }
     public bool CanRollback { get; }
     public bool CanToggle => !ManagedByInstaller;
 
-    public string FilesSummary => ManagedByInstaller && Files.Count == 0 ? "installed by its installer" : Files.Count == 1 ? Files[0].Name : $"{Files.Count} files";
+    public string FilesSummary => ManagedByInstaller && _fileCount == 0 ? "installed by its installer" : _fileCount == 1 ? _firstFileName! : $"{_fileCount} files";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowInstallerNote))]
+    [NotifyPropertyChangedFor(nameof(VisibleFiles))]
     private bool _isExpanded;
 
     public bool ShowInstallerNote => IsExpanded && ManagedByInstaller;
@@ -108,6 +139,7 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VersionText))]
     [NotifyPropertyChangedFor(nameof(HasVersion))]
+    [NotifyPropertyChangedFor(nameof(HasNoVersion))]
     private string? _downloadedTag;
 
     [ObservableProperty]
@@ -124,6 +156,7 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
     [NotifyPropertyChangedFor(nameof(HasCheckError))]
     [NotifyPropertyChangedFor(nameof(UpdateStatusText))]
     [NotifyPropertyChangedFor(nameof(IsStatusNeutral))]
+    [NotifyPropertyChangedFor(nameof(StatusCellText))]
     private GitHubUpdateStatus _updateStatus;
 
     // Pinned mods stay on their version: no update arrow, no "update available", skipped by update checks.
@@ -136,6 +169,7 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
     [NotifyPropertyChangedFor(nameof(IsUpToDate))]
     [NotifyPropertyChangedFor(nameof(HasCheckError))]
     [NotifyPropertyChangedFor(nameof(PinLabel))]
+    [NotifyPropertyChangedFor(nameof(StatusCellText))]
     private bool _isPinned;
 
     public bool CanPin => HasGitHubLink && HasVersion;
@@ -162,6 +196,9 @@ public partial class ModItemViewModel : ObservableObject, IEntranceKey
     public bool IsUpToDate => !IsPinned && UpdateStatus == GitHubUpdateStatus.UpToDate;
     public bool HasCheckError => !IsPinned && UpdateStatus == GitHubUpdateStatus.Error;
     public bool IsStatusNeutral => IsPinned || (!HasUpdate && !IsUpToDate && !HasCheckError);
+    // The table's Status column, which also covers mods with no repository.
+    public string StatusCellText => HasGitHubLink ? UpdateStatusText : NoRepository ? "No repository" : "Not linked";
+    public bool HasNoVersion => !HasVersion;
     public string UpdateStatusText => IsPinned ? "Pinned" : HasUpdate ? $"Update: {LatestTag}" : GitHubReleaseComparer.StatusText(UpdateStatus);
 
     // Shown instead of an icon: up to two letters from the name, in a colour that stays the same for that name.

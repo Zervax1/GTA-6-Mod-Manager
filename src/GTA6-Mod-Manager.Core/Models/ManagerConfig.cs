@@ -11,13 +11,19 @@ public sealed class ModProfile
     // True for runners the user added themselves; only those can be deleted. The runner that was there from the start can't.
     public bool IsCustom { get; set; }
 
-    // The runner executable (e.g. larp.exe) that Play starts. Null until chosen.
+    // The runner executable (e.g. larp.exe) that Play starts. Null until chosen. For a known runner (KnownRunners) it is
+    // filled in from the game folder, unless RunnerExeCustom says the user typed or chose another one.
     public string? RunnerExePath { get; set; }
+    public bool RunnerExeCustom { get; set; }
+    // Known runners only: Play starts the runner's launcher instead of the game exe.
+    public bool UseLauncher { get; set; }
     // Proton runners only: the Proton install (folder holding the "proton" script) and the command that starts the exe.
     public string? ProtonPath { get; set; }
     public string? ProtonCommand { get; set; }
     // Extra environment variables for the Proton command, one KEY=VALUE per line.
     public string? ProtonEnvironment { get; set; }
+    // Proton runners only: start with PROTON_LOG=1, so Proton writes its (large) debug log into the session's folder.
+    public bool ProtonDebugLog { get; set; }
 
     // What the runner is, and which mod binary format it loads.
     public RunnerPlatform Platform { get; set; } = RunnerPlatform.Windows;
@@ -38,6 +44,10 @@ public sealed class ManagerConfig
 
     // When true, closing the main window keeps the app running in the system tray.
     public bool CloseToTray { get; set; } = true;
+
+    // The library table's sort: Enabled, Name, Status or Updated, and its direction.
+    public string LibrarySort { get; set; } = "Name";
+    public bool LibrarySortDescending { get; set; }
 
     // When true, a downloaded release file is kept in the cache after it's extracted (and reused next time);
     // when false it is deleted as soon as it has been extracted.
@@ -95,7 +105,6 @@ public sealed class VisualOptions
     public bool Parallax { get; set; } = true;
     public bool Clock { get; set; }
     public bool Sound { get; set; }
-    public bool ExtraSounds { get; set; }
     public int Volume { get; set; } = 60;
     public int Density { get; set; } = 40;
     public int Speed { get; set; } = 100;

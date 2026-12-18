@@ -32,6 +32,12 @@ public sealed class ModEntry
     public List<ModFile> Files { get; set; } = new();
     public bool Enabled { get; set; }
     public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    // When an update or a version change last swapped in new files; null until the first one (then AddedAt stands in).
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public DateTimeOffset LastUpdatedAt => UpdatedAt ?? AddedAt;
     public string? Notes { get; set; }
 
     // Installed by the mod's own installer script rather than by copying files, so the manager

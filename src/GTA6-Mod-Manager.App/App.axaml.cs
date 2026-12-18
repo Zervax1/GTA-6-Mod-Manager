@@ -54,6 +54,7 @@ public partial class App : Application
         }
 
         ThemeService.Apply(theme);
+        UiAudio.HookWindows();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

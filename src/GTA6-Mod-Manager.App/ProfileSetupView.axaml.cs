@@ -47,8 +47,14 @@ public partial class ProfileSetupView : UserControl
         ExeSection.IsVisible = showExePath;
         if (showExePath)
         {
-            // An existing runner's saved path; a new runner's starts empty and is saved with the runner.
-            RunnerExeBox.Text = _existing is null ? string.Empty : _vm.GetRunnerExePath(_existing.Id);
+            // An existing runner's saved path and choices; a new runner's are filled in from its folder and saved with it.
+            if (_existing is not null)
+            {
+                RunnerExeBox.Text = _vm.GetRunnerExePath(_existing.Id);
+                _exeCustom = _vm.GetRunnerExeCustom(_existing.Id);
+                _useLauncher = _vm.GetUseLauncher(_existing.Id);
+            }
+            RefreshExeUi();
         }
 
         Required.RefreshAll(this);
@@ -146,16 +152,129 @@ public partial class ProfileSetupView : UserControl
             await CommitRunnerExeAsync();
     }
 
-    // Saves the typed or chosen path to the active runner and says whether the file exists.
+    // Saves the typed or chosen path to the runner and says whether the file exists. For a known runner, a path other than
+    // the detected one becomes the user's own; an empty one goes back to the detected exe.
     private async Task CommitRunnerExeAsync()
     {
         var text = RunnerExeBox.Text?.Trim() ?? string.Empty;
-        // A runner that doesn't exist yet keeps the path until it is saved.
-        if (_existing is not null && text != _vm.GetRunnerExePath(_existing.Id))
-            await _vm.SetRunnerExePathAsync(_existing.Id, text);
+        // Filled in by us from a folder that isn't saved yet: not the user's choice.
+        if (text == _autoExe)
+            return;
 
+        if (_existing is not null)
+        {
+            if (text != _vm.GetRunnerExePath(_existing.Id))
+            {
+                await _vm.SetRunnerExePathAsync(_existing.Id, text);
+                RunnerExeBox.Text = _vm.GetRunnerExePath(_existing.Id);
+                ProtonCommandBox.Text = _vm.GetProton(_existing.Id).Command;
+            }
+            _exeCustom = _vm.GetRunnerExeCustom(_existing.Id);
+        }
+        else
+        {
+            // A runner that doesn't exist yet keeps the path until it is saved.
+            var detected = _known?.ExeFor(_useLauncher);
+            _exeCustom = detected is not null && text.Length > 0 && text != detected;
+            if (detected is not null && text.Length == 0)
+                RunnerExeBox.Text = detected;
+        }
+
+        RefreshExeUi();
+    }
+
+    // ---- Known runners: detected exe, and starting the launcher or the game exe ----
+
+    private KnownRunner? _known;
+    private bool _useLauncher;
+    private bool _exeCustom;
+    // The path last filled in from the folder (not typed), so leaving the box doesn't save it as the user's own.
+    private string? _autoExe;
+
+    private async void OnStartWithClick(object? sender, RoutedEventArgs e)
+    {
+        var useLauncher = ReferenceEquals(sender, LauncherButton);
+        if (useLauncher == _useLauncher)
+            return;
+        _useLauncher = useLauncher;
+
+        if (_existing is not null && string.Equals(_runnerDirectory, _existing.RunnerDirectory, StringComparison.Ordinal))
+        {
+            await _vm.SetUseLauncherAsync(_existing.Id, useLauncher);
+            RunnerExeBox.Text = _vm.GetRunnerExePath(_existing.Id);
+            ProtonCommandBox.Text = _vm.GetProton(_existing.Id).Command;
+            _autoExe = null;
+        }
+        else
+        {
+            FillDetectedExe();
+        }
+
+        RefreshExeUi();
+    }
+
+    private async void OnUseDetectedExeClick(object? sender, RoutedEventArgs e)
+    {
+        _exeCustom = false;
+        if (_existing is not null && string.Equals(_runnerDirectory, _existing.RunnerDirectory, StringComparison.Ordinal))
+        {
+            await _vm.SetRunnerExePathAsync(_existing.Id, null);
+            RunnerExeBox.Text = _vm.GetRunnerExePath(_existing.Id);
+            ProtonCommandBox.Text = _vm.GetProton(_existing.Id).Command;
+            _exeCustom = _vm.GetRunnerExeCustom(_existing.Id);
+        }
+        else
+        {
+            FillDetectedExe();
+        }
+
+        RefreshExeUi();
+    }
+
+    // A folder that isn't saved yet (a new runner, or another folder for this one): show the exe it would start. The
+    // runner's own choice is saved when Save is pressed; the manager then fills in the same exe.
+    private void FillDetectedExe()
+    {
+        if (_exeCustom || _known is null)
+            return;
+        _autoExe = _known.ExeFor(_useLauncher);
+        RunnerExeBox.Text = _autoExe;
+        AutoFillCommand();
+    }
+
+    private void RefreshExeUi()
+    {
+        var wasKnown = _known is not null;
+        _known = KnownRunners.Detect(_runnerDirectory);
+        var known = _known;
+
+        KnownRunnerPanel.IsVisible = known is not null;
+        StartWithButtons.IsVisible = known?.HasLauncher == true;
+        MarkSelected(DirectButton, !_useLauncher || known?.HasLauncher != true);
+        MarkSelected(LauncherButton, _useLauncher && known?.HasLauncher == true);
+
+        if (known is not null)
+        {
+            var exe = RunnerExeBox.Text?.Trim() ?? string.Empty;
+            DetectedText.Text = _exeCustom
+                ? $"Detected {known.Name}, but Play starts the exe you set: {Path.GetFileName(exe)}."
+                : $"Detected {known.Name}. Play starts {Path.GetFileName(known.ExeFor(_useLauncher))}.";
+            ExeBox.Header = _exeCustom ? "PATH TO RUNNER EXE (YOUR OWN)" : "PATH TO RUNNER EXE (DETECTED)";
+            // Folded away once a known runner is found; the user can still open it.
+            if (!wasKnown)
+                ExeBox.IsExpanded = false;
+        }
+        else
+        {
+            ExeBox.Header = "PATH TO RUNNER EXE";
+            ExeBox.IsExpanded = true;
+        }
+
+        UseDetectedButton.IsVisible = known is not null && _exeCustom;
+        var text = RunnerExeBox.Text?.Trim() ?? string.Empty;
         RunnerExeStatus.IsVisible = text.Length > 0 && !File.Exists(text);
         RunnerExeStatus.Text = "No file exists at this path.";
+        Required.RefreshAll(this);
     }
 
     // ---- Proton (Linux runners played through Proton) ----
@@ -291,7 +410,7 @@ public partial class ProfileSetupView : UserControl
 
         // The environment follows the chosen version even when the command was edited by hand.
         EnsureEnvironment();
-        if (string.IsNullOrEmpty(exe) || (!string.IsNullOrEmpty(current) && current != _autoCommand))
+        if (string.IsNullOrEmpty(exe) || (!string.IsNullOrEmpty(current) && current != _autoCommand && !IsDefaultCommand(current)))
             return;
 
         _autoCommand = BuildCommand(exe);
@@ -300,7 +419,11 @@ public partial class ProfileSetupView : UserControl
     }
 
     // The command itself: umu-launcher on the runner exe. PROTONPATH, GAMEID and the Wine DLL override live in the environment box.
-    private static string BuildCommand(string exe) => "umu-run " + Quote(exe);
+    private static string BuildCommand(string exe) => RunnerLauncher.DefaultProtonCommand(exe);
+
+    // A command that is just umu-run on one exe, as this form writes it: it follows the exe when that changes.
+    private static bool IsDefaultCommand(string command) =>
+        command.StartsWith("umu-run \"", StringComparison.Ordinal) && command.EndsWith('"') && command.Count(c => c == '"') == 2;
 
     // Puts PROTONPATH, GAMEID (and, when VISE is installed, the xinput1_4 DLL override) into the environment box. Each appears once:
     // an existing line is updated in place, duplicates are dropped, and every other line the user wrote is left alone.
@@ -351,6 +474,13 @@ public partial class ProfileSetupView : UserControl
             await _vm.SetProtonAsync(_existing.Id, _protonPath, ProtonCommandBox.Text, ProtonEnvBox.Text);
     }
 
+    // An existing runner saves the switch straight away; a new one when it is saved.
+    private async void OnProtonDebugChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_fillingProton && _existing is not null)
+            await _vm.SetProtonDebugLogAsync(_existing.Id, ProtonDebugBox.IsChecked == true);
+    }
+
     // Shows the Proton section for a Proton runner and hides it otherwise.
     private void UpdateProtonSection() => ProtonSection.IsVisible = _platform == RunnerPlatform.LinuxProton;
 
@@ -386,6 +516,9 @@ public partial class ProfileSetupView : UserControl
             (_protonPath, var savedCommand, var savedEnv) = _vm.GetProton(existing.Id);
             ProtonCommandBox.Text = savedCommand;
             ProtonEnvBox.Text = savedEnv ?? string.Empty;
+            _fillingProton = true;
+            ProtonDebugBox.IsChecked = _vm.GetProtonDebugLog(existing.Id);
+            _fillingProton = false;
             _runnerDirectory = existing.RunnerDirectory;
 
             // A profile that never had a runner (e.g. the initial "Default") still gets its name from the folder.
@@ -442,6 +575,12 @@ public partial class ProfileSetupView : UserControl
 
         HideError();
         RefreshRunnerUi();
+        if (ExeSection.IsVisible)
+        {
+            RefreshExeUi();
+            FillDetectedExe();
+            RefreshExeUi();
+        }
     }
 
     internal static string NameFromRunner(string runnerDirectory)
@@ -714,11 +853,20 @@ public partial class ProfileSetupView : UserControl
             return;
         }
 
-        // The new runner is now the active one, so its exe path can be stored.
+        // The new runner is now the active one, so its start choice and exe path can be stored (the start choice first:
+        // whether the exe is the detected one depends on it).
+        if (_existing is null && _known?.HasLauncher == true)
+            await _vm.SetUseLauncherAsync(_vm.ActiveProfileId, _useLauncher);
+        else if (_existing is not null && _known?.HasLauncher == true && _useLauncher != _vm.GetUseLauncher(_existing.Id))
+            await _vm.SetUseLauncherAsync(_existing.Id, _useLauncher);
         if (_existing is null && RunnerExeBox.Text?.Trim() is { Length: > 0 } exe)
             await _vm.SetRunnerExePathAsync(_vm.ActiveProfileId, exe);
         if (_existing is null && _platform == RunnerPlatform.LinuxProton)
+        {
             await _vm.SetProtonAsync(_vm.ActiveProfileId, _protonPath, ProtonCommandBox.Text, ProtonEnvBox.Text);
+            if (ProtonDebugBox.IsChecked == true)
+                await _vm.SetProtonDebugLogAsync(_vm.ActiveProfileId, true);
+        }
 
         Completed?.Invoke(true);
     }

@@ -82,6 +82,66 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <!-- The game button beside the wordmark: an outlined pill (PLAY), filled with the accent on hover; while the game runs
+       it turns to the error colour (STOP). -->
+  <Style Selector="Button.game-button">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="MinWidth" Value="92" />
+    <Setter Property="Padding" Value="12,0,16,0" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.game-button TextBlock">
+    <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="Button.game-button PathIcon">
+    <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="Button.game-button TextBlock">
+    <Setter Property="LetterSpacing" Value="1.2" />
+  </Style>
+  <Style Selector="Button.game-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Button.game-button:pointerover TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AccentForeground}" />
+  </Style>
+  <Style Selector="Button.game-button:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource AccentForeground}" />
+  </Style>
+  <Style Selector="Button.game-button.running">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+  </Style>
+  <Style Selector="Button.game-button.running:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+  </Style>
+  <!-- Can't start (a required setting is missing): grey, and nothing happens on hover. -->
+  <Style Selector="Button.game-button:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+  </Style>
+  <Style Selector="Button.game-button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}" />
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+
   <Style Selector="Button.play-side">
     <Setter Property="Width" Value="48" />
     <Setter Property="Height" Value="48" />
@@ -396,6 +456,74 @@
   </Style>
 
 
+  <!-- The library table's header: a box like the rows (same border and padding, so the columns line up) with a tinted
+       background and an accent line underneath. Plain labels, and sort buttons that show an arrow on the column being sorted. -->
+  <Style Selector="Border.mod-table-header">
+    <Setter Property="Background" Value="{DynamicResource TableHeaderBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentAlt}" />
+    <Setter Property="BorderThickness" Value="1,1,1,2" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="6,5,10,5" />
+    <Setter Property="BoxShadow" Value="0 4 14 0 #40000000" />
+  </Style>
+  <!-- The checkboxes in the table's first column: no padding, so the header's and the rows' sit at the far left, level. -->
+  <Style Selector="CheckBox.table-check">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="4,0,0,0" />
+  </Style>
+  <Style Selector="Border.mod-table-header TextBlock.table-header">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.sort-header">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sort-header:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ItemHoverBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.sort-header.sorted">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="PathIcon.sort-arrow">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Hidden (keeping its space) until its header is hovered; always shown on the column being sorted. -->
+  <Style Selector=".sort-cell PathIcon.sort-arrow">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector=".sort-cell:pointerover PathIcon.sort-arrow">
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+  <Style Selector=".sort-cell.sorted PathIcon.sort-arrow">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="PathIcon.sort-arrow.reversed">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
+  </Style>
+
   <!-- One mod in the library: a compact folder row. -->
   <Style Selector="Border.mod-row">
     <Setter Property="Background" Value="{DynamicResource ItemBg}" />
@@ -416,7 +544,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentAlt}" />
   </Style>
 
-  <!-- A mod row's cog and trash: hidden (but keeping their space) until the row is hovered. -->
+  <!-- Hidden (but keeping their space) until the row is hovered: the pin of a mod that isn't pinned. -->
   <Style Selector="Border.mod-row Button.row-action">
     <Setter Property="Opacity" Value="0" />
     <Setter Property="IsHitTestVisible" Value="False" />
@@ -585,6 +713,30 @@
 
   <Style Selector="ContextMenu">
     <Setter Property="Background" Value="{DynamicResource FlyoutBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+
+  <!-- Dropdown lists match the context menus: the same item size and text, and a soft accent tint for the
+       picked choice instead of Fluent's solid fill. The panel colour is set in ThemeService
+       (ComboBoxDropDownBackground). -->
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Padding" Value="{DynamicResource MenuFlyoutItemThemePaddingNarrow}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MenuFlyoutItemBackgroundPointerOver}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ComboBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MenuFlyoutItemBackgroundPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
 
