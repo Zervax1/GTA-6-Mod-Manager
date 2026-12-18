@@ -12,7 +12,7 @@ public sealed class DuplicateModException : InvalidOperationException
 // A file to add to a mod: where it is now, and the file name it gets in the target folder.
 public sealed record ModFileSource(string SourcePath, string InstalledName, ModLocation? Location = null);
 
-public sealed class ModManager
+public sealed partial class ModManager
 {
     private readonly ConfigStore _store;
     private ManagerConfig _config = new();
@@ -55,9 +55,31 @@ public sealed class ModManager
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         _config = await _store.LoadAsync(cancellationToken);
+        RecoverInstall();
     }
 
-    public Task SaveAsync(CancellationToken cancellationToken = default) => _store.SaveAsync(_config, cancellationToken);
+    private readonly List<(string Root, List<ModFile> Files)> _obsoleteRevisions = new();
+    private readonly SemaphoreSlim _saveLock = new(1);
+
+    public async Task SaveAsync(CancellationToken cancellationToken = default)
+    {
+        await _saveLock.WaitAsync(cancellationToken);
+        try
+        {
+            var obsolete = _obsoleteRevisions.ToArray();
+            await _store.SaveAsync(_config, cancellationToken);
+            foreach (var revision in obsolete)
+            {
+                foreach (var file in revision.Files.Where(f => PathGuard.IsInside(revision.Root, f.StoredPath)))
+                {
+                    File.Delete(file.StoredPath);
+                    PathGuard.RemoveEmptyParents(revision.Root, file.StoredPath);
+                }
+                _obsoleteRevisions.Remove(revision);
+            }
+        }
+        finally { _saveLock.Release(); }
+    }
 
     // Profiles
     public IReadOnlyList<ModProfile> ListProfiles() => _config.Profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -78,7 +100,8 @@ public sealed class ModManager
             Id = Guid.NewGuid().ToString("N")[..8],
             Name = trimmed,
             Platform = platform,
-            FileKind = ResolveFileKind(platform, fileKind)
+            FileKind = ResolveFileKind(platform, fileKind),
+            IsCustom = true
         };
         _config.Profiles.Add(profile);
         _config.ActiveProfileId = profile.Id;
@@ -105,12 +128,8 @@ public sealed class ModManager
         return profile;
     }
 
-    private static ModFileKind ResolveFileKind(RunnerPlatform platform, ModFileKind requested) => platform switch
-    {
-        RunnerPlatform.Windows => ModFileKind.Windows,
-        RunnerPlatform.LinuxNative => ModFileKind.Linux,
-        _ => requested
-    };
+    // Windows and Proton runners both load Windows mod files.
+    private static ModFileKind ResolveFileKind(RunnerPlatform platform, ModFileKind requested) => ModFileKind.Windows;
 
     public void SwitchProfile(string id)
     {
@@ -158,11 +177,12 @@ public sealed class ModManager
         if (!IsRunnerConfigured)
             return 0;
 
-        var added = ScanExistingMods(ModLocation.Mods);
+        var hashes = CreateScanHashes();
+        var added = ScanExistingMods(ModLocation.Mods, hashes);
         if (HasViseCore)
         {
-            added += ScanExistingMods(ModLocation.Plugins);
-            added += ScanExistingMods(ModLocation.Scripts);
+            added += ScanExistingMods(ModLocation.Plugins, hashes);
+            added += ScanExistingMods(ModLocation.Scripts, hashes);
         }
 
         return added;
@@ -176,6 +196,23 @@ public sealed class ModManager
     }
 
     public void SetCloseToTray(bool closeToTray) => _config.CloseToTray = closeToTray;
+
+    public void SetKeepDownloads(bool keep) => _config.KeepDownloads = keep;
+
+    public void SetProton(string id, string? protonPath, string? command, string? environment)
+    {
+        var profile = GetProfile(id);
+        profile.ProtonPath = string.IsNullOrWhiteSpace(protonPath) ? null : protonPath.Trim();
+        profile.ProtonCommand = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
+        profile.ProtonEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
+    }
+
+    public void SetRunnerExePath(string id, string? path) =>
+        GetProfile(id).RunnerExePath = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+
+    public void SetCatalogRefreshMinutes(int minutes) => _config.CatalogRefreshMinutes = Math.Clamp(minutes, 0, 24 * 60);
+
+    public void SetCacheClearDays(int days) => _config.CacheClearDays = Math.Clamp(days, 0, 365);
 
     public string GetManagedModsDir()
     {
@@ -248,7 +285,14 @@ public sealed class ModManager
         if (!skipDuplicateCheck && TryFindDuplicateMod(sources, location, out var duplicate, out var reason))
             throw new DuplicateModException(reason ?? $"Duplicate mod detected: {duplicate?.Name}");
 
-        var id = Guid.NewGuid().ToString("N")[..8];
+        if (!markInstalled)
+        {
+            foreach (var source in sources)
+                if (ConflictOwner(source.Location ?? location, source.InstalledName, null) is { } owner)
+                    throw new DuplicateModException($"{source.InstalledName} belongs to {owner}.");
+        }
+
+        var id = _installId ?? Guid.NewGuid().ToString("N")[..8];
         var entry = new ModEntry
         {
             Id = id,
@@ -390,11 +434,37 @@ public sealed class ModManager
             var storedName = $"{LocationFolderName(source.Location ?? ModLocation.Mods)}/{source.InstalledName}";
             var storedPath = PathGuard.CombineRelative(storeDir, storedName);
             Directory.CreateDirectory(Path.GetDirectoryName(storedPath)!);
-            File.Copy(source.SourcePath, storedPath, overwrite: true);
+            CopyWithAvHint(source.SourcePath, storedPath, source.InstalledName);
             stored.Add(new ModFile { StoredPath = storedPath, InstalledName = source.InstalledName, Location = source.Location });
         }
 
         return stored;
+    }
+
+    private const string AntivirusHint =
+        "Your antivirus may have quarantined it. Open Windows Security > Virus & threat protection > Protection history, " +
+        "restore the file only if you trust where the mod came from, and consider excluding the mod folders, then re-add the mod.";
+
+    private static bool IsNativeBinary(string name) =>
+        Path.GetExtension(name).ToLowerInvariant() is ".dll" or ".asi" or ".exe";
+
+    // ERROR_VIRUS_INFECTED (225) and ERROR_VIRUS_DELETED (226): Windows refused the file because a scanner flagged it.
+    private static bool IsAntivirusBlock(IOException ex) => (ex.HResult & 0xFFFF) is 225 or 226;
+
+    private static void CopyWithAvHint(string source, string dest, string name)
+    {
+        try
+        {
+            File.Copy(source, dest, overwrite: true);
+        }
+        catch (IOException ex) when (IsAntivirusBlock(ex))
+        {
+            throw new IOException($"Windows blocked '{name}' because it was flagged as a threat. {AntivirusHint}", ex);
+        }
+        catch (FileNotFoundException) when (IsNativeBinary(name))
+        {
+            throw new FileNotFoundException($"'{name}' disappeared while it was being copied. {AntivirusHint}", source);
+        }
     }
 
     // The mod's type is that of its most "important" file: binaries first, then scripts.
@@ -474,7 +544,16 @@ public sealed class ModManager
         return duplicate is not null;
     }
 
-    public int ScanExistingMods(ModLocation location)
+    // Most startup scans find only tracked names and never need to read file contents.
+    private Lazy<HashSet<string>> CreateScanHashes() => new(() =>
+        Mods.SelectMany(m => m.Files)
+            .Where(f => File.Exists(f.StoredPath))
+            .Select(f => ComputeSha256(f.StoredPath))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+    public int ScanExistingMods(ModLocation location) => ScanExistingMods(location, CreateScanHashes());
+
+    private int ScanExistingMods(ModLocation location, Lazy<HashSet<string>> hashes)
     {
         if (!IsRunnerConfigured)
             return 0;
@@ -483,27 +562,28 @@ public sealed class ModManager
         if (dir is null || !Directory.Exists(dir))
             return 0;
 
-        // Hash every tracked file once, rather than once per scanned file.
-        var knownHashes = new HashSet<string>(
-            Mods.SelectMany(m => m.Files)
-                .Where(f => File.Exists(f.StoredPath))
-                .Select(f => ComputeSha256(f.StoredPath)),
-            StringComparer.OrdinalIgnoreCase);
-
         var installerKeys = new HashSet<string>(Mods.SelectMany(m => m.InstallerFiles), StringComparer.OrdinalIgnoreCase);
+        var trackedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in Mods)
+            foreach (var file in mod.Files)
+                if (FileLocation(mod, file) == location)
+                    trackedNames.Add(file.InstalledName);
 
         var added = 0;
         foreach (var file in Directory.EnumerateFiles(dir).Where(f => ModClassifier.IsScannableFile(f, location, Current.FileKind)))
         {
             var fileName = Path.GetFileName(file);
-            if (installerKeys.Contains(IndexKey(location, fileName)))
+            if (trackedNames.Contains(fileName) || installerKeys.Contains(IndexKey(location, fileName)))
                 continue;
-            var source = new[] { new ModFileSource(file, fileName) };
-            if (TryFindDuplicateMod(source, location, out _, out _, knownHashes))
+            if (ModClassifier.Classify(file) is not (ModType.Other or ModType.Unknown)
+                && hashes.Value.Contains(ComputeSha256(file)))
                 continue;
 
+            var source = new[] { new ModFileSource(file, fileName) };
             var mod = AddMod(source, Path.GetFileNameWithoutExtension(fileName), location, markInstalled: true, skipDuplicateCheck: true);
-            knownHashes.Add(ComputeSha256(mod.Files[0].StoredPath));
+            trackedNames.Add(fileName);
+            if (hashes.IsValueCreated)
+                hashes.Value.Add(ComputeSha256(mod.Files[0].StoredPath));
             added++;
         }
 
@@ -529,7 +609,9 @@ public sealed class ModManager
             throw new InvalidOperationException($"'{mod.Name}' was installed by its own installer, so it can't be enabled or disabled here.");
         var missing = mod.Files.FirstOrDefault(f => !File.Exists(f.StoredPath));
         if (missing is not null)
-            throw new FileNotFoundException($"Stored file '{missing.InstalledName}' is missing. The mod may be corrupted.", missing.StoredPath);
+            throw new FileNotFoundException(
+                $"Stored file '{missing.InstalledName}' is missing. " +
+                (IsNativeBinary(missing.InstalledName) ? AntivirusHint : "The mod may be corrupted."), missing.StoredPath);
 
         // Check every file first so a conflict doesn't leave the mod half-installed.
         foreach (var file in mod.Files)
@@ -556,13 +638,16 @@ public sealed class ModManager
             var disabled = DisabledPath(location, file.InstalledName);
             if (disabled is not null && File.Exists(disabled))
             {
+                // Marker first, so an interrupted install can remove the file it moved into the runner.
+                if (_installId != null) File.WriteAllText(MarkerPath(target), ComputeSha256(disabled));
                 File.Move(disabled, target, overwrite: true);
                 RemoveEmptyDisabledFolders(disabled);
                 restored++;
             }
             else
             {
-                File.Copy(file.StoredPath, target, overwrite: true);
+                if (_installId != null) PublishInstallFile(file.StoredPath, target);
+                else CopyWithAvHint(file.StoredPath, target, file.InstalledName);
             }
             MarkManagedTarget(IndexKey(location, file.InstalledName), mod.Id);
         }
@@ -672,6 +757,7 @@ public sealed class ModManager
             DeleteFromRunner(mod);
 
         DeleteStoredFiles(mod);
+        if (mod.PreviousVersion is { } previous) DeleteRevisionFiles(previous.Files);
         Mods.Remove(mod);
         Log.Info($"Removed '{mod.Name}' ({mod.Id}){(deleteInstalled ? " and its installed files" : string.Empty)}.");
     }
@@ -759,45 +845,125 @@ public sealed class ModManager
         var mod = GetMod(modId);
         var sources = NormalizeSources(files, mod.Location);
 
-        // Switching an installer-managed mod to manager-managed files: there is nothing of ours to remove first.
+        foreach (var source in sources)
+            if (ConflictOwner(source.Location ?? mod.Location, source.InstalledName, mod.Id) is { } owner)
+                throw new InvalidOperationException($"{source.InstalledName} belongs to {owner}.");
+
+        // Stage the complete new version before touching the installed one.
+        var staged = StoreFiles(_installId ?? Guid.NewGuid().ToString("N"), sources);
+        var previous = CaptureRevision(mod);
+        var superseded = mod.PreviousVersion;
         var fromInstaller = mod.ManagedByInstaller;
-        mod.ManagedByInstaller = false;
-        if (fromInstaller)
-            mod.Notes = null;
-
-        // The old files leave the runner entirely, including copies a Disable put in .disabled/,
-        // so enabling later can't bring back the previous version.
-        var wasEnabled = mod.Enabled;
-        if (!fromInstaller)
-            TakeOutOfRunner(mod.Id, keepDisabledCopy: false);
-
-        // Copy the new files to a temporary location first, in case a source is one of the old stored files.
-        var staging = Path.Combine(AppCache.TempRoot, "staging", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(staging);
-        var staged = sources.Select(s =>
+        var next = new ModEntry.Revision(staged, keepEnabled && mod.Enabled, sources[0].Location ?? mod.Location,
+            ClassifyMod(staged.Select(f => f.InstalledName)), mod.DownloadedTag, mod.DownloadedAssetName);
+        try { SwitchRevision(mod, previous, next); }
+        catch
         {
-            var stagedName = $"{LocationFolderName(s.Location ?? mod.Location)}/{s.InstalledName}";
-            var path = PathGuard.CombineRelative(staging, stagedName);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.Copy(s.SourcePath, path, overwrite: true);
-            return new ModFileSource(path, s.InstalledName, s.Location);
-        }).ToList();
-
-        DeleteStoredFiles(mod);
-        mod.Files = StoreFiles(mod.Id, staged);
-        mod.Location = staged[0].Location ?? mod.Location;
-        mod.Type = ClassifyMod(staged.Select(f => f.InstalledName));
+            if (ReferenceEquals(mod.Files, previous.Files))
+                DeleteRevisionFiles(staged);
+            throw;
+        }
+        mod.PreviousVersion = fromInstaller ? null : superseded ?? previous;
+        if (superseded != null) DeleteRevisionFiles(previous.Files);
         if (!string.IsNullOrWhiteSpace(name))
             mod.Name = name.Trim();
-
-        try { Directory.Delete(staging, recursive: true); } catch { /* temp cleanup only */ }
-
-        if (keepEnabled && wasEnabled)
-            EnableMod(mod.Id);
 
         Log.Info($"Replaced the files of '{mod.Name}' ({mod.Id}): {string.Join(", ", mod.Files.Select(f => f.InstalledName))}");
         return mod;
     }
+
+    private static ModEntry.Revision CaptureRevision(ModEntry mod) => new(mod.Files, mod.Enabled, mod.Location,
+        mod.Type, mod.DownloadedTag, mod.DownloadedAssetName);
+
+    private void DeleteRevisionFiles(List<ModFile> files)
+    {
+        _obsoleteRevisions.Add((GetManagedModsDir(), files));
+    }
+
+    public void Rollback(string id)
+    {
+        var mod = GetMod(id);
+        var previous = mod.PreviousVersion ?? throw new InvalidOperationException("No previous version is stored.");
+        var current = CaptureRevision(mod);
+        SwitchRevision(mod, current, previous);
+        mod.PreviousVersion = null;
+        mod.UpdateStatus = GitHubUpdateStatus.Unknown;
+        DeleteRevisionFiles(current.Files);
+    }
+
+    public void ConfirmVersion(string id)
+    {
+        var mod = GetMod(id);
+        if (mod.PreviousVersion is not { } previous) return;
+        mod.PreviousVersion = null;
+        DeleteRevisionFiles(previous.Files);
+    }
+
+    private void SwitchRevision(ModEntry mod, ModEntry.Revision old, ModEntry.Revision next)
+    {
+        var root = GetManagedModsDir();
+        foreach (var file in next.Files.Concat(old.Files))
+        {
+            if (!PathGuard.IsInside(root, file.StoredPath) || !File.Exists(file.StoredPath))
+                throw new IOException($"Missing or invalid stored file: {file.InstalledName}");
+            if (ConflictOwner(file.Location ?? (old.Files.Contains(file) ? old.Location : next.Location), file.InstalledName, mod.Id) is { } owner)
+                throw new IOException($"{file.InstalledName} belongs to {owner}.");
+        }
+        // Carry player edits forward, including configuration files dropped by a newer version.
+        foreach (var f in old.Files.Where(f => IsRunnerConfigured && IsConfiguration(f.InstalledName)))
+        {
+            var location = f.Location ?? old.Location;
+            var live = old.Enabled ? PathGuard.CombineRelative(PreviewDirectory(Current.RunnerDirectory!, location), f.InstalledName)
+                : DisabledPath(location, f.InstalledName);
+            if (live == null || !File.Exists(live)) live = f.StoredPath;
+            if (!f.Customized && ComputeSha256(live) == ComputeSha256(f.StoredPath)) continue;
+            var dest = next.Files.FirstOrDefault(n => (n.Location ?? next.Location) == location &&
+                n.InstalledName.Equals(f.InstalledName, StringComparison.OrdinalIgnoreCase));
+            if (dest == null)
+            {
+                dest = StoreFiles(_installId ?? Guid.NewGuid().ToString("N"), [new(live, f.InstalledName, location)])[0];
+                next.Files.Add(dest);
+            }
+            else File.Copy(live, dest.StoredPath, true);
+            dest.Customized = f.Customized = true;
+            if (live != f.StoredPath) File.Copy(live, f.StoredPath, true);
+        }
+
+        void Apply(ModEntry.Revision version)
+        {
+            mod.Files = version.Files;
+            mod.Location = version.Location;
+            mod.Type = version.Type;
+            mod.DownloadedTag = version.Tag;
+            mod.DownloadedAssetName = version.Asset;
+            mod.Enabled = false;
+            if (version.Enabled) EnableMod(mod.Id);
+        }
+        var installer = mod.ManagedByInstaller;
+        try
+        {
+            if (!installer) TakeOutOfRunner(mod.Id, keepDisabledCopy: false);
+            mod.ManagedByInstaller = false;
+            Apply(next);
+        }
+        catch
+        {
+            if (ReferenceEquals(mod.Files, next.Files)) TakeOutOfRunner(mod.Id, keepDisabledCopy: false);
+            if (installer)
+            {
+                mod.Files = old.Files;
+                mod.Location = old.Location;
+                mod.Type = old.Type;
+                mod.Enabled = old.Enabled;
+                mod.ManagedByInstaller = true;
+            }
+            else Apply(old);
+            throw;
+        }
+    }
+
+    private static bool IsConfiguration(string path) => Path.GetExtension(path).ToLowerInvariant()
+        is ".ini" or ".cfg" or ".conf" or ".json" or ".xml" or ".toml" or ".yaml" or ".yml";
 
     public void ApplyGitHubInfo(
         string modId,
@@ -814,6 +980,7 @@ public sealed class ModManager
         mod.RepoHost = RepoHosts.IsGitHub(host) ? null : RepoHosts.Normalize(host); // older configs: null means GitHub
         mod.GitHubOwner = owner;
         mod.GitHubRepo = repo;
+        mod.NoRepository = false;
         mod.GitHubRepoUrl = GitHubReleaseParser.NormalizeRepositoryUrl(host, owner, repo);
         mod.DownloadedTag = downloadedTag.Trim();
         mod.DownloadedAssetName = string.IsNullOrWhiteSpace(assetName) ? null : assetName.Trim();
@@ -835,6 +1002,10 @@ public sealed class ModManager
         mod.LastCheckedAt = DateTimeOffset.UtcNow;
         mod.LastError = null;
     }
+
+    public void SetVersionPinned(string modId, bool pinned) => GetMod(modId).VersionPinned = pinned;
+
+    public void SetNoRepository(string modId, bool noRepository) => GetMod(modId).NoRepository = noRepository;
 
     public void ApplyGitHubError(string modId, string error)
     {
@@ -887,9 +1058,32 @@ public sealed class ModManager
         _ => "mods"
     };
 
+    public static string PreviewDirectory(string runner, ModLocation location) =>
+        FindTargetDirectory(runner, location, create: false) ?? Path.Combine(runner, LocationFolderName(location));
+
+    public string? ConflictOwner(ModLocation location, string name, string? replacing)
+    {
+        var key = IndexKey(location, name);
+        bool Owns(ModEntry m) => m.InstallerFiles.Contains(key, StringComparer.OrdinalIgnoreCase) ||
+            m.Files.Any(f => FileLocation(m, f) == location && string.Equals(f.InstalledName, name, StringComparison.OrdinalIgnoreCase));
+        var owner = Mods.FirstOrDefault(m => m.Id != replacing && Owns(m));
+        if (owner != null) return owner.Name;
+        if (!IsRunnerConfigured) return null;
+        var dir = PreviewDirectory(Current.RunnerDirectory!, location);
+        var target = PathGuard.CombineRelative(dir, name);
+        if (Directory.Exists(target)) return "Existing runner directory";
+        for (var parent = Path.GetDirectoryName(target); parent != null; parent = Path.GetDirectoryName(parent))
+        {
+            if (File.Exists(parent)) return $"Existing file at {parent}";
+            if (parent == dir) break;
+        }
+        if (!File.Exists(target) || Mods.Any(m => m.Id == replacing && Owns(m))) return null;
+        return "Existing runner file";
+    }
+
     private static string? FindTargetDirectory(string runner, ModLocation location, bool create)
     {
-        var trimmed = runner.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var trimmed = Path.TrimEndingDirectorySeparator(runner);
         var folderName = LocationFolderName(location);
 
         // Someone may pick the mods folder itself as the runner.

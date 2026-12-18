@@ -70,7 +70,9 @@ public partial class ProfileSetupView : UserControl
             Completed?.Invoke(false);
     }
 
-    private void OnRenameClick(object? sender, RoutedEventArgs e)
+    private void OnRenameClick(object? sender, RoutedEventArgs e) => StartRename();
+
+    internal void StartRename()
     {
         if (NameEditBox.IsVisible)
             return;
@@ -383,7 +385,7 @@ public partial class ProfileSetupView : UserControl
             _platform = existing.Platform;
             (_protonPath, var savedCommand, var savedEnv) = _vm.GetProton(existing.Id);
             ProtonCommandBox.Text = savedCommand;
-            ProtonEnvBox.Text = savedEnv;
+            ProtonEnvBox.Text = savedEnv ?? string.Empty;
             _runnerDirectory = existing.RunnerDirectory;
 
             // A profile that never had a runner (e.g. the initial "Default") still gets its name from the folder.

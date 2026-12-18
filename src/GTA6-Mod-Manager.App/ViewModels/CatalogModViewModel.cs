@@ -9,8 +9,9 @@ using Gta6ModManager.Core.Services;
 namespace Gta6ModManager.App.ViewModels;
 
 // One mod from the PortWatch catalogue.
-public sealed partial class CatalogModViewModel : ObservableObject
+public sealed partial class CatalogModViewModel : ObservableObject, IEntranceKey
 {
+    string IEntranceKey.EntranceKey => "CatalogMod:" + Id;
     private bool _imagesRequested;
     private bool _galleryRequested;
 
@@ -75,11 +76,13 @@ public sealed partial class CatalogModViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowInstall))]
+    [NotifyPropertyChangedFor(nameof(ShowVersionPicker))]
     private bool _isInstalled;
 
     public bool HasBanner => Banner is not null;
     public bool HasNoBanner => Banner is null;
     public bool HasIcon => Icon is not null;
+    public bool ShowVersionPicker => ShowInstall && !MainWindowViewModel.IsViseUrl(InstallSource);
     public bool ShowInstall => CanInstall && !IsInstalled;
 
     public ObservableCollection<Bitmap> Gallery { get; } = new();

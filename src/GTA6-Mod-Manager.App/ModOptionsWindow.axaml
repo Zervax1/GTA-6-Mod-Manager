@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Gta6ModManager.App.ModOptionsWindow"
         Title="Mod options"
@@ -7,7 +8,7 @@
         CanResize="False"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
-  <StackPanel Margin="24" Spacing="16">
+  <StackPanel local:Entrance.Stagger="True" Margin="24" Spacing="16">
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
       <Border x:Name="Badge" Width="48" Height="48" CornerRadius="6" VerticalAlignment="Center">
         <TextBlock x:Name="InitialsText" Foreground="White" FontSize="17" FontWeight="Bold"

@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Gta6ModManager.App.ConfigEditorWindow"
         Title="Edit configuration"
@@ -8,7 +9,7 @@
         MinHeight="360"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
-  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20" RowSpacing="10">
+  <Grid local:Entrance.Stagger="True" RowDefinitions="Auto,*,Auto,Auto" Margin="20" RowSpacing="10">
     <StackPanel Spacing="2">
       <TextBlock x:Name="TitleText" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="PathText" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>

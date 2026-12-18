@@ -3,8 +3,9 @@ using Gta6ModManager.Core.Models;
 
 namespace Gta6ModManager.App.ViewModels;
 
-public sealed partial class ProfileItemViewModel : ObservableObject
+public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKey
 {
+    string IEntranceKey.EntranceKey => "ProfileItem:" + Id;
     public ProfileItemViewModel(
         string id,
         string name,

@@ -138,13 +138,24 @@ public static class ThemeCatalog
 
 public static class ThemeService
 {
+    private static IResourceDictionary? _applied;
+    internal static ThemeDefinition Current { get; private set; } = ThemeCatalog.Themes[0];
+    internal static RadialGradientBrush TabGlow { get; } = new();
+
     public static void Apply(string? id)
     {
         if (Application.Current is null)
             return;
 
         var theme = ThemeCatalog.Get(id);
-        var r = Application.Current.Resources;
+        var app = Application.Current;
+        if (Current == theme && ReferenceEquals(_applied, app.Resources))
+            return;
+
+        // Build off-tree so dynamic resources refresh once for the whole palette.
+        var r = new ResourceDictionary();
+        foreach (var pair in app.Resources)
+            r[pair.Key] = pair.Value;
 
         var bg = Color.Parse(theme.BackgroundColor);
         var surface = Color.Parse(theme.SurfaceColor);
@@ -188,11 +199,20 @@ public static class ThemeService
         Solid(r, "AccentAlt", accentAlt);
         Solid(r, "AccentHover", Blend(accent, Colors.White, light ? 0.0 : 0.14));
         Solid(r, "AccentSoft", WithAlpha(accent, light ? 0x1F : 0x2E));
+        // Use the Fluent indicator brushes so the hover stays inside the square, even with a label.
+        Solid(r, "CheckBoxCheckBackgroundStrokeUncheckedPointerOver", accent);
+        Solid(r, "CheckBoxCheckBackgroundFillUncheckedPointerOver", WithAlpha(accent, 0x66));
+        foreach (var state in new[] { "Checked", "Indeterminate" })
+        {
+            Solid(r, $"CheckBoxCheckBackgroundStroke{state}PointerOver", text);
+            Solid(r, $"CheckBoxCheckBackgroundFill{state}PointerOver", Blend(accent, text, 0.38));
+            Solid(r, $"CheckBoxCheckGlyphForeground{state}PointerOver", bg);
+        }
         Solid(r, "AccentForeground", theme.AccentForegroundColor is { } fg ? Color.Parse(fg) : light ? Colors.White : Color.Parse("#14060F"));
 
-        // Launcher chrome: a solid top bar and status bar, and a hero banner that glows with the accent
+        // Launcher chrome: translucent top and status bars, and a hero banner that glows with the accent
         // on the left and fades out to the right, holding the profile chips.
-        Solid(r, "TopBarBg", light ? WithAlpha(Colors.White, 0xF2) : WithAlpha(Blend(bg, Colors.Black, 0.35), 0xF5));
+        Solid(r, "TopBarBg", light ? WithAlpha(Colors.White, 0xF2) : WithAlpha(Blend(bg, Colors.Black, 0.35), 0xBF));
         Solid(r, "ChipBg", light ? WithAlpha(Colors.White, 0xCC) : WithAlpha(Blend(bg, Colors.Black, 0.2), 0x80));
         Solid(r, "ChipHoverBg", light ? Colors.White : WithAlpha(Blend(bg, surface, 0.6), 0xCC));
         Solid(r, "NavHoverLine", WithAlpha(text, 0x40));
@@ -226,7 +246,10 @@ public static class ThemeService
         r["SystemAccentColorDark2"] = Blend(accent, Colors.Black, 0.30);
         r["SystemAccentColorDark3"] = Blend(accent, Colors.Black, 0.45);
 
-        Application.Current.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
+        Current = theme;
+        app.Resources = r;
+        _applied = r;
+        app.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
     }
 
     // The window's base: a soft accent glow from the top-left corner over the deep background colour.
@@ -273,6 +296,23 @@ public static class ThemeService
                 new GradientStop(WithAlpha(Blend(accentAlt, accent, 0.5), light ? 0x22 : 0x5C), 1)
             }
         };
+
+        // Both tab rows reuse this brush. The glow rises from the selection underline.
+        var underline = new RelativePoint(0.5, 1, RelativeUnit.Relative);
+        TabGlow.Center = TabGlow.GradientOrigin = underline;
+        TabGlow.RadiusX = new RelativeScalar(0.65, RelativeUnit.Relative);
+        TabGlow.RadiusY = new RelativeScalar(1, RelativeUnit.Relative);
+        TabGlow.GradientStops = new GradientStops
+        {
+            new GradientStop(WithAlpha(accent, light ? 0x40 : 0x60), 0),
+            new GradientStop(WithAlpha(accent, 0), 1)
+        };
+        // Freeze the resting appearance so only the hovered tab follows the pulse.
+        var opacity = TabGlow.Opacity;
+        TabGlow.Opacity = 1;
+        r["SelectedTabGlow"] = TabGlow.ToImmutable();
+        TabGlow.Opacity = opacity;
+        r["HoveredTabGlow"] = TabGlow;
 
         r["BackdropGlow"] = new RadialGradientBrush
         {

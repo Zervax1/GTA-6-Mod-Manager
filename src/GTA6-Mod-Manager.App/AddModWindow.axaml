@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Gta6ModManager.App.AddModWindow"
         Title="Add a Mod"
@@ -10,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-  <Grid RowDefinitions="*,Auto" Margin="26">
+  <Grid local:Entrance.Stagger="True" RowDefinitions="*,Auto" Margin="26">
     <TabControl Grid.Row="0" SelectedIndex="0">
       <TabItem x:Name="GitHubTab" Header="From a repository">
         <StackPanel Margin="4,18,4,4" Spacing="14">

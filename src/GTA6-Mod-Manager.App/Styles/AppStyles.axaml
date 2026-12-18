@@ -50,14 +50,6 @@
     </Setter>
   </Style>
 
-  <Style Selector="Control.view-panel">
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
-      </Transitions>
-    </Setter>
-  </Style>
-
   <Style Selector="Button.primary">
     <Setter Property="Background" Value="{DynamicResource Accent}" />
     <Setter Property="Foreground" Value="{DynamicResource AccentForeground}" />
@@ -296,15 +288,17 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="Background" Value="{DynamicResource HoveredTabGlow}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Button.tab.selected">
+    <Setter Property="Background" Value="{DynamicResource SelectedTabGlow}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
   <Style Selector="Button.tab.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoveredTabGlow}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
@@ -341,18 +335,20 @@
     </Setter>
   </Style>
   <Style Selector="Button.nav-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource HoveredTabGlow}" />
     <Setter Property="BorderBrush" Value="{DynamicResource NavHoverLine}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Button.nav-tab:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
+  <Style Selector="Button.nav-tab:pressed:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoveredTabGlow}" />
   </Style>
   <Style Selector="Button.nav-tab.selected">
+    <Setter Property="Background" Value="{DynamicResource SelectedTabGlow}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
   <Style Selector="Button.nav-tab.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoveredTabGlow}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
@@ -435,6 +431,21 @@
     <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
 
+  <!-- The profile name's settings and delete buttons: invisible until the pointer is near the name or them. -->
+  <Style Selector="Border.profile-name Button.name-action">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.profile-name:pointerover Button.name-action">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+  </Style>
+
   <!-- Transparent full-width button (the clickable part of a mod row). -->
   <!-- A Border, not a Button: Fluent's pressed state shrinks and recolours buttons, which made the rows jump. -->
   <Style Selector="Border.row-toggle">
@@ -483,6 +494,79 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
+  <!-- Runner cards on the Runners tab: the Select button and the cog show only on hover. -->
+  <Style Selector="Border.runner-card Button.runner-select">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Border.runner-card:pointerover Button.runner-select">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- A required field that is empty: red outline (the form also shows a red alert icon inside the box). -->
+  <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="TextBox.invalid:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="TextBox.invalid:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
+  <!-- A plain framed box that stays visible inside the flattened side panel cards. -->
+  <!-- The environment variable editor: one box, fields inside it have no border of their own. -->
+  <Style Selector="Border.box-frame">
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+  <Style Selector="Border.env-box">
+    <Setter Property="Background" Value="{DynamicResource InputBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8" />
+  </Style>
+  <Style Selector="TextBox.bare">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="TextBox.bare /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="ComboBox.invalid /template/ Border#border">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
+  <!-- A required button, or a group of them, with nothing selected. -->
+  <Style Selector="Button.invalid /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Panel.invalid Button.platform-toggle /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Grid.invalid Button.platform-toggle /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
   <Style Selector="Border.badge">
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Padding" Value="8,2" />
@@ -497,6 +581,11 @@
   </Style>
   <Style Selector="TreeViewItem">
     <Setter Property="MinHeight" Value="40" />
+  </Style>
+
+  <Style Selector="ContextMenu">
+    <Setter Property="Background" Value="{DynamicResource FlyoutBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
 
   <Style Selector="FlyoutPresenter">

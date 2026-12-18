@@ -48,6 +48,7 @@ public sealed class ManagerConfig
     // Slide, pop and shake animations. Off: things appear and disappear at once.
     public bool AnimationsEnabled { get; set; } = true;
     // Particles on those animations (speed lines, pop bursts). Needs animations on.
+    public VisualOptions Effects { get; set; } = new();
     public bool ParticlesEnabled { get; set; } = true;
     // How often (minutes) the PortWatch catalogue is checked for changes while the app runs. 0 = only when the app starts.
     public int CatalogRefreshMinutes { get; set; } = 30;
@@ -85,4 +86,18 @@ public sealed class CustomThemeColors
     public string TextSecondary { get; set; } = "#F5B8DD";
     public string TextMuted { get; set; } = "#B87BA3";
     public bool IsLight { get; set; }
+}
+
+public sealed class VisualOptions
+{
+    public bool Background { get; set; } = true;
+    public bool Cursor { get; set; } = true;
+    public bool Parallax { get; set; } = true;
+    public bool Clock { get; set; }
+    public bool Sound { get; set; }
+    public bool ExtraSounds { get; set; }
+    public int Volume { get; set; } = 60;
+    public int Density { get; set; } = 40;
+    public int Speed { get; set; } = 100;
+    public int Glow { get; set; } = 60;
 }

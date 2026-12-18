@@ -15,6 +15,7 @@ public sealed class Tweener
     // Used only when there is no window to ask for frames yet.
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly List<Tween> _running = new();
+    private readonly List<Tween> _frame = new();
     private bool _framePending;
 
     public Tweener() => _timer.Tick += (_, _) => Step();
@@ -45,6 +46,7 @@ public sealed class Tweener
     // Starts a tween. A new one with the same key replaces the old one where it stands.
     public void Run(object key, TimeSpan duration, Func<double, double> ease, Action<double> apply, Action? done = null)
     {
+        duration /= Motion.Rate;
         _running.RemoveAll(t => Equals(t.Key, key));
         if (!Motion.Enabled || duration <= TimeSpan.Zero)
         {
@@ -60,11 +62,23 @@ public sealed class Tweener
 
     public void Cancel(object key) => _running.RemoveAll(t => Equals(t.Key, key));
 
+    public void FinishAll()
+    {
+        var pending = _running.ToArray();
+        _running.Clear();
+        foreach (var tween in pending)
+        {
+            tween.Apply(1);
+            tween.Done?.Invoke();
+        }
+    }
+
     private void Step()
     {
-        foreach (var tween in _running.ToList())
+        _frame.AddRange(_running);
+        foreach (var tween in _frame)
         {
-            var t = Math.Clamp(Stopwatch.GetElapsedTime(tween.Start).TotalMilliseconds / tween.Duration.TotalMilliseconds, 0, 1);
+            var t = !Motion.Enabled ? 1 : Math.Clamp(Stopwatch.GetElapsedTime(tween.Start).TotalMilliseconds / tween.Duration.TotalMilliseconds, 0, 1);
             tween.Apply(tween.Ease(t));
             if (t >= 1)
             {
@@ -73,6 +87,7 @@ public sealed class Tweener
             }
         }
 
+        _frame.Clear();
         if (_running.Count == 0)
             _timer.Stop();
         else

@@ -197,7 +197,14 @@ public static class Required
             shake.InsertKeyFrame(0f, start);
             foreach (var (at, dx) in new[] { (0.15f, -9.0), (0.3f, 9.0), (0.45f, -7.0), (0.6f, 7.0), (0.8f, -3.0), (1f, 0.0) })
                 shake.InsertKeyFrame(at, new Vector3D(start.X + dx, start.Y, start.Z));
-            shake.Duration = TimeSpan.FromMilliseconds(420);
+            shake.Duration = TimeSpan.FromMilliseconds(420 / Motion.Rate);
+            var pulse = visual.Compositor.CreateScalarKeyFrameAnimation();
+            pulse.Target = "Opacity";
+            pulse.InsertKeyFrame(0f, 1f);
+            pulse.InsertKeyFrame(.4f, .55f);
+            pulse.InsertKeyFrame(1f, 1f);
+            pulse.Duration = shake.Duration;
+            visual.StartAnimation("Opacity", pulse);
             visual.StartAnimation("Offset", shake);
         }
         catch (Exception ex)

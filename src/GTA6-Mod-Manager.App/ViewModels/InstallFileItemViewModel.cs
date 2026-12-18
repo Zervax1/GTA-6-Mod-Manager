@@ -23,7 +23,7 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
         Path = path;
         IsFolder = isFolder;
         Parent = parent;
-        Location = location;
+        _location = location;
         IsDestinationRoot = isDestinationRoot;
         OriginalName = System.IO.Path.GetFileName(path.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
         _renameText = OriginalName;
@@ -88,7 +88,28 @@ public sealed partial class InstallFileItemViewModel : ObservableObject
     }
 
     public string Path { get; }
-    public ModLocation Location { get; private set; }
+    private ModLocation _location;
+    public static IReadOnlyList<ModLocation> AllLocations { get; } = [ModLocation.Mods, ModLocation.Plugins, ModLocation.Scripts];
+
+    // A file's destination folder; setting a folder sets every file inside it.
+    public ModLocation Location
+    {
+        get => _location;
+        set
+        {
+            foreach (var file in Files)
+                file.SetOwnLocation(value);
+            if (IsFolder) SetOwnLocation(value);
+        }
+    }
+
+    private void SetOwnLocation(ModLocation value)
+    {
+        if (_location == value) return;
+        _location = value;
+        OnPropertyChanged(nameof(Location));
+        OnPropertyChanged(nameof(LocationLabel));
+    }
     public string LocationLabel => ModManager.LocationFolderName(Location);
     public string OriginalName { get; }
     public bool IsFolder { get; }

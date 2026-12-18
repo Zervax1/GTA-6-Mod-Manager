@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Gta6ModManager.App.ViewModels"
         x:Class="Gta6ModManager.App.SettingsWindow"
@@ -7,13 +8,13 @@
     VerticalAlignment="Stretch"
         MinHeight="0">
 
-  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="8">
+  <Grid local:Entrance.Stagger="True" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="8,8,8,64">
 
         <Border Grid.Row="0" Grid.ColumnSpan="2" Classes="card" Padding="12">
           <StackPanel Spacing="6">
             <TextBlock Classes="section" Text="THEME"/>
 
-            <ItemsControl x:Name="ThemeOptions" ItemsSource="{Binding Themes}" Margin="-4">
+            <ItemsControl x:Name="ThemeOptions" local:Entrance.Stagger="True" local:Entrance.StaggerNew="True" ItemsSource="{Binding Themes}" Margin="-4">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                   <!-- 12 swatches (11 themes + Custom): an even 4 x 3 grid across the card. -->
@@ -23,8 +24,8 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ThemeOptionViewModel">
                   <!-- A miniature of the real window: its gradient, a card, text lines and the accent buttons. -->
-                  <Button Classes="theme" Classes.selected="{Binding IsSelected}" Margin="4"
-                          HorizontalAlignment="Stretch" Tag="{Binding Id}" Click="OnThemeClick">
+                  <Button Classes="theme" ContextRequested="OnThemeMenu" Classes.selected="{Binding IsSelected}" Margin="4"
+                          HorizontalAlignment="Stretch" Tag="{Binding Id}" Click="OnThemeClick" PointerEntered="PreviewTheme" PointerExited="RestoreTheme">
                     <StackPanel Spacing="5" Margin="6">
                       <Border Height="54" CornerRadius="4" Background="{Binding WindowBrush}" Padding="6" ClipToBounds="True">
                         <Border CornerRadius="3" Background="{Binding CardBrush}" Padding="7,6">
@@ -67,35 +68,97 @@
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Grid.Column="0" Classes="card">
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="card">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="24">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="section" Text="VISUAL EFFECTS"/>
+            <WrapPanel>
+              <ComboBox x:Name="Preset" Width="132" Margin="0,0,8,6"/>
+              <Button Classes="secondary" Content="Test animations" Click="TestAnimations"/>
+            </WrapPanel>
+
+            <CheckBox x:Name="ParticlesBox" Content="Particles" IsCheckedChanged="OnParticlesChanged" VerticalAlignment="Center"
+                      ToolTip.Tip="Sparks, trails and floating particles. Requires animations." />
+            <CheckBox x:Name="AnimationsBox" Content="Animations" IsCheckedChanged="OnAnimationsChanged" VerticalAlignment="Center"
+                      ToolTip.Tip="The slide, pop and shake effects. Off: things appear and disappear at once." />
+              <TextBlock Classes="subtle" Text="Ctrl+K opens actions, runners and mods."/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" x:Name="EffectsPanel" Spacing="4">
+              <WrapPanel x:Name="Flags"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="3" Grid.Column="0" Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Classes="section" Text="STORAGE"/>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Grid Tag="cache" ContextRequested="OnStorageMenu" Background="Transparent" ColumnDefinitions="*,Auto" ColumnSpacing="12">
               <StackPanel Spacing="2" VerticalAlignment="Center">
                 <TextBlock x:Name="CacheSizeText" FontSize="13" FontWeight="SemiBold" />
                 <TextBlock Classes="subtle" FontSize="12" Text="Release downloads and VISE bundles. Images stay in memory only." />
               </StackPanel>
-              <Button Grid.Column="1" Classes="secondary small" Click="OnClearCacheClick" VerticalAlignment="Center" ToolTip.Tip="Clear cache"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" /></Button>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="secondary small" Click="OnOpenCacheFolderClick" ToolTip.Tip="Open cache folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
+                <Button Classes="secondary small" Click="OnClearCacheClick" ToolTip.Tip="Clear cache"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" Foreground="{DynamicResource ErrorText}" /></Button>
+              </StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Text="App data" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock x:Name="DataPathText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="Clear the cache automatically" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                           Text="Deletes cache files and stored downloads that haven't been used for this long." />
               </StackPanel>
-              <Button Grid.Column="1" Classes="secondary small" Click="OnOpenDataFolderClick" VerticalAlignment="Center" ToolTip.Tip="Open folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
+              <ComboBox x:Name="CacheClearBox" Grid.Column="1" MinWidth="130" VerticalAlignment="Center" SelectionChanged="OnCacheClearChanged">
+                <ComboBoxItem Content="Never" Tag="0" />
+                <ComboBoxItem Content="After 1 day" Tag="1" />
+                <ComboBoxItem Content="After 7 days" Tag="7" />
+                <ComboBoxItem Content="After 14 days" Tag="14" />
+                <ComboBoxItem Content="After 30 days" Tag="30" />
+              </ComboBox>
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Check PortWatch for new mods" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                           Text="The saved catalogue is shown at once; only what changed on the site is applied. It is always checked when the app starts." />
+              </StackPanel>
+              <ComboBox x:Name="CatalogRefreshBox" Grid.Column="1" MinWidth="130" VerticalAlignment="Center" SelectionChanged="OnCatalogRefreshChanged">
+                <ComboBoxItem Content="Only at startup" Tag="0" />
+                <ComboBoxItem Content="Every 10 minutes" Tag="10" />
+                <ComboBoxItem Content="Every 30 minutes" Tag="30" />
+                <ComboBoxItem Content="Every hour" Tag="60" />
+                <ComboBoxItem Content="Every 3 hours" Tag="180" />
+              </ComboBox>
+            </Grid>
+            <CheckBox x:Name="KeepDownloadsBox" IsCheckedChanged="OnKeepDownloadsChanged" VerticalAlignment="Center"
+                      Content="Keep downloaded mods in storage"
+                      ToolTip.Tip="Checked: the release file stays in the cache after it's extracted and is reused next time. Unchecked: it's deleted as soon as it's extracted." />
+            <Grid Tag="data" ContextRequested="OnStorageMenu" Background="Transparent" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="App data" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock x:Name="DataPathText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="Settings, profiles, stored mod copies and cache. The trash deletes all of it." />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="secondary small" Click="OnOpenDataFolderClick" ToolTip.Tip="Open app data folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
+                <Button Classes="secondary small" Click="OnDeleteDataClick" ToolTip.Tip="Delete all app data"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" Foreground="{DynamicResource ErrorText}" /></Button>
+              </StackPanel>
+            </Grid>
+            <Grid Tag="logs" ContextRequested="OnStorageMenu" Background="Transparent" ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <StackPanel Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="Logs" FontSize="13" FontWeight="SemiBold" />
                 <TextBlock Classes="subtle" FontSize="12" Text="Daily logs are kept for 14 days." />
               </StackPanel>
-              <Button Grid.Column="1" Classes="secondary small" Click="OnOpenLogsClick" VerticalAlignment="Center" ToolTip.Tip="Open logs folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="secondary small" Click="OnOpenLogsClick" ToolTip.Tip="Open logs folder"><PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" /></Button>
+                <Button Classes="secondary small" Click="OnClearLogsClick" ToolTip.Tip="Delete logs"><PathIcon Data="{StaticResource IconDelete}" Width="16" Height="16" Foreground="{DynamicResource ErrorText}" /></Button>
+              </StackPanel>
             </Grid>
             <TextBlock x:Name="StorageStatusText" FontSize="12" TextWrapping="Wrap" IsVisible="False" Classes="success" />
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Grid.Column="1" Classes="card">
+        <Border Grid.Row="3" Grid.Column="1" Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Classes="section" Text="INSTALLATION"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -130,5 +193,6 @@
             <TextBlock x:Name="BackupStatusText" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
           </StackPanel>
         </Border>
+
     </Grid>
 </UserControl>

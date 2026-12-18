@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Gta6ModManager.App.ViewModels"
         x:Class="Gta6ModManager.App.InstallPreviewWindow"
@@ -11,7 +12,7 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24">
+  <Grid local:Entrance.Stagger="True" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24">
     <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,14">
       <TextBlock x:Name="HeadingText" Text="Install mod" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="SubtitleText" Classes="subtle" FontSize="13" TextWrapping="Wrap"/>
@@ -80,7 +81,7 @@
             </TreeView.Styles>
             <TreeView.ItemTemplate>
               <TreeDataTemplate x:DataType="vm:InstallFileItemViewModel" ItemsSource="{Binding Children}">
-                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="0,1" MinHeight="30" Background="Transparent" ContextRequested="OnInstallFileMenu">
                   <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" MinWidth="0"
                             Click="OnItemCheckClick" />
                   <PathIcon Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"

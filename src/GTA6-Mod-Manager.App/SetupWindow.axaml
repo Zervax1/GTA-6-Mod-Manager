@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Gta6ModManager.App.SetupWindow"
         Title="GTA 6 Mod Manager Setup"
@@ -9,7 +10,7 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBg}">
 
-  <StackPanel Margin="28" Spacing="18">
+  <StackPanel local:Entrance.Stagger="True" Margin="28" Spacing="18">
     <StackPanel Orientation="Horizontal" Spacing="16">
       <Image Source="/Assets/icon-1024.png" Width="64" Height="64" RenderOptions.BitmapInterpolationMode="HighQuality" />
       <StackPanel VerticalAlignment="Center" Spacing="2">

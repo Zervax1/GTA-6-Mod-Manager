@@ -8,7 +8,7 @@ using Avalonia.VisualTree;
 namespace Gta6ModManager.App;
 
 // The "cards coming in" effect, as two switches that can be put on any panel or item list in XAML:
-//   local:Entrance.Stagger="True"     the children fade in and slide up from the bottom, row by row, each time the panel
+//   local:Entrance.Stagger="True"     the children fade in and slide up from the bottom, row by row, the first time the panel
 //                                     becomes visible (a tab being opened, a form being shown)
 //   local:Entrance.StaggerNew="True"  (item lists) items that are added later come in the same way
 // Everything shares one queue and one timer, so adding the effect to another panel costs nothing but the attribute.
@@ -36,21 +36,33 @@ public static class Entrance
     public static Func<Control, bool>? Skip { get; set; }
 
     // While a page is swiping in, its items wait for the swipe to finish before they begin to come in.
-    private static DateTime _holdUntil;
-    public static void HoldFor(TimeSpan time) => _holdUntil = DateTime.UtcNow + time;
+    // Replacing an interrupted tween reuses its key, so only its final completion releases the queue.
+    private static readonly HashSet<Control> Swipes = new();
 
-    // Whatever has come in once never does again: switching back to a tab shows it as it is.
+    public static void BeginSwipe(Control target)
+    {
+        Swipes.Add(target);
+        Tweener.FinishAll();
+    }
+
+    public static void EndSwipe(Control target)
+    {
+        Swipes.Remove(target);
+        Schedule();
+    }
+
+    // Remember controls across tab switches and item IDs across list rebuilds.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Entered = new();
 
     private static readonly HashSet<string> EnteredKeys = new();
 
     private static readonly Tweener Tweener = new();
-    private static readonly List<Control> Queue = new();
+    private static readonly Dictionary<Control, string?> Queue = new();
     private static bool _scheduled;
 
-    private static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(650);
-    private static readonly TimeSpan RowGap = TimeSpan.FromMilliseconds(110);
-    private const double Rise = 28;
+    private static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(360);
+    private static readonly TimeSpan RowGap = TimeSpan.FromMilliseconds(95);
+    private const double Rise = 16;
 
     static Entrance()
     {
@@ -131,7 +143,7 @@ public static class Entrance
     }
 
     // Brings in whatever the panel holds right now.
-    private static void BringIn(Control target)
+    internal static void BringIn(Control target)
     {
         if (!target.IsEffectivelyVisible)
             return;
@@ -145,87 +157,111 @@ public static class Entrance
         if (children is null)
             return;
 
-        foreach (var child in children.OfType<Control>().Where(c => c.IsVisible).ToList())
-            Add(child);
+        foreach (var child in children)
+            if (child.IsVisible)
+                Add(child, target is ItemsControl);
     }
 
     private static void OnContainerPrepared(object? sender, ContainerPreparedEventArgs e)
     {
         if (sender is Control { IsEffectivelyVisible: true } && e.Container is Control container)
-            Add(container);
+            Add(container, true);
     }
 
-    private static void Add(Control container)
+    private static void Add(Control container, bool item)
     {
-        if (!Motion.Enabled || Skip?.Invoke(container) == true || Queue.Contains(container) || Entered.TryGetValue(container, out _))
+        if (!Motion.Enabled || container.Classes.Contains("static-icon") || container.RenderTransform != null || (item && Skip?.Invoke(container) == true) || Entered.TryGetValue(container, out _))
             return;
 
-        Entered.Add(container, container);
-        if (container.DataContext is IEntranceKey key && !EnteredKeys.Add(key.EntranceKey))
+        var key = item ? (container.DataContext as IEntranceKey)?.EntranceKey : null;
+        if ((key != null && EnteredKeys.Contains(key)) || !Queue.TryAdd(container, key))
             return;
 
-        container.Opacity = 0;   // hidden at once, so it never shows for a frame before its turn
-        Queue.Add(container);
-        if (_scheduled)
+        container.Opacity = 0;
+        Schedule();
+    }
+
+    private static void Schedule()
+    {
+        if (_scheduled || Swipes.Count != 0 || Queue.Count == 0)
             return;
 
         _scheduled = true;
         Dispatcher.UIThread.Post(Run, DispatcherPriority.Loaded);
     }
 
-    // Looks at the vertical position only: a page that is itself being swiped in from the side is still on screen.
-    private static bool IsOnScreen(Control c)
-    {
-        if (c.GetVisualRoot() is not Visual root || c.TranslatePoint(default, root) is not { } at)
-            return true;
-
-        return at.Y < root.Bounds.Height && at.Y + c.Bounds.Height > 0;
-    }
-
     private static void Run()
     {
         _scheduled = false;
-        var batch = Queue.ToList();
-        Queue.Clear();
+        if (Swipes.Count != 0)
+            return;
 
-        // Rows are told apart by where the items ended up after layout.
-        // Measured from the top of the window, so items inside a box line up with the boxes around them.
-        static double RowOf(Control c) =>
-            Math.Round((c.TranslatePoint(default, c.GetVisualRoot() as Visual ?? c)?.Y ?? c.Bounds.Y) / 10) * 10;
-        var rows = batch.Select(RowOf).Distinct().OrderBy(y => y).ToList();
-        foreach (var container in batch)
+        var visible = new List<(Control Child, double Y)>();
+        foreach (var (child, key) in Queue)
         {
-            // Only what can be seen is animated; anything below the fold is simply shown, so a long list costs no more
-            // than a screenful.
-            if (!IsOnScreen(container))
+            if (Motion.Enabled && child.IsEffectivelyVisible && child.RenderTransform == null &&
+                child.GetVisualRoot() is Visual root && child.TranslatePoint(default, root) is { } at &&
+                child.Bounds.Height > 0 && at.Y < root.Bounds.Height && at.Y + child.Bounds.Height > 0 &&
+                (key == null || EnteredKeys.Add(key)))
             {
-                container.Opacity = 1;
-                continue;
+                // Refresh can replace a prepared mod row before its first frame.
+                // Only the live, laid-out row consumes its one entrance.
+                Entered.GetOrCreateValue(child);
+                visible.Add((child, at.Y));
             }
-
-            var delay = RowGap * Math.Min(rows.IndexOf(RowOf(container)), 12);
-            var hold = _holdUntil - DateTime.UtcNow;
-            if (hold > TimeSpan.Zero)
-                delay += hold;
-            var rise = new TranslateTransform(0, Rise);
-            container.RenderTransform = rise;
-
-            void Start() => Tweener.Run((container, "enter"), Duration, Tweener.EaseOf(new CubicEaseOut()),
-                t =>
-                {
-                    rise.Y = Rise * (1 - t);
-                    container.Opacity = t;
-                },
-                () =>
-                {
-                    container.Opacity = 1;
-                    container.RenderTransform = null;
-                });
-
-            if (delay > TimeSpan.Zero)
-                _ = Task.Delay(delay).ContinueWith(_ => Dispatcher.UIThread.Post(Start));
             else
-                Start();
+                child.Opacity = 1;
         }
+        Queue.Clear();
+        visible.Sort((a, b) => a.Y.CompareTo(b.Y));
+
+        if (visible.Count == 0)
+            return;
+
+        // Measure before applying transforms. Each row shares a clock, including rows past the sixth.
+        var rows = new List<List<Control>>();
+        double lastY = double.NegativeInfinity;
+        foreach (var (container, y) in visible)
+        {
+            if (y > lastY + 10)
+            {
+                rows.Add(new List<Control>());
+                lastY = y;
+            }
+            rows[^1].Add(container);
+        }
+
+        var ease = new CubicEaseOut();
+        // Keep each row distinct without making tall lists wait seconds to appear.
+        var gap = Math.Min(RowGap.TotalMilliseconds, 380.0 / Math.Max(1, rows.Count - 1));
+        var total = Duration.TotalMilliseconds + gap * (rows.Count - 1);
+        var offsets = rows.Select(_ => new TranslateTransform(0, Rise)).ToArray();
+        for (int i = 0; i < rows.Count; i++)
+            foreach (var child in rows[i])
+                child.RenderTransform = offsets[i];
+
+        int firstActive = 0;
+        Tweener.Run(rows, TimeSpan.FromMilliseconds(total), t => t, t =>
+        {
+            var elapsed = total * t;
+            for (int i = firstActive; i < rows.Count; i++)
+            {
+                var age = elapsed - i * gap;
+                if (age < 0)
+                    break;
+                var progress = t == 1 ? 1 : Math.Min(1, age / Duration.TotalMilliseconds);
+                if (progress >= 1)
+                    firstActive = i + 1;
+                offsets[i].Y = Rise * (1 - ease.Ease(progress));
+                foreach (var child in rows[i])
+                {
+                    if (child.RenderTransform != offsets[i])
+                        continue;
+                    child.Opacity = Math.Min(1, progress * 1.6);
+                    if (progress >= 1)
+                        child.RenderTransform = null;
+                }
+            }
+        });
     }
 }

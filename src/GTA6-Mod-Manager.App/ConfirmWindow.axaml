@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Gta6ModManager.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Gta6ModManager.App.ConfirmWindow"
         Title="Confirm"
@@ -8,7 +9,7 @@
         CanResize="False"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
-  <Grid RowDefinitions="*,Auto" Margin="24">
+  <Grid local:Entrance.Stagger="True" RowDefinitions="*,Auto" Margin="24">
     <StackPanel Spacing="12" VerticalAlignment="Center" Margin="0,0,0,20">
       <TextBlock x:Name="TitleText" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
       <ScrollViewer MaxHeight="380"><TextBlock x:Name="MessageText" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/></ScrollViewer>
