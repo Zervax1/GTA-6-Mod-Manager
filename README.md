@@ -144,11 +144,11 @@ GitHub Actions:
 
 1. Bump `<Version>` in `src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj`.
 2. Move the **Unreleased** notes in `CHANGELOG.md` under a heading for the new version.
-3. Commit, then tag and push: `git tag v0.3.0 && git push origin main v0.3.0`.
+3. Commit, then tag and push: `git tag v0.3.1 && git push origin main v0.3.1`.
 
 The Release workflow checks that the tag matches `<Version>`, builds both installers, and publishes a
 release with the changelog section as its notes plus a `SHA256SUMS.txt`. A tag with a suffix
-(`v0.3.0-beta.1`) becomes a pre-release, which the app doesn't offer as an update.
+(`v0.3.1-beta.1`) becomes a pre-release, which the app doesn't offer as an update.
 
 To publish by hand instead, run `./build.sh all` and attach the files from `dist/` to a release
 without renaming them.
