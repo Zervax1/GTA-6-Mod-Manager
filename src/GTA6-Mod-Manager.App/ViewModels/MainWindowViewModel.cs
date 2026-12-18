@@ -370,13 +370,48 @@ public partial class MainWindowViewModel : ObservableObject
     // Set when a runner was just created, so its card plays the pop-in animation once.
     public string? LastCreatedProfileId { get; set; }
 
+    public void RefreshRunnerCardsPublic() => SyncRunnerCards();
+
+    public RunnerDefinition? TryGetCatalogRunner(string cardId)
+    {
+        const string prefix = "catalog:";
+        if (!cardId.StartsWith(prefix, StringComparison.Ordinal))
+            return null;
+        return RunnerCatalog.FindById(cardId[prefix.Length..]);
+    }
+
     private void SyncRunnerCards()
     {
         var wanted = _manager.Config.Profiles
             .Select(p => new ProfileItemViewModel(p.Id, p.Name, p.RunnerDirectory, p.Platform, p.FileKind,
                 string.Equals(p.Id, _manager.ActiveProfile.Id, StringComparison.OrdinalIgnoreCase), p.IsCustom,
-                RunnerRequirements.ErrorText(p)))
+                RunnerRequirements.ErrorText(p),
+                isInstalled: true,
+                definition: KnownRunners.Detect(p)?.Definition))
             .ToList();
+
+        // Show authoritative runners that aren't set up on this machine as installable cards.
+        var installedDefIds = new HashSet<string>(wanted
+            .Select(w => KnownRunners.Detect(_manager.Config.Profiles.First(p => p.Id == w.Id))?.Id)
+            .Where(id => !string.IsNullOrWhiteSpace(id))!, StringComparer.OrdinalIgnoreCase);
+        // Also treat a profile whose name/id matches a definition as installed (e.g. created but not detected yet).
+        foreach (var p in _manager.Config.Profiles)
+        {
+            var def = RunnerCatalog.FindById(p.Id) ?? RunnerCatalog.LoadAll().FirstOrDefault(d => string.Equals(d.Name, p.Name, StringComparison.OrdinalIgnoreCase));
+            if (def is not null) installedDefIds.Add(def.Id);
+            // Also mark by detected runner id.
+            var detected = KnownRunners.Detect(p);
+            if (detected is not null) installedDefIds.Add(detected.Id);
+        }
+
+        foreach (var def in RunnerCatalog.LoadAll())
+        {
+            if (installedDefIds.Contains(def.Id))
+                continue;
+            // Use a stable synthetic id so the card can be identified.
+            wanted.Add(new ProfileItemViewModel("catalog:" + def.Id, def.Name, null, RunnerPlatform.Windows, ModFileKind.Windows,
+                isActive: false, isCustom: false, errorText: null, isInstalled: false, definition: def));
+        }
 
         for (var i = RunnerCards.Count - 1; i >= 0; i--)
             if (RunnerCards[i] is ProfileItemViewModel card && wanted.All(w => w.Id != card.Id))
@@ -805,6 +840,8 @@ public partial class MainWindowViewModel : ObservableObject
             LastCreatedProfileId = profile.Id;
             Refresh();   // the card appears (and the slide starts) before the config is written to disk
             await _manager.SaveAsync();
+            RememberCustomRunnerDefinition(profile.Id);
+            RefreshRunnerCardsPublic();
             SetStatus(adopted > 0
                 ? $"Created runner '{profile.Name}' and tracked {adopted} existing mod(s)."
                 : $"Created runner '{profile.Name}' ({ProfilePlatformLabel(profile.Platform)}).", "success");
@@ -851,6 +888,7 @@ public partial class MainWindowViewModel : ObservableObject
                 adopted = _manager.SetRunnerDirectory(runnerDirectory, id);
 
             await _manager.SaveAsync();
+            RememberCustomRunnerDefinition(id);
             Refresh();
             SetStatus(adopted > 0
                 ? $"Updated runner '{profile.Name}' and tracked {adopted} existing mod(s)."
@@ -861,6 +899,66 @@ public partial class MainWindowViewModel : ObservableObject
         {
             SetStatus(ex.Message, "error");
             return false;
+        }
+    }
+
+    // Persist a manually-added/edited runner into the custom runners definition file so it can be
+    // recognized/reinstalled later. Skips authoritative catalog runners.
+    private void RememberCustomRunnerDefinition(string profileId)
+    {
+        try
+        {
+            var profile = _manager.Config.Profiles.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
+            if (profile is null)
+                return;
+
+            // If this profile matches an authoritative definition, don't duplicate it into custom runners.
+            var detected = KnownRunners.Detect(profile);
+            var authoritative = RunnerCatalog.LoadAuthoritative();
+            if (detected is not null && authoritative.Any(d => string.Equals(d.Id, detected.Id, StringComparison.OrdinalIgnoreCase)))
+                return;
+            if (authoritative.Any(d => string.Equals(d.Id, profile.Id, StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            // Need at least an exe name to make a usable definition.
+            var exePath = profile.RunnerExePath;
+            if (string.IsNullOrWhiteSpace(exePath))
+            {
+                // Try to detect from folder (may fill nothing for unknown runners).
+                var det = KnownRunners.Detect(profile.RunnerDirectory);
+                exePath = det?.GameExe;
+            }
+            if (string.IsNullOrWhiteSpace(exePath))
+                return;
+
+            var gameExe = Path.GetFileName(exePath);
+            if (string.IsNullOrWhiteSpace(gameExe))
+                return;
+
+            string? launcherExe = null;
+            // If detected, carry launcher name.
+            var det2 = KnownRunners.Detect(profile.RunnerDirectory);
+            if (det2?.LauncherExe is { } le)
+                launcherExe = Path.GetFileName(le);
+
+            var def = new RunnerDefinition
+            {
+                Id = "custom-" + profile.Id,
+                Name = profile.Name,
+                GameExe = gameExe,
+                LauncherExe = string.IsNullOrWhiteSpace(launcherExe) ? null : launcherExe,
+                RepoHost = null,
+                RepoOwner = null,
+                RepoName = null,
+                IsAuthoritative = false
+            };
+
+            RunnerCatalog.AddCustom(def);
+            Log.Info($"Saved custom runner definition for '{profile.Name}' ({def.Id}).");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not save custom runner definition: {ex.Message}");
         }
     }
 
@@ -1866,6 +1964,197 @@ public partial class MainWindowViewModel : ObservableObject
     {
         // Web links only: catalogue entries can't make this open a local file or program.
         ShellOpen.WebUrl(url);
+    }
+
+    // List releases for an arbitrary repo (used by runner install flow).
+    public async Task<IReadOnlyList<GitHubReleaseInfo>?> ListReleasesForRepoAsync(string? host, string owner, string repo)
+    {
+        IsBusy = true;
+        try
+        {
+            SetStatus($"Fetching releases for {RepoHosts.Label(host, owner, repo)}...", "info");
+            var releases = await _gitHub.ListReleasesAsync(owner, repo, host: host);
+            if (releases.Count == 0)
+            {
+                SetStatus($"{RepoHosts.Label(host, owner, repo)} has no releases.", "warning");
+                return null;
+            }
+            SetStatus($"Found {releases.Count} release(s).", "info");
+            return releases;
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, "error");
+            return null;
+        }
+        finally { IsBusy = false; }
+    }
+
+    public async Task<bool> InstallRunnerFromRepoAsync(RunnerDefinition def, string destinationDir, string? tag)
+    {
+        if (!def.HasRepo)
+        {
+            SetStatus("This runner has no download source configured.", "error");
+            return false;
+        }
+
+        IsBusy = true;
+        string? tempRoot = null;
+        try
+        {
+            var owner = def.RepoOwner!;
+            var repo = def.RepoName!;
+            var host = def.RepoHost;
+
+            SetStatus($"Fetching {(tag is null ? "latest stable release" : $"release {tag}")} for {def.Name}...", "info");
+            GitHubReleaseInfo release = tag is null
+                ? await _gitHub.GetLatestStableReleaseAsync(owner, repo, host: host)
+                : await _gitHub.GetReleaseByTagAsync(owner, repo, tag, host: host);
+
+            if (release.Assets.Count == 0)
+            {
+                SetStatus($"Release {release.Tag} has no downloadable assets.", "error");
+                return false;
+            }
+
+            var asset = PickRunnerAsset(release.Assets);
+            if (asset is null)
+            {
+                SetStatus($"Could not pick a suitable download from {release.Tag}.", "error");
+                return false;
+            }
+
+            tempRoot = Path.Combine(AppCache.TempRoot, "runner-install", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+
+            SetStatus($"Downloading {asset.Name}...", "info");
+            var downloadDir = Path.Combine(tempRoot, "dl");
+            Directory.CreateDirectory(downloadDir);
+            var downloadedPath = await _gitHub.DownloadAssetAsync(asset, downloadDir);
+
+            Directory.CreateDirectory(destinationDir);
+
+            if (IsArchive(downloadedPath))
+            {
+                SetStatus($"Extracting {asset.Name}...", "info");
+                var extractDir = Path.Combine(tempRoot, "extracted");
+                _gitHub.ExtractAllFiles(downloadedPath, extractDir);
+                CopyExtractedTree(extractDir, destinationDir);
+            }
+            else
+            {
+                // Single-file asset (unlikely for a runner) — just drop it in.
+                var name = Path.GetFileName(downloadedPath);
+                File.Copy(downloadedPath, Path.Combine(destinationDir, name), overwrite: true);
+            }
+
+            // Register as a profile pointing at the destination.
+            var ok = await RegisterInstalledRunnerAsync(def, destinationDir);
+            if (ok)
+                SetStatus($"{def.Name} {release.Tag} installed.", "success");
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not install {def.Name}: {ex.Message}", "error");
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+            AppCache.DeleteTemp(tempRoot);
+        }
+    }
+
+    public async Task<bool> RegisterInstalledRunnerAsync(RunnerDefinition def, string folder)
+    {
+        try
+        {
+            var full = Path.GetFullPath(folder);
+            if (!Directory.Exists(full))
+            {
+                SetStatus("That folder does not exist.", "error");
+                return false;
+            }
+
+            // If a profile for this runner def already exists, just point it at the folder.
+            var existing = _manager.Config.Profiles.FirstOrDefault(p =>
+                string.Equals(p.Name, def.Name, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(p.Id, def.Id, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                _manager.SetRunnerDirectory(full, existing.Id);
+                await _manager.SaveAsync();
+                Refresh();
+                SetStatus($"{def.Name} folder set.", "success");
+                return true;
+            }
+
+            // Create a new profile with the def's name, then set its directory.
+            var profile = _manager.CreateProfile(def.Name, RunnerPlatform.Windows, ModFileKind.Windows);
+            _manager.SetRunnerDirectory(full, profile.Id);
+            // Mark as not-custom so it reads as a "known" runner; but IsCustom is used for delete permission.
+            // Keep IsCustom=false? Actually new profiles default to IsCustom=true in CreateProfile; leave it.
+            await _manager.SaveAsync();
+            Refresh();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not register {def.Name}: {ex.Message}", "error");
+            return false;
+        }
+    }
+
+    private static GitHubReleaseAsset? PickRunnerAsset(IReadOnlyList<GitHubReleaseAsset> assets)
+    {
+        // Prefer an archive for this OS. On Linux prefer linux, on Windows prefer win; fall back to any archive.
+        bool IsArchiveName(string name)
+        {
+            var n = name.ToLowerInvariant();
+            return n.EndsWith(".zip") || n.EndsWith(".tar.gz") || n.EndsWith(".tgz") || n.EndsWith(".7z") || n.EndsWith(".rar");
+        }
+
+        var archives = assets.Where(a => IsArchiveName(a.Name)).ToList();
+        if (archives.Count == 0)
+            return assets.Count == 1 ? assets[0] : null;
+
+        if (OperatingSystem.IsWindows())
+        {
+            var win = archives.FirstOrDefault(a => a.Name.Contains("win", StringComparison.OrdinalIgnoreCase));
+            if (win is not null) return win;
+        }
+        else
+        {
+            var linux = archives.FirstOrDefault(a => a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase));
+            if (linux is not null) return linux;
+        }
+
+        // Avoid source archives if there are other options.
+        var nonSource = archives.FirstOrDefault(a => !a.Name.StartsWith("Source code", StringComparison.OrdinalIgnoreCase));
+        return nonSource ?? archives[0];
+    }
+
+    private static void CopyExtractedTree(string extractDir, string destinationDir)
+    {
+        // If the archive has a single top-level folder, unwrap it (common pattern).
+        var entries = Directory.GetFileSystemEntries(extractDir);
+        string sourceRoot = extractDir;
+        if (entries.Length == 1 && Directory.Exists(entries[0]))
+            sourceRoot = entries[0];
+
+        foreach (var dir in Directory.EnumerateDirectories(sourceRoot, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceRoot, dir);
+            Directory.CreateDirectory(Path.Combine(destinationDir, rel));
+        }
+        foreach (var file in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceRoot, file);
+            var dest = Path.Combine(destinationDir, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(file, dest, overwrite: true);
+        }
     }
 
     public async Task<DownloadPreview?> DownloadSelectedAssetAsync(ReleaseSelectionContext context, GitHubReleaseAsset asset)

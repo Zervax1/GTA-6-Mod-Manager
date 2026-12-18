@@ -14,7 +14,9 @@ public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKe
         ModFileKind fileKind,
         bool isActive,
         bool isCustom = false,
-        string? errorText = null)
+        string? errorText = null,
+        bool isInstalled = true,
+        RunnerDefinition? definition = null)
     {
         Id = id;
         Name = name;
@@ -24,6 +26,8 @@ public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKe
         IsActive = isActive;
         IsCustom = isCustom;
         ErrorText = errorText;
+        IsInstalled = isInstalled;
+        Definition = definition;
     }
 
     public string Id { get; }
@@ -34,8 +38,16 @@ public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKe
     // Added by the user (can be deleted), as opposed to the runner that was there from the start.
     public bool IsCustom { get; }
 
+    // A known runner from the catalog that isn't installed/set up on this machine yet.
+    public bool IsInstalled { get; }
+    public bool IsNotInstalled => !IsInstalled;
+    public RunnerDefinition? Definition { get; }
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSelect))]
     private bool _isActive;
+
+    public bool ShowSelect => !IsActive && IsInstalled;
 
     // What is missing from this runner ("Missing: Path to runner exe"), or null when it is set up (see RunnerRequirements).
     [ObservableProperty]
@@ -51,6 +63,8 @@ public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKe
     {
         get
         {
+            if (!IsInstalled)
+                return $"{Name} (not installed)";
             if (string.IsNullOrWhiteSpace(RunnerDirectory))
                 return $"{Name} (no runner yet)";
 

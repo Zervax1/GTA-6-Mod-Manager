@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Gta6ModManager.App.RunnerInstallPromptView">
+  <Grid RowDefinitions="*,Auto" Margin="24">
+    <ScrollViewer Grid.Row="0">
+      <StackPanel Spacing="16">
+        <StackPanel Spacing="6">
+          <TextBlock x:Name="HeadingText" Text="Install runner" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" />
+          <TextBlock x:Name="BodyText" Classes="subtle" FontSize="13" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="INSTALL"/>
+            <TextBlock x:Name="RepoText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button x:Name="InstallButton" Classes="primary" Content="Install" MinWidth="140" Click="OnInstallClick" />
+              <Button x:Name="BrowseButton" Classes="secondary" Content="Browse for it manually" Click="OnBrowseClick" />
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
+            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="1" Margin="0,14,0,0" Padding="0,12,0,0" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,1,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+        <Button Classes="secondary" Content="Close" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCloseClick" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

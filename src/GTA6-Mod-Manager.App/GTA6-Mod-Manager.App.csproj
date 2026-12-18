@@ -16,7 +16,7 @@
     <Product>GTA 6 Mod Manager</Product>
     <Authors>Zervax</Authors>
     <Copyright>Copyright (C) 2026 Zervax. Licensed under GPL-3.0-or-later.</Copyright>
-    <Version>0.3.6</Version>
+    <Version>0.4.0</Version>
   </PropertyGroup>
 
   <!-- Standalone executables (see build.sh / build.ps1): one file that needs no .NET install.
@@ -40,6 +40,12 @@
   <ItemGroup>
     <!-- icon-tray.svg is the source drawing for icon-tray.png; the app only needs the PNG. -->
     <AvaloniaResource Include="Assets\**" Exclude="Assets\**\*.svg" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\Data\authoritative-runners.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

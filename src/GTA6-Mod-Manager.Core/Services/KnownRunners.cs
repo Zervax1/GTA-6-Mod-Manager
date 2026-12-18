@@ -3,7 +3,7 @@ using Gta6ModManager.Core.Models;
 namespace Gta6ModManager.Core.Services;
 
 // A runner the manager knows, found in a game folder: where its game exe and its launcher are.
-public sealed record KnownRunner(string Id, string Name, string GameExe, string? LauncherExe)
+public sealed record KnownRunner(string Id, string Name, string GameExe, string? LauncherExe, RunnerDefinition? Definition = null)
 {
     public bool HasLauncher => LauncherExe is not null;
 
@@ -16,23 +16,12 @@ public sealed record KnownRunner(string Id, string Name, string GameExe, string?
     public string? DirectProblem { get; init; }
 }
 
-// The runners whose layout is known, so their exe doesn't have to be chosen by hand:
-//  - larp-more-better: the game folder (where mods go) is bin/, with larp.exe in it; larp-launcher.exe is one folder up.
-//    Started directly, larp.exe needs what its launcher passes: run "<game folder>" --execute --console series-x|s, with
-//    the game folder from game-dir.txt and the console from options.ini (_console = x or s). Its launcher's other
-//    settings (presets, env.ini) only apply when the launcher starts it.
-//  - vodka: vodka.exe and vodka-launcher.exe side by side in the game folder.
-// The exe is looked for in the game folder and in its bin/ (in case the install folder itself was chosen); the launcher
-// beside the exe, or one folder up from it.
+// The runners whose layout is known, so their exe doesn't have to be chosen by hand.
+// Definitions come from Assets/Data/authoritative-runners.json (shipped with the app) and from
+// <app data>/custom-runners.json (user additions). See RunnerCatalog.
 public static class KnownRunners
 {
-    private sealed record Definition(string Id, string Name, string GameExe, string LauncherExe);
-
-    private static readonly Definition[] Definitions =
-    [
-        new("larp-more-better", "larp-more-better", "larp.exe", "larp-launcher.exe"),
-        new("vodka", "vodka", "vodka.exe", "vodka-launcher.exe"),
-    ];
+    public static IReadOnlyList<RunnerDefinition> Definitions => RunnerCatalog.LoadAll();
 
     public static KnownRunner? Detect(string? runnerDirectory)
     {
@@ -49,12 +38,17 @@ public static class KnownRunners
                 continue;
 
             var gameDir = Path.GetDirectoryName(game)!;
-            var launcher = new[] { gameDir, Path.GetDirectoryName(gameDir) }
-                .Where(dir => !string.IsNullOrEmpty(dir))
-                .Select(dir => FindFile(dir!, definition.LauncherExe))
-                .FirstOrDefault(path => path is not null);
-            var known = new KnownRunner(definition.Id, definition.Name, game, launcher);
-            return definition.Id == "larp-more-better" ? WithLarpArguments(known) : known;
+            string? launcher = null;
+            if (!string.IsNullOrWhiteSpace(definition.LauncherExe))
+            {
+                launcher = new[] { gameDir, Path.GetDirectoryName(gameDir) }
+                    .Where(dir => !string.IsNullOrEmpty(dir))
+                    .Select(dir => FindFile(dir!, definition.LauncherExe!))
+                    .FirstOrDefault(path => path is not null);
+            }
+
+            var known = new KnownRunner(definition.Id, definition.Name, game, launcher, definition);
+            return ApplySpecialArgs(definition.Id, known);
         }
 
         return null;
@@ -69,6 +63,14 @@ public static class KnownRunners
         if (profile.UseLauncher || profile.RunnerExeCustom || Detect(profile) is not { DirectArguments: { } args } known)
             return null;
         return string.Equals(profile.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase) ? args : null;
+    }
+
+    private static KnownRunner ApplySpecialArgs(string id, KnownRunner known)
+    {
+        // larp-more-better needs arguments derived from files next to the runner when started directly.
+        if (string.Equals(id, "larp-more-better", StringComparison.OrdinalIgnoreCase))
+            return WithLarpArguments(known);
+        return known;
     }
 
     private static KnownRunner WithLarpArguments(KnownRunner known)

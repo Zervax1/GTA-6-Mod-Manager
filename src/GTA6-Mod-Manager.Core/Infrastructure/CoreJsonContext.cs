@@ -14,4 +14,6 @@ namespace Gta6ModManager.Core.Infrastructure;
 [JsonSerializable(typeof(InstallJournal))]
 [JsonSerializable(typeof(BackupService.BackupManifest))]
 [JsonSerializable(typeof(RunnerSessionInfo))]
+[JsonSerializable(typeof(RunnerDefinition))]
+[JsonSerializable(typeof(List<RunnerDefinition>))]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;

@@ -607,15 +607,23 @@
                             <PathIcon Data="{StaticResource IconAlertCircle}" Width="26" Height="26" Margin="10" HorizontalAlignment="Left"
                                       VerticalAlignment="Top" Foreground="{DynamicResource ErrorText}" IsVisible="{Binding HasErrors}"
                                       ToolTip.Tip="{Binding ErrorText}" />
+                            <!-- Not installed (known catalog runner): dim the art and show a download overlay on hover. -->
+                            <Border IsVisible="{Binding IsNotInstalled}" Background="#66000000" />
+                            <Border Classes="runner-install-overlay" IsVisible="{Binding IsNotInstalled}" IsHitTestVisible="False">
+                              <PathIcon Data="{StaticResource IconDownload}" Width="72" Height="72" Foreground="{DynamicResource Accent}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
                           </Panel>
                         </Border>
                         <Grid Grid.Row="1" Margin="12,8,12,10" RowDefinitions="Auto,*">
                           <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextAlignment="Center"
                                      HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" />
                           <!-- Only visible while the card is hovered, and not on the selected runner (see Border.runner-card in AppStyles). -->
-                          <Button Grid.Row="1" Classes="primary small runner-select" Content="Select" IsVisible="{Binding !IsActive}"
+                          <Button Grid.Row="1" Classes="primary small runner-select" Content="Select" IsVisible="{Binding ShowSelect}"
                                   Tag="{Binding Id}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                                   HorizontalContentAlignment="Center" Click="OnRunnerSelectClick" />
+                          <TextBlock Grid.Row="1" Text="Not installed" Classes="muted" FontSize="12" HorizontalAlignment="Center"
+                                     VerticalAlignment="Bottom" IsVisible="{Binding IsNotInstalled}" />
                         </Grid>
                       </Grid>
                       <!-- The card's outline: grey, or the accent colour while this is the selected runner. -->
@@ -652,10 +660,15 @@
                   </Style>
                 </ContentControl.Styles>
               </ContentControl>
-              <Button Classes="icon" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0"
-                      Click="OnRunnerOptionsCloseClick" ToolTip.Tip="Close">
-                <PathIcon Data="{StaticResource IconClose}" />
-              </Button>
+              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0">
+                <Button x:Name="RunnerSettingsButton" Classes="icon" IsVisible="False"
+                        Click="OnRunnerLarpSettingsClick" ToolTip.Tip="larp-launcher settings">
+                  <PathIcon Data="{StaticResource IconCog}" />
+                </Button>
+                <Button Classes="icon" Click="OnRunnerOptionsCloseClick" ToolTip.Tip="Close">
+                  <PathIcon Data="{StaticResource IconClose}" />
+                </Button>
+              </StackPanel>
             </Panel>
           </Border>
         </Grid>

@@ -105,11 +105,21 @@ public partial class MainWindow : Window
     }
 
     // A single click on a card shows that runner's settings in the side panel (a double click selects it).
-    private void OnRunnerCardTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    // For a not-installed catalog runner, offer to install it or browse for it manually.
+    private async void OnRunnerCardTapped(object? sender, Avalonia.Input.TappedEventArgs e)
     {
         if (e.Source is Avalonia.Visual v && v.FindAncestorOfType<Button>() is not null)
             return;
-        if (sender is not Control { Tag: string id } || _vm.Profiles.FirstOrDefault(p => p.Id == id) is not { } runner)
+        if (sender is not Control { Tag: string id })
+            return;
+
+        if (_vm.TryGetCatalogRunner(id) is { } def)
+        {
+            await ShowRunnerInstallPromptAsync(def);
+            return;
+        }
+
+        if (_vm.Profiles.FirstOrDefault(p => p.Id == id) is not { } runner)
             return;
 
         // Already showing: keep the form (and anything typed in it).
@@ -134,6 +144,13 @@ public partial class MainWindow : Window
         _panelRunnerId = runnerId;
         RunnerSettingsHost.Content = form;
         RunnerOptionsPanel.IsVisible = true;
+        UpdateRunnerSettingsButton();
+    }
+
+    private void UpdateRunnerSettingsButton()
+    {
+        var runner = _panelRunnerId is null ? null : _vm.Profiles.FirstOrDefault(p => p.Id == _panelRunnerId);
+        RunnerSettingsButton.IsVisible = LarpSettingsWindow.IsLarpRunner(runner?.RunnerDirectory);
     }
 
     // Selecting a runner makes it the one every tab shows (the same switch the chips on My Mods and the Browse box make).
@@ -151,7 +168,10 @@ public partial class MainWindow : Window
         // Double-clicking the cog or the Select button isn't a request to select.
         if (e.Source is Avalonia.Visual v && v.FindAncestorOfType<Button>() is not null)
             return;
-        await SelectRunnerAsync((sender as Control)?.Tag as string);
+        var id = (sender as Control)?.Tag as string;
+        if (id is not null && _vm.TryGetCatalogRunner(id) is not null)
+            return; // not installed - single click handles prompt
+        await SelectRunnerAsync(id);
     }
 
     // ---- Runner card motion ----
@@ -354,6 +374,38 @@ public partial class MainWindow : Window
     {
         RunnerOptionsPanel.IsVisible = false;
         RunnerSettingsHost.Content = null;
+        _panelRunnerId = null;
+        RunnerSettingsButton.IsVisible = false;
+    }
+
+    private async Task ShowRunnerInstallPromptAsync(RunnerDefinition def)
+    {
+        var prompt = new RunnerInstallPromptView(_vm, def);
+        prompt.Completed += done =>
+        {
+            if (done)
+            {
+                CloseRunnerOptions();
+                _vm.RefreshRunnerCardsPublic();
+            }
+            else
+            {
+                CloseRunnerOptions();
+            }
+        };
+        RunnerSettingsHost.Content = prompt;
+        _panelRunnerId = "catalog:" + def.Id;
+        RunnerOptionsPanel.IsVisible = true;
+        RunnerSettingsButton.IsVisible = false;
+    }
+
+    private async void OnRunnerLarpSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        var runner = _panelRunnerId is null ? null : _vm.Profiles.FirstOrDefault(p => p.Id == _panelRunnerId);
+        if (runner?.RunnerDirectory is not { Length: > 0 } dir || !LarpSettingsWindow.IsLarpRunner(dir))
+            return;
+        var window = new LarpSettingsWindow(dir);
+        await window.ShowDialog<bool?>(this);
     }
 
     private async void OnBrowseTabClick(object? sender, RoutedEventArgs e) => await _vm.ShowBrowseAsync();
@@ -561,7 +613,6 @@ public partial class MainWindow : Window
                 StartEffects();
                 _glowReady = true;
                 UpdateTabGlow();
-                UiAudio.Prepare();
                 // Windows can activate the window before the active profile has loaded.
                 Activated += async (_, _) => await _vm.RecheckViseAsync();
             }

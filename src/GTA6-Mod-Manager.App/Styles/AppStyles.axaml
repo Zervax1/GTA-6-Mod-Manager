@@ -216,6 +216,20 @@
   <Style Selector="TextBlock.error">
     <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
   </Style>
+
+  <!-- Runner card: download overlay for not-installed catalog runners (shown on hover). -->
+  <Style Selector="Border.runner-install-overlay">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.runner-card:pointerover Border.runner-install-overlay">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
   <Style Selector="TextBlock.muted">
     <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
   </Style>

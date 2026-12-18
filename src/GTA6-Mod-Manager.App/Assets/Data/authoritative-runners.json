@@ -1,0 +1,20 @@
+[
+  {
+    "id": "larp-more-better",
+    "name": "larp-more-better",
+    "gameExe": "larp.exe",
+    "launcherExe": "larp-launcher.exe",
+    "repoHost": "github.com",
+    "repoOwner": "larp-more-better",
+    "repoName": "larp-more-better"
+  },
+  {
+    "id": "vodka",
+    "name": "vodka",
+    "gameExe": "vodka.exe",
+    "launcherExe": "vodka-launcher.exe",
+    "repoHost": "github.com",
+    "repoOwner": "skuza-oss",
+    "repoName": "vodka"
+  }
+]
