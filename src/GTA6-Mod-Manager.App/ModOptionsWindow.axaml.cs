@@ -39,11 +39,16 @@ public partial class ModOptionsWindow : Window
         ToolTip.SetTip(RepoText, mod.GitHubLabel);
         LinkedPanel.IsVisible = mod.HasGitHubLink;
         LinkButton.IsVisible = !mod.HasGitHubLink;
+        NoRepositoryBox.IsVisible = !mod.HasGitHubLink;
+        NoRepositoryBox.IsChecked = mod.NoRepository;
         OpenRepoButton.Content = $"Open on {mod.RepoHostButtonText}";
         OpenRepoButton.IsEnabled = !string.IsNullOrWhiteSpace(mod.LatestReleaseUrl);
     }
 
     public ModOption Choice { get; private set; }
+
+    // Read by the caller however the dialog closed.
+    public bool NoRepository => NoRepositoryBox.IsChecked == true;
 
     private void Choose(ModOption option)
     {

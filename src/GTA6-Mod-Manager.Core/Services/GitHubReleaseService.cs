@@ -421,14 +421,7 @@ public sealed class GitHubReleaseService
 
         if (extension == ".zip")
         {
-            // ExtractToDirectory already refuses entries that point outside the folder; this caps the total size.
-            using (var archive = ZipFile.OpenRead(archivePath))
-            {
-                if (archive.Entries.Sum(e => e.Length) > MaxExtractedFileBytes)
-                    throw new InvalidDataException($"{Path.GetFileName(archivePath)} would unpack to more than {MaxExtractedFileBytes / 1024 / 1024 / 1024} GB; refusing to extract it.");
-            }
-
-            ZipFile.ExtractToDirectory(archivePath, directory, overwriteFiles: true);
+            ExtractZip(archivePath, directory);
         }
         else if (extension is ".tar.gz" or ".tgz" or ".tar")
         {
@@ -446,6 +439,38 @@ public sealed class GitHubReleaseService
         var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList();
         Log.Info($"Extracted {Path.GetFileName(archivePath)}: {files.Count} file(s) into {directory}");
         return files;
+    }
+
+    // Zips made on Windows often store "folder\file.dll". ZipFile.ExtractToDirectory keeps the backslash on
+    // Linux and macOS, so that became one file named "folder\file.dll" (which also couldn't be renamed).
+    // Each entry's path goes through PathGuard instead: '\' and '/' both make folders, and unsafe paths are refused.
+    private static void ExtractZip(string archivePath, string directory)
+    {
+        using var archive = ZipFile.OpenRead(archivePath);
+        if (archive.Entries.Sum(e => e.Length) > MaxExtractedFileBytes)
+            throw new InvalidDataException($"{Path.GetFileName(archivePath)} would unpack to more than {MaxExtractedFileBytes / 1024 / 1024 / 1024} GB; refusing to extract it.");
+
+        foreach (var entry in archive.Entries)
+        {
+            var isDirectory = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
+            var relative = PathGuard.NormalizeRelative(entry.FullName);
+            if (relative is null)
+            {
+                if (isDirectory && entry.FullName.Trim('/', '\\').Length == 0)
+                    continue;
+                throw new InvalidDataException($"{Path.GetFileName(archivePath)} contains an unsafe path ('{entry.FullName}'); refusing to extract it.");
+            }
+
+            var target = PathGuard.CombineRelative(directory, relative);
+            if (isDirectory)
+            {
+                Directory.CreateDirectory(target);
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target, overwrite: true);
+        }
     }
 
     // .7z and .rar (RAR4 and RAR5). Every entry's path is checked like the rest of the app's file names,

@@ -35,6 +35,7 @@ public partial class ModItemViewModel : ObservableObject
         LastCheckedText = entry.LastCheckedAt?.LocalDateTime.ToString("MMM d, yyyy HH:mm") ?? "Never";
         UpdateStatus = entry.UpdateStatus;
         _isPinned = entry.VersionPinned;
+        NoRepository = entry.NoRepository;
         _isExpanded = isExpanded;
 
         Files = entry.Files.Where(f => ModManager.FileLocation(entry, f) == selectedLocation).Select(f =>
@@ -78,6 +79,7 @@ public partial class ModItemViewModel : ObservableObject
     public string? GitHubOwner { get; }
     public string? GitHubRepo { get; }
     public string? LatestReleaseUrl { get; }
+    public bool NoRepository { get; }
     public IReadOnlyList<ModFileItemViewModel> Files { get; }
 
     public bool ManagedByInstaller { get; }
@@ -142,6 +144,8 @@ public partial class ModItemViewModel : ObservableObject
 
     public bool HasGitHubLink => !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
     public string GitHubLabel => HasGitHubLink ? RepoHosts.Label(RepoHost, GitHubOwner!, GitHubRepo!) : "No repository link";
+    // The question mark beside the checkbox: no repository linked, and the user hasn't said it has none.
+    public bool ShowUnlinkedIcon => !HasGitHubLink && !NoRepository;
     public string RepoHostButtonText => RepoHosts.DisplayName(RepoHost);
     public string VersionText => string.IsNullOrWhiteSpace(DownloadedTag) ? "" : DownloadedTag!;
     public bool HasVersion => !string.IsNullOrWhiteSpace(VersionText);

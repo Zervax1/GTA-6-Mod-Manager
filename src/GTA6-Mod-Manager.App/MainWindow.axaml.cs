@@ -459,7 +459,10 @@ public partial class MainWindow : Window
             return;
 
         var options = new ModOptionsWindow(mod);
-        if (!await options.ShowDialog<bool>(this))
+        var chosen = await options.ShowDialog<bool>(this);
+        if (!mod.HasGitHubLink && options.NoRepository != mod.NoRepository)
+            await _vm.SetNoRepositoryAsync(mod, options.NoRepository);
+        if (!chosen)
             return;
 
         switch (options.Choice)
@@ -598,6 +601,13 @@ public partial class MainWindow : Window
             return;
 
         await _vm.LinkModToGitHubAsync(mod.Id, dialog.Result.RepoUrl, dialog.Result.DownloadedTag);
+    }
+
+    // The question mark beside an unlinked mod's checkbox.
+    private async void OnUnlinkedIconClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ModItemViewModel mod })
+            await LinkRepositoryAsync(mod);
     }
 
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => ShowSettings();

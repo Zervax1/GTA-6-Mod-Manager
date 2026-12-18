@@ -192,10 +192,21 @@
                     <StackPanel>
                       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                         <!-- Ticked = enabled. Mods run by their own installer can't be switched off here. -->
-                        <CheckBox VerticalAlignment="Center" MinWidth="0" Margin="4,0,0,0"
-                                  IsChecked="{Binding Enabled, Mode=OneWay}" IsEnabled="{Binding CanToggle}"
-                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleModCommand}"
-                                  CommandParameter="{Binding}" ToolTip.Tip="{Binding ToggleTip}" />
+                        <!-- The question mark: not linked to a repository (turned off per mod in its options).
+                             Its slot is always kept so names line up. -->
+                        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                          <CheckBox VerticalAlignment="Center" MinWidth="0" Margin="4,0,0,0"
+                                    IsChecked="{Binding Enabled, Mode=OneWay}" IsEnabled="{Binding CanToggle}"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleModCommand}"
+                                    CommandParameter="{Binding}" ToolTip.Tip="{Binding ToggleTip}" />
+                          <Panel Width="20" Height="20" VerticalAlignment="Center">
+                            <Button Classes="icon" Width="20" Height="20" Padding="0" IsVisible="{Binding ShowUnlinkedIcon}"
+                                    Tag="{Binding}" Click="OnUnlinkedIconClick"
+                                    ToolTip.Tip="Not linked to a repository, so it can't be checked for updates. Click to link one, or turn this off in the mod's options">
+                              <PathIcon Data="{StaticResource IconHelpCircle}" Width="14" Height="14" Foreground="{DynamicResource WarningText}" />
+                            </Button>
+                          </Panel>
+                        </StackPanel>
                         <!-- Clicking the row shows the files installed with the mod. -->
                         <Border Grid.Column="1" Classes="row-toggle" Tapped="OnModRowTapped"
                                 ToolTip.Tip="Show the files installed with this mod">
@@ -252,8 +263,8 @@
 
                       <!-- The mod's files. -->
                       <TextBlock Text="{Binding Notes}" Classes="muted" FontSize="11" FontStyle="Italic" TextWrapping="Wrap"
-                                 Margin="50,2,8,0" IsVisible="{Binding ShowInstallerNote}" />
-                      <ItemsControl ItemsSource="{Binding Files}" IsVisible="{Binding IsExpanded}" Margin="50,2,8,6">
+                                 Margin="72,2,8,0" IsVisible="{Binding ShowInstallerNote}" />
+                      <ItemsControl ItemsSource="{Binding Files}" IsVisible="{Binding IsExpanded}" Margin="72,2,8,6">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:ModFileItemViewModel">
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,3">

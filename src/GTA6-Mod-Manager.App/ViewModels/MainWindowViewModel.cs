@@ -1374,6 +1374,21 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    public async Task SetNoRepositoryAsync(ModItemViewModel mod, bool noRepository)
+    {
+        try
+        {
+            _manager.SetNoRepository(mod.Id, noRepository);
+            await _manager.SaveAsync();
+            Refresh();
+            SetStatus(noRepository ? $"'{mod.Name}' won't be flagged as having no repository." : $"'{mod.Name}' will be flagged until a repository is linked.", "success");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, "error");
+        }
+    }
+
     // Raised after each background check with the number of updates (the tray tooltip shows it).
     public event Action<int>? BackgroundUpdatesFound;
 

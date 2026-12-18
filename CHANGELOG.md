@@ -5,6 +5,17 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-18
+
+### Added
+- A yellow question mark beside a mod's checkbox when it isn't linked to a repository. Click it to link one, or tick "This mod has no repository" in the mod's options to hide it.
+
+### Changed
+- Browse Mods no longer lists launchers from the PortWatch catalogue.
+
+### Fixed
+- Linux and macOS: zips made on Windows that store folders with `\` now extract into real folders. Before, each file came out with a name like `MyMod\config.ini`, which the install dialog wouldn't let you rename.
+
 ## [0.3.5] - 2026-12-17
 
 ### Added
@@ -211,7 +222,9 @@ First release.
 - Tray icon, built-in themes and a custom theme editor.
 - Self-installing builds for Windows and Linux, with automatic app updates from GitHub releases.
 
-[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.5...v0.3.6
+[0.3.5]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.1...v0.3.3
 [0.3.1]: https://github.com/Zervax1/GTA-6-Mod-Manager/compare/v0.3.0...v0.3.1

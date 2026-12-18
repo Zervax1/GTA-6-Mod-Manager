@@ -13,7 +13,6 @@ public sealed partial class BrowseViewModel : ObservableObject
 
     private static readonly Dictionary<string, string> CategoryNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["launchers"] = "Launchers",
         ["menus"] = "Mod menus",
         ["multiplayer"] = "Multiplayer",
         ["hooks"] = "Script hooks",
@@ -22,6 +21,9 @@ public sealed partial class BrowseViewModel : ObservableObject
         ["fun"] = "Fun",
         ["other"] = "Other"
     };
+
+    // Catalogue categories that are never shown: launchers are whole programs, not mods this app installs.
+    private static readonly HashSet<string> HiddenCategories = new(StringComparer.OrdinalIgnoreCase) { "launchers" };
 
     private readonly PortWatchCatalogService _service = new();
     private readonly Func<string, bool> _isInstalled;
@@ -90,7 +92,7 @@ public sealed partial class BrowseViewModel : ObservableObject
         try
         {
             var mods = await _service.GetModsAsync(forceRefresh);
-            _all = mods.Select(m => new CatalogModViewModel(m)).ToList();
+            _all = mods.Where(m => !HiddenCategories.Contains(m.Category.Trim())).Select(m => new CatalogModViewModel(m)).ToList();
             _loaded = true;
 
             var current = SelectedCategory;

@@ -970,6 +970,7 @@ public sealed partial class ModManager
         mod.RepoHost = RepoHosts.IsGitHub(host) ? null : RepoHosts.Normalize(host); // older configs: null means GitHub
         mod.GitHubOwner = owner;
         mod.GitHubRepo = repo;
+        mod.NoRepository = false;
         mod.GitHubRepoUrl = GitHubReleaseParser.NormalizeRepositoryUrl(host, owner, repo);
         mod.DownloadedTag = downloadedTag.Trim();
         mod.DownloadedAssetName = string.IsNullOrWhiteSpace(assetName) ? null : assetName.Trim();
@@ -993,6 +994,8 @@ public sealed partial class ModManager
     }
 
     public void SetVersionPinned(string modId, bool pinned) => GetMod(modId).VersionPinned = pinned;
+
+    public void SetNoRepository(string modId, bool noRepository) => GetMod(modId).NoRepository = noRepository;
 
     public void ApplyGitHubError(string modId, string error)
     {

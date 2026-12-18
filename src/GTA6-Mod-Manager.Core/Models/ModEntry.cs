@@ -51,6 +51,9 @@ public sealed class ModEntry
     public string? GitHubRepoUrl { get; set; }
     public string? DownloadedTag { get; set; }
 
+    // The user said this mod has no repository: the library stops flagging it as unlinked.
+    public bool NoRepository { get; set; }
+
     // Kept on its current version: update checks (single, all, hourly) skip it and it never shows as outdated.
     public bool VersionPinned { get; set; }
     public string? DownloadedAssetName { get; set; }

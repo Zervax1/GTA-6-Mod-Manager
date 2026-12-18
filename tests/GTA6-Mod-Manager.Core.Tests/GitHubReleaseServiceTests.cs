@@ -106,4 +106,56 @@ public sealed class GitHubReleaseServiceTests
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetLatestStableReleaseAsync("someone", repo));
         Assert.Contains("only pre-releases", error.Message);
     }
+
+    [Fact]
+    public void ZipWithBackslashPathsExtractsIntoFolders()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gta6mm-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var zipPath = Path.Combine(root, "mod.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                zip.CreateEntry(@"MyMod\");
+                using (var writer = new StreamWriter(zip.CreateEntry(@"MyMod\config\settings.ini").Open()))
+                    writer.Write("a=1");
+                using (var writer = new StreamWriter(zip.CreateEntry("MyMod/plugin.dll").Open()))
+                    writer.Write("x");
+            }
+
+            var outDir = Path.Combine(root, "out");
+            var files = new GitHubReleaseService(new HttpClient()).ExtractAllFiles(zipPath, outDir);
+
+            Assert.Equal(2, files.Count);
+            Assert.True(File.Exists(Path.Combine(outDir, "MyMod", "config", "settings.ini")));
+            Assert.True(File.Exists(Path.Combine(outDir, "MyMod", "plugin.dll")));
+            Assert.DoesNotContain(files, f => Path.GetFileName(f).Contains('\\'));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZipWithParentPathIsRefused()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gta6mm-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var zipPath = Path.Combine(root, "evil.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+                zip.CreateEntry(@"..\escape.dll");
+
+            Assert.Throws<InvalidDataException>(() =>
+                new GitHubReleaseService(new HttpClient()).ExtractAllFiles(zipPath, Path.Combine(root, "out")));
+            Assert.False(File.Exists(Path.Combine(root, "escape.dll")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

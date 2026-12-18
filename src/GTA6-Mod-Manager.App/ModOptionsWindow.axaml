@@ -47,6 +47,8 @@
     <Button x:Name="LinkButton" Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
             Content="Link repository" Click="OnLinkClick"
             ToolTip.Tip="Link a GitHub, GitLab, Codeberg or git.gtahub.st repository to get updates" />
+    <CheckBox x:Name="NoRepositoryBox" Content="This mod has no repository"
+              ToolTip.Tip="Stop flagging this mod in the library for not being linked to a repository" />
 
     <Button Classes="secondary small" Content="Close" MinWidth="90" HorizontalAlignment="Right"
             HorizontalContentAlignment="Center" Click="OnCloseClick" />
