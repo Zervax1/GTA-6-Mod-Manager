@@ -11,7 +11,9 @@ public sealed partial class ProfileItemViewModel : ObservableObject
         string? runnerDirectory,
         RunnerPlatform platform,
         ModFileKind fileKind,
-        bool isActive)
+        bool isActive,
+        bool isCustom = false,
+        string? errorText = null)
     {
         Id = id;
         Name = name;
@@ -19,6 +21,8 @@ public sealed partial class ProfileItemViewModel : ObservableObject
         Platform = platform;
         FileKind = fileKind;
         IsActive = isActive;
+        IsCustom = isCustom;
+        ErrorText = errorText;
     }
 
     public string Id { get; }
@@ -26,9 +30,18 @@ public sealed partial class ProfileItemViewModel : ObservableObject
     public string? RunnerDirectory { get; }
     public RunnerPlatform Platform { get; }
     public ModFileKind FileKind { get; }
+    // Added by the user (can be deleted), as opposed to the runner that was there from the start.
+    public bool IsCustom { get; }
 
     [ObservableProperty]
     private bool _isActive;
+
+    // What is missing from this runner ("Missing: Path to runner exe"), or null when it is set up (see RunnerRequirements).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasErrors))]
+    private string? _errorText;
+
+    public bool HasErrors => !string.IsNullOrEmpty(ErrorText);
 
     // Shown on the profile's chip.
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();

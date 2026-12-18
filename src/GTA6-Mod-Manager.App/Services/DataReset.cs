@@ -81,7 +81,7 @@ public static class DataReset
                     failed += DeleteFolder(dir);
             }
 
-            done.Add("deleted your settings and profiles");
+            done.Add("deleted your settings and runners");
         }
 
         // Remove empty leftovers (cache/, tmp/), then the app data folder itself once nothing is left in it.

@@ -31,8 +31,13 @@ public sealed partial class BrowseViewModel : ObservableObject
     private List<CatalogModViewModel> _filtered = new();
     private bool _loaded;
 
-    public BrowseViewModel(Func<string, bool> isInstalled)
+    private readonly Func<int> _refreshMinutes;
+    private Avalonia.Threading.DispatcherTimer? _timer;
+    private bool _refreshing;
+
+    public BrowseViewModel(Func<int> refreshMinutes, Func<string, bool> isInstalled)
     {
+        _refreshMinutes = refreshMinutes;
         _isInstalled = isInstalled;
     }
 
@@ -85,25 +90,32 @@ public sealed partial class BrowseViewModel : ObservableObject
             await LoadCoreAsync(forceRefresh: false);
     }
 
+    private List<CatalogModViewModel> Build(IEnumerable<CatalogMod> mods) =>
+        mods.Where(m => !HiddenCategories.Contains(m.Category.Trim())).Select(m => new CatalogModViewModel(m)).ToList();
+
+    // The saved catalogue is shown straight away, whatever its age; the site is then asked for changes in the background.
+    // With nothing saved yet, the first load has to wait for the site.
     private async Task LoadCoreAsync(bool forceRefresh)
     {
         IsLoading = true;
         StatusText = "Loading the mod catalogue…";
         try
         {
-            var mods = await _service.GetModsAsync(forceRefresh);
-            _all = mods.Where(m => !HiddenCategories.Contains(m.Category.Trim())).Select(m => new CatalogModViewModel(m)).ToList();
-            _loaded = true;
+            var cached = forceRefresh ? null : await Task.Run(() => _service.GetCachedMods());
+            if (cached is { Count: > 0 })
+            {
+                _all = await Task.Run(() => Build(cached));
+                ShowCatalogue();
+                IsLoading = false;
+                _ = RefreshAsync();
+            }
+            else
+            {
+                _all = await Task.Run(async () => Build(await _service.GetModsAsync(forceRefresh)));
+                ShowCatalogue();
+            }
 
-            var current = SelectedCategory;
-            Categories.Clear();
-            Categories.Add(AllCategories);
-            foreach (var label in _all.Select(m => m.CategoryLabel).Distinct().OrderBy(l => l, StringComparer.OrdinalIgnoreCase))
-                Categories.Add(label);
-            SelectedCategory = Categories.Contains(current) ? current : AllCategories;
-
-            UpdateInstalledFlags();
-            ApplyFilter();
+            RestartRefreshTimer();
         }
         catch (Exception ex)
         {
@@ -114,6 +126,105 @@ public sealed partial class BrowseViewModel : ObservableObject
             IsLoading = false;
         }
     }
+
+    // Cards first. The long descriptions the side panel shows are prepared afterwards, in the background.
+    private void ShowCatalogue()
+    {
+        _loaded = true;
+        RefreshCategories();
+        UpdateInstalledFlags();
+        ApplyFilter();
+
+        var all = _all;
+        _ = Task.Run(() =>
+        {
+            foreach (var mod in all)
+                _ = mod.BodyText;
+        });
+    }
+
+    private void RefreshCategories()
+    {
+        var current = SelectedCategory;
+        Categories.Clear();
+        Categories.Add(AllCategories);
+        foreach (var label in _all.Select(m => m.CategoryLabel).Distinct().OrderBy(l => l, StringComparer.OrdinalIgnoreCase))
+            Categories.Add(label);
+        SelectedCategory = Categories.Contains(current) ? current : AllCategories;
+    }
+
+    // Fetches the catalogue and applies only what differs from what is shown. Mods that haven't changed keep their
+    // loaded images; nothing happens at all when the site has no changes.
+    private async Task RefreshAsync()
+    {
+        if (_refreshing)
+            return;
+
+        _refreshing = true;
+        try
+        {
+            var fresh = await Task.Run(() => _service.GetModsAsync(forceRefresh: true));
+            var visibleFresh = fresh.Where(m => !HiddenCategories.Contains(m.Category.Trim())).ToList();
+
+            var old = _all.ToDictionary(m => m.Id);
+            var changed = visibleFresh.Count != _all.Count;
+            var merged = new List<CatalogModViewModel>(visibleFresh.Count);
+            foreach (var mod in visibleFresh)
+            {
+                if (old.TryGetValue(mod.Id, out var existing) && existing.Mod.SameAs(mod))
+                    merged.Add(existing);
+                else
+                {
+                    changed = true;
+                    merged.Add(new CatalogModViewModel(mod));
+                }
+            }
+
+            if (!changed)
+                return;
+
+            var selectedId = SelectedMod?.Id;
+            _all = merged;
+            RefreshCategories();
+            UpdateInstalledFlags();
+            ApplyFilter();
+            if (selectedId is not null)
+                SelectedMod = _all.FirstOrDefault(m => m.Id == selectedId);
+
+            var all = _all;
+            _ = Task.Run(() =>
+            {
+                foreach (var mod in all)
+                    _ = mod.BodyText;
+            });
+        }
+        catch (Exception ex)
+        {
+            // Offline or the site is down: what is shown stays.
+            Gta6ModManager.Core.Infrastructure.Log.Warn($"Could not check the catalogue for changes: {ex.Message}");
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    // Checks again every few minutes while the app runs (Settings > Storage). 0 means only when the app starts.
+    public void RestartRefreshTimer()
+    {
+        _timer?.Stop();
+        var minutes = _refreshMinutes();
+        if (!_loaded || minutes <= 0)
+            return;
+
+        _timer ??= new Avalonia.Threading.DispatcherTimer();
+        _timer.Interval = TimeSpan.FromMinutes(minutes);
+        _timer.Tick -= OnRefreshTick;
+        _timer.Tick += OnRefreshTick;
+        _timer.Start();
+    }
+
+    private void OnRefreshTick(object? sender, EventArgs e) => _ = RefreshAsync();
 
     public void UpdateInstalledFlags()
     {

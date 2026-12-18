@@ -21,6 +21,13 @@ public sealed record CatalogMod(
     string? LatestVersion)
 {
     public bool IsGitHub => string.Equals(Forge, "github", StringComparison.OrdinalIgnoreCase);
+
+    // True when nothing the app shows has changed (a record's own equality would compare the gallery list by reference).
+    public bool SameAs(CatalogMod? other) =>
+        other is not null && Id == other.Id && Name == other.Name && Repo == other.Repo && RepoUrl == other.RepoUrl &&
+        Forge == other.Forge && Category == other.Category && Summary == other.Summary && Body == other.Body &&
+        IconUrl == other.IconUrl && BannerUrl == other.BannerUrl && Likes == other.Likes && ListedAt == other.ListedAt &&
+        LatestVersion == other.LatestVersion && Gallery.SequenceEqual(other.Gallery);
 }
 
 // Reads the public mod catalogue at portwatch-vi.xyz/mods. The live Lab API is preferred;
@@ -43,6 +50,10 @@ public sealed class PortWatchCatalogService
     // The catalogue is cached on disk for this long; after that it is refetched, and the cached copy is
     // still used if the site can't be reached.
     public static readonly TimeSpan CacheAge = TimeSpan.FromMinutes(30);
+
+    // The saved catalogue whatever its age, or null when there is none yet. Reading it never touches the network.
+    public IReadOnlyList<CatalogMod>? GetCachedMods() =>
+        TryParseCached(LiveUrl, null, ParseLive) ?? TryParseCached(StaticUrl, null, ParseStatic);
 
     private static string CachePath(string url) => Path.Combine(AppCache.Directory("portwatch"), AppCache.Key(url) + ".json");
 

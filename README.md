@@ -44,8 +44,7 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
   to, the Add Mod (+) button and the profile's options on the right, and tabs for My Mods, Browse and Settings.
 - **Backups**: Settings, Backup, Export saves profiles, settings and every mod's files in one `.zip`.
   Import restores them as new profiles, offline, without touching what you already have.
-- **Profiles**: one per runner folder, each with its own platform (Windows, Linux with Proton, Linux
-  native) and mod list. A guided setup on first start walks through creating one.
+- **Profiles**: one per runner folder, each with its own platform (Windows or Linux with Proton) and mod list. A guided setup on first start walks through creating one.
 - **A library per folder**: tabs for `mods/`, and for VISE's `plugins/` and `scripts/` once VISE is
   installed. Files already in those folders are picked up automatically. Type anywhere to search.
 - **Install from a repository**: paste a link from GitHub, GitLab, Codeberg or git.gtahub.st. The
@@ -250,8 +249,7 @@ left empty.
 - Works on X11, and on Wayland through XWayland (Plasma, GNOME and others run it by default).
 - The tray icon uses StatusNotifierItem: native on KDE Plasma, and on GNOME with the AppIndicator
   extension. Without a tray, starting the app again brings its window back.
-- Proton runners use Windows mod files (`.asi`, `.dll`); only Linux (native) runners use Linux (`.so`)
-  files.
+- Runners use Windows mod files (`.asi`, `.dll`), on Windows and through Proton.
 
 ## Project layout
 

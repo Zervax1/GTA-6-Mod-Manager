@@ -21,7 +21,7 @@
     <!-- Install -->
     <StackPanel x:Name="InstallPanel" Spacing="14">
       <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
-                 Text="Installs for your user account only, so no administrator password is needed. Your profiles and mods are kept when you update or reinstall." />
+                 Text="Installs for your user account only, so no administrator password is needed. Your runners and mods are kept when you update or reinstall." />
 
       <Border Classes="card" Padding="14,12">
         <StackPanel Spacing="6">
@@ -68,8 +68,8 @@
           <Border Height="1" Background="{DynamicResource BorderBrushColor}" />
           <CheckBox x:Name="SettingsBox">
             <StackPanel Spacing="1">
-              <TextBlock Text="Settings and profiles" FontSize="13" FontWeight="SemiBold" />
-              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="Your profiles, mod lists, theme and logs." />
+              <TextBlock Text="Settings and runners" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="Your runners, mod lists, theme and logs." />
             </StackPanel>
           </CheckBox>
           <CheckBox x:Name="StoredModsBox">

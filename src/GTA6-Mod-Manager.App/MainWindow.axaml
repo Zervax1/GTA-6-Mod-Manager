@@ -50,6 +50,7 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
           <Button Classes="nav-tab" Classes.selected="{Binding IsMyModsVisible}" Content="MY MODS" Click="OnMyModsTabClick" />
           <Button Classes="nav-tab" Classes.selected="{Binding IsBrowsing}" Content="BROWSE" Click="OnBrowseTabClick" />
+          <Button Classes="nav-tab" Classes.selected="{Binding IsRunnersVisible}" Content="RUNNERS" Click="OnRunnersTabClick" />
           <Button Classes="nav-tab" Classes.selected="{Binding IsSettingsVisible}" Content="SETTINGS" Click="OnSettingsClick" />
         </StackPanel>
         <Button Grid.Column="2" Classes="primary small" Content="{Binding AppUpdateButtonText}" IsVisible="{Binding IsAppUpdateAvailable}"
@@ -94,29 +95,17 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Button Classes="profile-chip" Width="34" Padding="0" HorizontalContentAlignment="Center"
-                      VerticalContentAlignment="Center" Click="OnCreateProfileClick" ToolTip.Tip="New profile">
-                <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" />
-              </Button>
             </StackPanel>
           </ScrollViewer>
 
-          <!-- The profile name with its settings and delete buttons beside it. The buttons are invisible until the
-               pointer is over the name, the buttons or the padding around them (see Border.profile-name). -->
-          <Border Grid.Row="1" Classes="profile-name" HorizontalAlignment="Left" Background="Transparent" Padding="0,10,60,10" Margin="0,-10">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Text="{Binding ActiveProfileName}" FontSize="30" FontWeight="Bold" TextTrimming="CharacterEllipsis"
-                         MaxWidth="620" VerticalAlignment="Center" />
-              <Button Classes="icon name-action" Width="34" Height="34" VerticalAlignment="Center" Click="OnActiveProfileSettingsClick"
-                      ToolTip.Tip="Profile settings (runner folder, platform, VISE)">
-                <PathIcon Data="{StaticResource IconCog}" Width="18" Height="18" />
-              </Button>
-              <Button Classes="icon danger-icon name-action" Width="34" Height="34" VerticalAlignment="Center"
-                      Tag="{Binding ActiveProfileId}" Click="OnProfileDeleteClick" ToolTip.Tip="Delete this profile">
-                <PathIcon Data="{StaticResource IconDelete}" Width="17" Height="17" Foreground="{DynamicResource ErrorText}" />
-              </Button>
-            </StackPanel>
-          </Border>
+          <!-- The active runner's name; its settings and delete buttons are on the Runners tab. -->
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconAlertCircle}" Width="34" Height="34" VerticalAlignment="Center"
+                      Foreground="{DynamicResource ErrorText}" IsVisible="{Binding ActiveRunnerHasErrors}"
+                      ToolTip.Tip="{Binding ActiveRunnerErrorText}" />
+            <TextBlock Text="{Binding ActiveProfileName}" FontSize="44" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                       MaxWidth="620" VerticalAlignment="Center" />
+          </StackPanel>
 
           <!-- Add Mod and the profile's options, level with the profile name. -->
           <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -161,7 +150,7 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
                       VerticalAlignment="Center" Margin="0,0,4,0">
             <Button Classes="secondary small" Width="34" Height="30" Padding="0" HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center" ToolTip.Tip="Mod list: export or import this profile's mods">
+                    VerticalContentAlignment="Center" ToolTip.Tip="Mod list: export or import this runner's mods">
               <PathIcon Data="{StaticResource IconMenu}" Width="16" Height="16" />
               <Button.Flyout><MenuFlyout>
                 <MenuItem Header="Export profile mod list…" Click="OnExportList"/>
@@ -169,7 +158,7 @@
               </MenuFlyout></Button.Flyout>
             </Button>
             <Button Classes="secondary small" Height="30" VerticalContentAlignment="Center" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
-                    IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every repository-linked mod in this profile for a newer release" />
+                    IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every repository-linked mod in this runner for a newer release" />
           </StackPanel>
           </Grid>
         </Border>
@@ -300,7 +289,7 @@
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="16,14,16,12">
           <ComboBox x:Name="BrowseProfileBox" MinWidth="160" MaxWidth="240" VerticalAlignment="Stretch"
                     ItemsSource="{Binding Profiles}" SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
-                    SelectionChanged="OnBrowseProfileChanged" ToolTip.Tip="Profile to install into">
+                    SelectionChanged="OnBrowseProfileChanged" ToolTip.Tip="Runner to install into">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:ProfileItemViewModel">
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
@@ -327,7 +316,7 @@
               <!-- Loading, errors and "no matches" only: empty once the catalogue shows. -->
               <TextBlock Text="{Binding Browse.StatusText}" Classes="muted" FontSize="12" Margin="4,0"
                          IsVisible="{Binding Browse.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <ItemsControl ItemsSource="{Binding Browse.Visible}">
+              <ItemsControl x:Name="BrowseItems" ItemsSource="{Binding Browse.Visible}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <WrapPanel />
@@ -422,7 +411,7 @@
                           </Button>
                         </StackPanel>
                         <Border Classes="pill" IsVisible="{Binding IsInstalled}" VerticalAlignment="Center">
-                          <TextBlock Text="Installed in this profile" FontSize="12" Classes="success" />
+                          <TextBlock Text="Installed in this runner" FontSize="12" Classes="success" />
                         </Border>
                         <Button Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" IsVisible="{Binding HasRepo}"
                                 ToolTip.Tip="{Binding OpenRepoText}"
@@ -467,8 +456,92 @@
       </Grid>
     </Border>
 
+    <!-- Runners: the active runner's name and options, and the runners that can be set up -->
+    <Border Classes="card view-panel" Margin="20,20,20,0" Padding="0" IsVisible="{Binding IsRunnersVisible}" Opacity="{Binding RunnersOpacity}">
+      <Grid RowDefinitions="*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+          <ScrollViewer Grid.Column="0">
+            <!-- One card per runner, then the "+" card. The selected runner (the one every tab shows) has the outline. -->
+            <ItemsControl x:Name="RunnerItems" Margin="12,0,12,12" ItemsSource="{Binding RunnerCards}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.DataTemplates>
+                <DataTemplate x:DataType="vm:ProfileItemViewModel">
+                  <Border Classes="runner-card" Width="270" Height="282" Margin="4" CornerRadius="6" ClipToBounds="True"
+                          Background="{DynamicResource ItemBg}" Tag="{Binding Id}" Tapped="OnRunnerCardTapped" DoubleTapped="OnRunnerCardDoubleTapped"
+                          AttachedToVisualTree="OnRunnerCardAttached">
+                    <Panel>
+                      <Grid RowDefinitions="204,*">
+                        <Border Grid.Row="0" Background="{DynamicResource AccentSoft}">
+                          <Panel>
+                            <TextBlock Text="{Binding Initial}" FontSize="84" FontWeight="Bold" Foreground="{DynamicResource Accent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <!-- A required field of this runner is still empty. -->
+                            <PathIcon Data="{StaticResource IconAlertCircle}" Width="26" Height="26" Margin="10" HorizontalAlignment="Left"
+                                      VerticalAlignment="Top" Foreground="{DynamicResource ErrorText}" IsVisible="{Binding HasErrors}"
+                                      ToolTip.Tip="{Binding ErrorText}" />
+                          </Panel>
+                        </Border>
+                        <Grid Grid.Row="1" Margin="12,8,12,10" RowDefinitions="Auto,*">
+                          <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextAlignment="Center"
+                                     HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" />
+                          <!-- Only visible while the card is hovered, and not on the selected runner (see Border.runner-card in AppStyles). -->
+                          <Button Grid.Row="1" Classes="primary small runner-select" Content="Select" IsVisible="{Binding !IsActive}"
+                                  Tag="{Binding Id}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                                  HorizontalContentAlignment="Center" Click="OnRunnerSelectClick" />
+                        </Grid>
+                      </Grid>
+                      <!-- The card's outline: grey, or the accent colour while this is the selected runner. -->
+                      <Border IsHitTestVisible="False" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource BorderBrushColor}" />
+                      <Border IsHitTestVisible="False" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource Accent}"
+                              IsVisible="{Binding IsActive}" />
+                    </Panel>
+                  </Border>
+                </DataTemplate>
+                <DataTemplate x:DataType="vm:AddRunnerCardItem">
+                  <!-- Add a new runner. It slides over when a runner is added before it. -->
+                  <Button Classes="catalog-card" Width="270" Height="282" Margin="4" Click="OnAddRunnerCardClick"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Add a new runner">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="64" Height="64" Foreground="{DynamicResource Accent}" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.DataTemplates>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <!-- Options of the selected runner card -->
+          <Border x:Name="RunnerOptionsPanel" Grid.Column="1" Width="520" IsVisible="False"
+                  BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="1,0,0,0">
+            <Panel>
+              <!-- The runner's name (with a pencil to rename it), game folder, exe path, platform and VISE: a ProfileSetupView,
+                   built when the panel opens. -->
+              <ContentControl x:Name="RunnerSettingsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <!-- No boxes around the individual settings in the side panel. -->
+                <ContentControl.Styles>
+                  <Style Selector="Border.card">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Padding" Value="0" />
+                  </Style>
+                </ContentControl.Styles>
+              </ContentControl>
+              <Button Classes="icon" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0"
+                      Click="OnRunnerOptionsCloseClick" ToolTip.Tip="Close">
+                <PathIcon Data="{StaticResource IconClose}" />
+              </Button>
+            </Panel>
+          </Border>
+        </Grid>
+        <!-- Particles of a popped runner card are drawn here, above everything else in the tab. -->
+        <Canvas x:Name="ParticleLayer" IsHitTestVisible="False" />
+      </Grid>
+    </Border>
+
     <ScrollViewer Margin="20,20,20,0" Classes="view-panel" IsVisible="{Binding IsSettingsVisible}" Opacity="{Binding SettingsOpacity}"
-                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,0,56">
+                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <local:SettingsWindow x:Name="SettingsPage" />
     </ScrollViewer>
 

@@ -17,14 +17,17 @@ public sealed partial class CatalogModViewModel : ObservableObject
     public CatalogModViewModel(CatalogMod mod)
     {
         Mod = mod;
-        BodyText = PlainText(mod.Body);
     }
+
+    // The long description is only shown in the details panel, so it is converted the first time that is opened,
+    // not for every mod in the catalogue when it loads.
+    private string? _bodyText;
 
     public CatalogMod Mod { get; }
     public string Id => Mod.Id;
     public string Name => Mod.Name;
     public string Summary => string.IsNullOrWhiteSpace(Mod.Summary) ? "No description yet." : Mod.Summary!;
-    public string BodyText { get; }
+    public string BodyText => _bodyText ??= PlainText(Mod.Body);
     public bool HasBody => !string.IsNullOrWhiteSpace(BodyText) && !string.Equals(BodyText.Trim(), Summary.Trim(), StringComparison.Ordinal);
     public string CategoryLabel => BrowseViewModel.CategoryLabel(Mod.Category);
     public string LikesText => Mod.Likes == 1 ? "1 like" : $"{Mod.Likes} likes";

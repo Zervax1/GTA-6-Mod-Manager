@@ -6,8 +6,7 @@ namespace Gta6ModManager.Core.Models;
 public enum RunnerPlatform
 {
     Windows,
-    LinuxProton,
-    LinuxNative
+    LinuxProton
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ModFileKind>))]

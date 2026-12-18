@@ -22,7 +22,7 @@
             <TextBox x:Name="UrlBox" Watermark="https://github.com/owner/repo" />
             <Border x:Name="ViseNotice" Classes="card" Padding="12,8" BorderBrush="{DynamicResource Accent}" IsVisible="False">
               <TextBlock Foreground="{DynamicResource TextSecondary}" FontSize="12" TextWrapping="Wrap"
-                         Text="This is the VISE runner. It will be installed into this profile's runner folder with the VISE installer instead of as a mod." />
+                         Text="This is the VISE runner. It will be installed into this runner's game folder with the VISE installer instead of as a mod." />
             </Border>
           </StackPanel>
 

@@ -100,7 +100,8 @@ public sealed partial class ModManager
             Id = Guid.NewGuid().ToString("N")[..8],
             Name = trimmed,
             Platform = platform,
-            FileKind = ResolveFileKind(platform, fileKind)
+            FileKind = ResolveFileKind(platform, fileKind),
+            IsCustom = true
         };
         _config.Profiles.Add(profile);
         _config.ActiveProfileId = profile.Id;
@@ -127,12 +128,8 @@ public sealed partial class ModManager
         return profile;
     }
 
-    private static ModFileKind ResolveFileKind(RunnerPlatform platform, ModFileKind requested) => platform switch
-    {
-        RunnerPlatform.Windows => ModFileKind.Windows,
-        RunnerPlatform.LinuxNative => ModFileKind.Linux,
-        _ => requested
-    };
+    // Windows and Proton runners both load Windows mod files.
+    private static ModFileKind ResolveFileKind(RunnerPlatform platform, ModFileKind requested) => ModFileKind.Windows;
 
     public void SwitchProfile(string id)
     {
@@ -201,6 +198,19 @@ public sealed partial class ModManager
     public void SetCloseToTray(bool closeToTray) => _config.CloseToTray = closeToTray;
 
     public void SetKeepDownloads(bool keep) => _config.KeepDownloads = keep;
+
+    public void SetProton(string id, string? protonPath, string? command, string? environment)
+    {
+        var profile = GetProfile(id);
+        profile.ProtonPath = string.IsNullOrWhiteSpace(protonPath) ? null : protonPath.Trim();
+        profile.ProtonCommand = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
+        profile.ProtonEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
+    }
+
+    public void SetRunnerExePath(string id, string? path) =>
+        GetProfile(id).RunnerExePath = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+
+    public void SetCatalogRefreshMinutes(int minutes) => _config.CatalogRefreshMinutes = Math.Clamp(minutes, 0, 24 * 60);
 
     public void SetCacheClearDays(int days) => _config.CacheClearDays = Math.Clamp(days, 0, 365);
 

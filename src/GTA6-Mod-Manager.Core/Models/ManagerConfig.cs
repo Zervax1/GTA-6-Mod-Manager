@@ -8,6 +8,17 @@ public sealed class ModProfile
     public required string Name { get; set; }
     public string? RunnerDirectory { get; set; }
 
+    // True for runners the user added themselves; only those can be deleted. The runner that was there from the start can't.
+    public bool IsCustom { get; set; }
+
+    // The runner executable (e.g. larp.exe) that Play starts. Null until chosen.
+    public string? RunnerExePath { get; set; }
+    // Proton runners only: the Proton install (folder holding the "proton" script) and the command that starts the exe.
+    public string? ProtonPath { get; set; }
+    public string? ProtonCommand { get; set; }
+    // Extra environment variables for the Proton command, one KEY=VALUE per line.
+    public string? ProtonEnvironment { get; set; }
+
     // What the runner is, and which mod binary format it loads.
     public RunnerPlatform Platform { get; set; } = RunnerPlatform.Windows;
     public ModFileKind FileKind { get; set; } = ModFileKind.Windows;
@@ -21,6 +32,7 @@ public sealed class ManagerConfig
     public List<ModProfile> Profiles { get; set; } = new();
     public string? ActiveProfileId { get; set; }
 
+
     public string Theme { get; set; } = "gta6";
     public string ManagedFolderName { get; set; } = "_GTA6-Mod-Manager";
 
@@ -33,6 +45,12 @@ public sealed class ManagerConfig
 
     // Cache files and stored downloads not used for this many days are deleted automatically (0 = never).
     public int CacheClearDays { get; set; } = 14;
+    // Slide, pop and shake animations. Off: things appear and disappear at once.
+    public bool AnimationsEnabled { get; set; } = true;
+    // Particles on those animations (speed lines, pop bursts). Needs animations on.
+    public bool ParticlesEnabled { get; set; } = true;
+    // How often (minutes) the PortWatch catalogue is checked for changes while the app runs. 0 = only when the app starts.
+    public int CatalogRefreshMinutes { get; set; } = 30;
 
     // False until the first-start setup chat has been finished or skipped.
     public bool SetupCompleted { get; set; }

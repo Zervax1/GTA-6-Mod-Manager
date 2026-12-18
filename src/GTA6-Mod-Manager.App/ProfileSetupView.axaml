@@ -1,22 +1,28 @@
-<Window xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Gta6ModManager.App"
-        x:Class="Gta6ModManager.App.ProfileSetupWindow" KeyDown="OnSetupKeyDown"
-        Title="Profile Setup"
-        Width="640"
-        Height="760"
-        MinWidth="560"
-        MinHeight="560"
-        CanResize="True"
-        WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
+        x:Class="Gta6ModManager.App.ProfileSetupView">
   <Grid RowDefinitions="*,Auto" Margin="24">
     <ScrollViewer Grid.Row="0" Padding="0,0,8,0">
       <StackPanel Spacing="16">
         <StackPanel Spacing="4">
-          <TextBlock x:Name="HeadingText" Text="New profile" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+          <!-- The pencil shows only while the pointer is near the name or the pencil (see Border.profile-name). -->
+          <Border Classes="profile-name" HorizontalAlignment="Left" Background="Transparent" Padding="0,8,28,8" Margin="0,-8,40,-8">
+          <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
+            <Panel>
+              <TextBlock x:Name="HeadingText" Text="New runner" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"
+                         TextWrapping="Wrap" MaxWidth="360" VerticalAlignment="Center"/>
+              <TextBox x:Name="NameEditBox" IsVisible="False" FontSize="20" MinWidth="280" LostFocus="OnNameEditLostFocus" KeyDown="OnNameEditKeyDown" />
+            </Panel>
+            <!-- Side panel only: edits the runner's name in place. -->
+            <Button x:Name="RenameButton" Grid.Column="1" Classes="icon name-action" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Click="OnRenameClick" ToolTip.Tip="Rename this runner">
+              <PathIcon Data="{StaticResource IconPencil}" Width="16" Height="16" />
+            </Button>
+          </Grid>
+          </Border>
           <TextBlock x:Name="IntroText" Classes="subtle" FontSize="13" TextWrapping="Wrap"
-                     Text="A profile is one runner folder with its own platform and mod list."/>
+                     Text="A runner is one game folder with its own platform and mod list."/>
         </StackPanel>
 
         <Grid ColumnDefinitions="*,Auto">
@@ -24,7 +30,8 @@
             <StackPanel Spacing="10">
               <TextBlock Classes="section" Text="RUNNER DIRECTORY"/>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBox x:Name="RunnerPathBox" IsReadOnly="True" Watermark="Choose the folder your runner / game lives in" />
+                <TextBox x:Name="RunnerPathBox" IsReadOnly="True" local:Required.IsRequired="True"
+                         Watermark="Choose the folder your runner / game lives in" />
                 <Button x:Name="BrowseRunnerButton" Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch"
                         Click="OnBrowseRunnerClick" ToolTip.Tip="Choose a folder">
                   <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
@@ -35,34 +42,6 @@
             </StackPanel>
           </Border>
           <local:GuideBubble x:Name="RunnerBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
-        </Grid>
-
-        <Grid ColumnDefinitions="*,Auto">
-          <Border Classes="card" VerticalAlignment="Top">
-            <StackPanel Spacing="10">
-              <TextBlock Classes="section" Text="PROFILE NAME"/>
-              <TextBox x:Name="ProfileNameBox" Watermark="Filled in from the runner folder" />
-              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
-                         Text="Filled in from the runner folder's name. You can change it."/>
-            </StackPanel>
-          </Border>
-          <local:GuideBubble x:Name="NameBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
-        </Grid>
-
-        <Grid ColumnDefinitions="*,Auto">
-          <Border Classes="card" VerticalAlignment="Top">
-            <StackPanel Spacing="12">
-              <TextBlock Classes="section" Text="RUNNER OPERATING SYSTEM"/>
-              <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
-                         Text="This decides which VISE installer is downloaded and which mod files are recommended."/>
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                <Button x:Name="WindowsButton" Grid.Column="0" Classes="platform-toggle" Content="Windows" Click="OnPlatformClick" />
-                <Button x:Name="ProtonButton" Grid.Column="1" Classes="platform-toggle" Content="Linux (Proton)" Click="OnPlatformClick" />
-                <Button x:Name="LinuxNativeButton" Grid.Column="2" Classes="platform-toggle" Content="Linux (native)" Click="OnPlatformClick" />
-              </Grid>
-            </StackPanel>
-          </Border>
-          <local:GuideBubble x:Name="PlatformBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
         <Grid ColumnDefinitions="*,Auto">
@@ -82,21 +61,103 @@
           <local:GuideBubble x:Name="ViseBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
+        <!-- Side panel only: the executable that Play starts for this runner. Saved as soon as it is typed or chosen. -->
+        <Border x:Name="ExeSection" Classes="card" IsVisible="False">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="PATH TO RUNNER EXE"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="RunnerExeBox" local:Required.IsRequired="True" Watermark="Type or choose the runner's .exe"
+                       LostFocus="OnRunnerExeCommit" KeyDown="OnRunnerExeKeyDown" />
+              <Button Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnBrowseRunnerExeClick"
+                      ToolTip.Tip="Choose the executable">
+                <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
+              </Button>
+            </Grid>
+            <TextBlock x:Name="RunnerExeStatus" Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="False" />
+          </StackPanel>
+        </Border>
+
+        <Grid x:Name="NameRow" ColumnDefinitions="*,Auto">
+          <Border Classes="card" VerticalAlignment="Top">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="RUNNER NAME"/>
+              <TextBox x:Name="ProfileNameBox" Watermark="Filled in from the runner folder" />
+              <TextBlock x:Name="NameHelpText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                         Text="Filled in from the runner folder's name. You can change it."/>
+            </StackPanel>
+          </Border>
+          <local:GuideBubble x:Name="NameBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <Border Classes="card" VerticalAlignment="Top">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="section" Text="RUNNER OPERATING SYSTEM"/>
+                <PathIcon x:Name="PlatformAlert" Data="{StaticResource IconAlertCircle}" Width="14" Height="14" VerticalAlignment="Center"
+                          Foreground="{DynamicResource ErrorText}" IsVisible="False" />
+              </StackPanel>
+              <TextBlock x:Name="PlatformHelpText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                         Text="This decides which VISE installer is downloaded and which mod files are recommended."/>
+              <Grid x:Name="PlatformButtons" local:Required.IsRequired="True" ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Button x:Name="WindowsButton" Grid.Column="0" Classes="platform-toggle" Content="Windows" Click="OnPlatformClick" />
+                <Button x:Name="ProtonButton" Grid.Column="1" Classes="platform-toggle" Content="Linux (Proton)" Click="OnPlatformClick" />
+              </Grid>
+            </StackPanel>
+          </Border>
+          <local:GuideBubble x:Name="PlatformBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
+        </Grid>
+
+        <!-- Only for a Linux (Proton) runner. -->
+        <local:CollapsibleBox x:Name="ProtonSection" Header="PROTON SETTINGS" IsVisible="False">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="PROTON VERSION"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <ComboBox x:Name="ProtonCombo" HorizontalAlignment="Stretch" PlaceholderText="Choose a Proton version"
+                          local:Required.IsRequired="True" SelectionChanged="OnProtonSelectionChanged" />
+                <Button Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnProtonFolderClick"
+                        ToolTip.Tip="Open the chosen Proton folder, or choose one if none is chosen">
+                  <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
+                </Button>
+              </Grid>
+              <TextBlock x:Name="ProtonPathText" Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="False" />
+              <TextBlock Classes="section" Text="PROTON COMMAND" Margin="0,6,0,0"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBox x:Name="ProtonCommandBox" local:Required.IsRequired="True"
+                         Watermark="The command that starts the runner exe"
+                         LostFocus="OnProtonCommandCommit" KeyDown="OnProtonCommandKeyDown" />
+                <Button Grid.Column="1" Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnAutoCompleteCommandClick"
+                        ToolTip.Tip="Fill in a umu-launcher command for the runner exe">
+                  <PathIcon Data="{StaticResource IconMagic}" Width="16" Height="16" />
+                </Button>
+              </Grid>
+              <TextBlock x:Name="ProtonCommandStatus" FontSize="12" TextWrapping="Wrap" IsVisible="False"
+                         Foreground="{DynamicResource ErrorText}" />
+              <TextBlock Classes="section" Text="ENVIRONMENT VARIABLES" Margin="0,6,0,0"/>
+              <local:EnvVarEditor x:Name="ProtonEnvBox" />
+            </StackPanel>
+        </local:CollapsibleBox>
+
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
       </StackPanel>
     </ScrollViewer>
 
     <Border Grid.Row="1" Margin="0,14,0,0" Padding="0,12,0,0" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <Border x:Name="FinishBubble" CornerRadius="6" Padding="14,9" BorderThickness="1.5" IsVisible="False" HorizontalAlignment="Right"
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+      <!-- Side panel only, and only for a runner the user added: deletes it after asking. -->
+      <Button x:Name="DeleteButton" Classes="icon danger-icon" Width="36" Height="36" IsVisible="False" VerticalAlignment="Center"
+              Click="OnDeleteRunnerClick" ToolTip.Tip="Delete this runner">
+        <PathIcon Data="{StaticResource IconDelete}" Width="18" Height="18" Foreground="{DynamicResource ErrorText}" />
+      </Button>
+      <Border x:Name="FinishBubble" Grid.Column="1" CornerRadius="6" Padding="14,9" BorderThickness="1.5" IsVisible="False" HorizontalAlignment="Right"
               Background="{DynamicResource FlyoutBg}" BorderBrush="{DynamicResource BorderBrushColor}">
         <TextBlock x:Name="FinishText" FontSize="12" TextWrapping="Wrap" />
       </Border>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
-        <Button x:Name="SaveButton" Classes="primary" Content="Save Profile" MinWidth="130" HorizontalContentAlignment="Center" Click="OnSaveClick" />
+        <Button x:Name="SaveButton" Classes="primary" Content="Save Runner" MinWidth="130" HorizontalContentAlignment="Center" Click="OnSaveClick" />
       </StackPanel>
       </Grid>
     </Border>
   </Grid>
-</Window>
+</UserControl>

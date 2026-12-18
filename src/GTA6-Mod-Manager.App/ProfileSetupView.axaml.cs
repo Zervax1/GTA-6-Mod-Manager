@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Rendering.Composition;
+using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Gta6ModManager.App.Services;
@@ -8,20 +10,351 @@ using Gta6ModManager.Core.Services;
 
 namespace Gta6ModManager.App;
 
-public partial class ProfileSetupWindow : Window
+// The runner setup form: shown in the Add Runner dialogue (ProfileSetupWindow) and in the Runners tab's side panel.
+public partial class ProfileSetupView : UserControl
 {
     private readonly MainWindowViewModel _vm;
     private readonly ProfileItemViewModel? _existing;
-    private RunnerPlatform _platform;
+    // Null until the user picks one: a new runner doesn't start with Windows selected, and saving needs a choice.
+    private RunnerPlatform? _platform;
+    private RunnerPlatform PlatformOrDefault => _platform ?? (OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton);
     // Windows and Proton runners load Windows mods; only native Linux runners load Linux files.
-    private ModFileKind FileKind => _platform == RunnerPlatform.LinuxNative ? ModFileKind.Linux : ModFileKind.Windows;
+    private ModFileKind FileKind => ModFileKind.Windows;
     private string? _runnerDirectory;
 
     // The last name we filled in from the runner folder. While the name box still holds it,
     // picking another folder replaces it; once the user types their own name, we leave it alone.
     private string? _autoName;
 
-    public ProfileSetupWindow() : this(new MainWindowViewModel())
+    // Raised when Save (true) or Cancel (false) is pressed.
+    public event Action<bool>? Completed;
+
+    // The Runners tab's side panel: the name is the big heading with a pencil to edit it, the explanatory lines and the
+    // name box are left out, and (for an existing runner) the path to its executable is shown below the game folder.
+    public void UsePanelLayout(bool showExePath)
+    {
+        IntroText.IsVisible = false;
+        NameRow.IsVisible = false;
+        PlatformHelpText.IsVisible = false;
+        HeadingText.FontSize = 30;
+        RenameButton.IsVisible = true;
+        DeleteButton.IsVisible = _existing is { IsCustom: true };
+
+        void ShowName() => HeadingText.Text = string.IsNullOrWhiteSpace(ProfileNameBox.Text) ? "New runner" : ProfileNameBox.Text.Trim();
+        ShowName();
+        ProfileNameBox.TextChanged += (_, _) => ShowName();
+
+        ExeSection.IsVisible = showExePath;
+        if (showExePath)
+        {
+            // An existing runner's saved path; a new runner's starts empty and is saved with the runner.
+            RunnerExeBox.Text = _existing is null ? string.Empty : _vm.GetRunnerExePath(_existing.Id);
+        }
+
+        Required.RefreshAll(this);
+    }
+
+    private async void OnDeleteRunnerClick(object? sender, RoutedEventArgs e)
+    {
+        if (_existing is not { IsCustom: true })
+            return;
+
+        var confirm = new ConfirmWindow(
+            "Delete runner",
+            $"Delete '{ProfileNameBox.Text?.Trim() ?? _existing.Name}' and its tracked mod list? Files in the runner's game folder will not be deleted.",
+            "Delete Runner");
+        if (!await confirm.ShowDialog<bool>((Window)TopLevel.GetTopLevel(this)!))
+            return;
+
+        if (await _vm.DeleteProfileAsync(_existing.Id))
+            Completed?.Invoke(false);
+    }
+
+    private void OnRenameClick(object? sender, RoutedEventArgs e)
+    {
+        if (NameEditBox.IsVisible)
+            return;
+
+        NameEditBox.Text = ProfileNameBox.Text;
+        HeadingText.IsVisible = false;
+        NameEditBox.IsVisible = true;
+        NameEditBox.Focus();
+        NameEditBox.SelectAll();
+    }
+
+    // Applies the new name straight away for a runner that already exists, so the card, My Mods and Browse show it
+    // without pressing Save. A name that can't be used (empty, taken) is put back.
+    private async void EndRename()
+    {
+        if (!NameEditBox.IsVisible)
+            return;
+
+        var previous = ProfileNameBox.Text;
+        var name = NameEditBox.Text?.Trim();
+        NameEditBox.IsVisible = false;
+        HeadingText.IsVisible = true;
+
+        if (string.IsNullOrWhiteSpace(name) || name == previous)
+            return;
+
+        ProfileNameBox.Text = name;
+        if (_existing is null)
+            return;
+
+        if (!await _vm.RenameProfileAsync(_existing.Id, name))
+            ProfileNameBox.Text = previous;
+    }
+
+    private void OnNameEditLostFocus(object? sender, RoutedEventArgs e) => EndRename();
+
+    private void OnNameEditKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Enter)
+        {
+            EndRename();
+            e.Handled = true;
+        }
+    }
+
+    // ---- Path to the runner exe (side panel) ----
+
+    private async void OnBrowseRunnerExeClick(object? sender, RoutedEventArgs e)
+    {
+        var storage = TopLevel.GetTopLevel(this)!.StorageProvider;
+        var start = RunnerExeBox.Text is { Length: > 0 } current ? Path.GetDirectoryName(current) : _runnerDirectory;
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose the runner executable",
+            AllowMultiple = false,
+            SuggestedStartLocation = start is not null && Directory.Exists(start) ? await storage.TryGetFolderFromPathAsync(start) : null,
+            FileTypeFilter = [new FilePickerFileType("Executable") { Patterns = ["*.exe"] }, FilePickerFileTypes.All]
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+        {
+            RunnerExeBox.Text = path;
+            await CommitRunnerExeAsync();
+        }
+    }
+
+    private async void OnRunnerExeCommit(object? sender, RoutedEventArgs e) => await CommitRunnerExeAsync();
+
+    private async void OnRunnerExeKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Enter)
+            await CommitRunnerExeAsync();
+    }
+
+    // Saves the typed or chosen path to the active runner and says whether the file exists.
+    private async Task CommitRunnerExeAsync()
+    {
+        var text = RunnerExeBox.Text?.Trim() ?? string.Empty;
+        // A runner that doesn't exist yet keeps the path until it is saved.
+        if (_existing is not null && text != _vm.GetRunnerExePath(_existing.Id))
+            await _vm.SetRunnerExePathAsync(_existing.Id, text);
+
+        RunnerExeStatus.IsVisible = text.Length > 0 && !File.Exists(text);
+        RunnerExeStatus.Text = "No file exists at this path.";
+    }
+
+    // ---- Proton (Linux runners played through Proton) ----
+
+    private sealed record ProtonChoice(string Name, string? Path)
+    {
+        public bool IsCustom => Path is null;
+        public override string ToString() => Name;
+    }
+
+    private string? _protonPath;
+    private bool _fillingProton;
+
+    // Lists the Proton installations found on this computer, then "Custom…". The chosen path is selected, added as
+    // its own entry when it isn't one of the found ones.
+    private void FillProtonChoices()
+    {
+        var choices = OperatingSystem.IsLinux()
+            ? ProtonLocator.Find().Select(p => new ProtonChoice(p.Name, p.Path)).ToList()
+            : [];
+        var selected = choices.FirstOrDefault(c => c.Path == _protonPath);
+        if (selected is null && !string.IsNullOrEmpty(_protonPath))
+        {
+            selected = new ProtonChoice($"{Path.GetFileName(_protonPath.TrimEnd('/'))} (custom)", _protonPath);
+            choices.Insert(0, selected);
+        }
+        choices.Add(new ProtonChoice("Custom…", null));
+
+        _fillingProton = true;
+        ProtonCombo.ItemsSource = choices;
+        ProtonCombo.SelectedItem = selected;
+        _fillingProton = false;
+
+        ProtonPathText.IsVisible = !string.IsNullOrEmpty(_protonPath);
+        ProtonPathText.Text = _protonPath;
+        Required.Refresh(ProtonCombo);
+    }
+
+    private async void OnProtonSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingProton || ProtonCombo.SelectedItem is not ProtonChoice choice)
+            return;
+
+        if (!choice.IsCustom)
+        {
+            _protonPath = choice.Path;
+            FillProtonChoices();
+            AutoFillCommand();
+            await CommitProtonAsync();
+            return;
+        }
+
+        await PickProtonFolderAsync();
+    }
+
+    // Chooses a Proton folder by hand (the "Custom…" entry and the folder button share this).
+    private async Task PickProtonFolderAsync()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        var folders = storage is null ? [] : await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose the Proton folder",
+            AllowMultiple = false
+        });
+        var picked = folders.Count > 0 && folders[0].TryGetLocalPath() is not null;
+        if (picked)
+            _protonPath = folders[0].TryGetLocalPath();
+
+        // Cancelled: back to what was chosen before. Chosen: it becomes its own entry.
+        FillProtonChoices();
+        if (picked)
+            AutoFillCommand();
+        await CommitProtonAsync();
+    }
+
+    // The folder button: opens the chosen Proton's folder, or chooses one when none is chosen yet.
+    private async void OnProtonFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_protonPath) && Directory.Exists(_protonPath))
+            ShellOpen.Folder(_protonPath);
+        else
+            await PickProtonFolderAsync();
+    }
+
+    private async void OnProtonEnvCommit(object? sender, EventArgs e) => await CommitProtonAsync();
+
+    private async void OnProtonCommandCommit(object? sender, RoutedEventArgs e) => await CommitProtonAsync();
+
+    private async void OnProtonCommandKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Enter)
+            await CommitProtonAsync();
+    }
+
+    // Writes a umu-launcher command for the chosen Proton version and the runner exe.
+    private async void OnAutoCompleteCommandClick(object? sender, RoutedEventArgs e)
+    {
+        var exe = RunnerExeBox.Text?.Trim();
+        string? problem = null;
+        if (string.IsNullOrEmpty(_protonPath))
+            problem = "Choose a Proton version first.";
+        else if (string.IsNullOrEmpty(exe))
+            problem = "Enter the path to the runner exe first.";
+
+        ProtonCommandStatus.IsVisible = problem is not null;
+        ProtonCommandStatus.Text = problem;
+        if (problem is not null)
+        {
+            // Say what is missing, and mark the command (and the version, when that is the problem) as being in error.
+            Required.Flag(ProtonCommandBox);
+            if (string.IsNullOrEmpty(_protonPath))
+                Required.Flag(ProtonCombo);
+            return;
+        }
+
+        _autoCommand = BuildCommand(exe!);
+        ProtonCommandBox.Text = _autoCommand;
+        EnsureEnvironment();
+        Required.Refresh(ProtonCommandBox);
+        await CommitProtonAsync();
+    }
+
+    // The command the button last wrote. Picking a Proton version replaces the command only while it is empty or still
+    // this one, so a command the user edited is never overwritten.
+    private string? _autoCommand;
+
+    private void AutoFillCommand()
+    {
+        var exe = RunnerExeBox.Text?.Trim();
+        var current = ProtonCommandBox.Text?.Trim();
+        if (string.IsNullOrEmpty(_protonPath))
+            return;
+
+        // The environment follows the chosen version even when the command was edited by hand.
+        EnsureEnvironment();
+        if (string.IsNullOrEmpty(exe) || (!string.IsNullOrEmpty(current) && current != _autoCommand))
+            return;
+
+        _autoCommand = BuildCommand(exe);
+        ProtonCommandBox.Text = _autoCommand;
+        ProtonCommandStatus.IsVisible = false;
+    }
+
+    // The command itself: umu-launcher on the runner exe. PROTONPATH, GAMEID and the Wine DLL override live in the environment box.
+    private static string BuildCommand(string exe) => "umu-run " + Quote(exe);
+
+    // Puts PROTONPATH, GAMEID (and, when VISE is installed, the xinput1_4 DLL override) into the environment box. Each appears once:
+    // an existing line is updated in place, duplicates are dropped, and every other line the user wrote is left alone.
+    private void EnsureEnvironment()
+    {
+        var lines = (ProtonEnvBox.Text ?? string.Empty).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+
+        Upsert("PROTONPATH", _ => Quote(_protonPath!));
+        Upsert("GAMEID", old => old.Trim().Length > 0 ? old : "0");   // umu needs one; a value the user set is kept
+        if (ModManager.HasViseCoreIn(_runnerDirectory))
+            Upsert("WINEDLLOVERRIDES", old =>
+            {
+                // Keep whatever overrides the user already has; add ours only if it isn't there.
+                var current = old.Trim().Trim('"');
+                if (current.Contains("xinput1_4", StringComparison.OrdinalIgnoreCase))
+                    return old;
+                return "\"" + (current.Length == 0 ? "xinput1_4=n,b" : current.TrimEnd(';') + ";xinput1_4=n,b") + "\"";
+            });
+
+        ProtonEnvBox.Text = string.Join('\n', lines);
+
+        void Upsert(string key, Func<string, string> value)
+        {
+            var at = lines.FindIndex(l => l.TrimStart().StartsWith(key + "=", StringComparison.Ordinal));
+            if (at < 0)
+            {
+                lines.Add(key + "=" + value(string.Empty));
+                return;
+            }
+
+            var old = lines[at][(lines[at].IndexOf('=') + 1)..];
+            lines[at] = key + "=" + value(old);
+            for (var k = lines.Count - 1; k > at; k--)
+                if (lines[k].TrimStart().StartsWith(key + "=", StringComparison.Ordinal))
+                    lines.RemoveAt(k);
+        }
+    }
+
+    private static string QuoteIfNeeded(string value) =>
+        value.Length == 0 || value.Any(c => char.IsWhiteSpace(c) || c is '"' or '\'' or '$') ? Quote(value) : value;
+
+    private static string Quote(string value) => "\"" + value.Replace("\"", "\\\"") + "\"";
+
+    // An existing runner saves straight away; a new one keeps the values until it is saved.
+    private async Task CommitProtonAsync()
+    {
+        if (_existing is not null)
+            await _vm.SetProtonAsync(_existing.Id, _protonPath, ProtonCommandBox.Text, ProtonEnvBox.Text);
+    }
+
+    // Shows the Proton section for a Proton runner and hides it otherwise.
+    private void UpdateProtonSection() => ProtonSection.IsVisible = _platform == RunnerPlatform.LinuxProton;
+
+    public string? SuggestedTitle { get; private set; }
+
+    public ProfileSetupView() : this(new MainWindowViewModel())
     {
     }
 
@@ -29,27 +362,35 @@ public partial class ProfileSetupWindow : Window
     private readonly bool _guided;
     private bool _platformConfirmed;
 
-    public ProfileSetupWindow(MainWindowViewModel vm, ProfileItemViewModel? existing = null, bool guided = false)
+    public ProfileSetupView(MainWindowViewModel vm, ProfileItemViewModel? existing = null, bool guided = false)
     {
         InitializeComponent();
+        Required.SetIndicator(PlatformButtons, PlatformAlert);
         _vm = vm;
         _existing = existing;
+
+        // A brand new runner starts with no red: a field's error appears once the user has been in it and left, or on Save.
+        // An existing runner shows its errors straight away.
+        if (existing is null)
+            foreach (var field in new Control[] { RunnerPathBox, RunnerExeBox, PlatformButtons, ProtonCombo, ProtonCommandBox })
+                Required.SetIsQuiet(field, true);
         _guided = guided;
 
         if (existing is not null)
         {
-            Title = "Profile Settings";
             HeadingText.Text = $"{existing.Name} settings";
             ProfileNameBox.Text = existing.Name;
             _platform = existing.Platform;
+            (_protonPath, var savedCommand, var savedEnv) = _vm.GetProton(existing.Id);
+            ProtonCommandBox.Text = savedCommand;
+            ProtonEnvBox.Text = savedEnv;
             _runnerDirectory = existing.RunnerDirectory;
 
             // A profile that never had a runner (e.g. the initial "Default") still gets its name from the folder.
             if (string.IsNullOrWhiteSpace(existing.RunnerDirectory))
             {
                 _autoName = existing.Name;
-                Title = "Set Up Profile";
-                HeadingText.Text = "Set up your profile";
+                HeadingText.Text = "Set up your runner";
 
                 if (guided)
                     _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
@@ -57,7 +398,8 @@ public partial class ProfileSetupWindow : Window
         }
         else
         {
-            _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
+            // A new runner starts out called "New runner", with no operating system chosen; choosing a folder doesn't rename it.
+            ProfileNameBox.Text = UniqueName("New runner");
         }
 
         if (guided)
@@ -67,13 +409,17 @@ public partial class ProfileSetupWindow : Window
         RefreshSelectionUi();
         ProfileNameBox.TextChanged += (_, _) => RefreshGuide();
 
-        // The VISE installer runs in an external terminal, so recheck when the user comes back.
-        Activated += (_, _) => RefreshViseUi();
+        // Required fields are checked once the form is on screen (hidden ones don't count), then live as they change.
+        ProtonEnvBox.Committed += OnProtonEnvCommit;
+        FillProtonChoices();
+        UpdateProtonSection();
+        AttachedToVisualTree += (_, _) => Required.RefreshAll(this);
+
     }
 
     private async void OnBrowseRunnerClick(object? sender, RoutedEventArgs e)
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var folders = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Select runner directory",
             AllowMultiple = false
@@ -105,7 +451,7 @@ public partial class ProfileSetupWindow : Window
         if (string.Equals(name, "mods", StringComparison.OrdinalIgnoreCase))
             name = Path.GetFileName(Path.GetDirectoryName(trimmed) ?? string.Empty);
 
-        return string.IsNullOrWhiteSpace(name) ? "Profile" : name;
+        return string.IsNullOrWhiteSpace(name) ? "Runner" : name;
     }
 
     private string UniqueName(string baseName)
@@ -152,7 +498,8 @@ public partial class ProfileSetupWindow : Window
 
     private bool _viseRunning;
 
-    private void RefreshViseUi()
+    // The VISE installer runs in an external terminal, so the host window calls this when the user comes back.
+    public void RefreshViseUi()
     {
         if (_viseRunning)
             return;
@@ -164,7 +511,7 @@ public partial class ProfileSetupWindow : Window
             ? "Choose a runner directory to check for VISE Core."
             : installed
                 ? "VISE Core found in the runner directory."
-                : $"VISE Core not found. The {(_platform == RunnerPlatform.LinuxNative ? "Linux" : "Windows")} installer will be used.";
+                : "VISE Core not found. The Windows installer will be used.";
 
         InstallViseButton.IsVisible = hasRunner && !installed;
         InstallViseButton.IsEnabled = !_vm.IsBusy;
@@ -176,11 +523,10 @@ public partial class ProfileSetupWindow : Window
     {
         _platform = ReferenceEquals(sender, WindowsButton)
             ? RunnerPlatform.Windows
-            : ReferenceEquals(sender, ProtonButton)
-                ? RunnerPlatform.LinuxProton
-                : RunnerPlatform.LinuxNative;
+            : RunnerPlatform.LinuxProton;
 
         _platformConfirmed = true;
+        UpdateProtonSection();
         HideError();
         RefreshSelectionUi();
         RefreshViseUi();
@@ -190,7 +536,7 @@ public partial class ProfileSetupWindow : Window
     {
         MarkSelected(WindowsButton, _platform == RunnerPlatform.Windows);
         MarkSelected(ProtonButton, _platform == RunnerPlatform.LinuxProton);
-        MarkSelected(LinuxNativeButton, _platform == RunnerPlatform.LinuxNative);
+        Required.RefreshAll(this);
         RefreshGuide();
     }
 
@@ -198,12 +544,12 @@ public partial class ProfileSetupWindow : Window
 
     private void SetUpGuide()
     {
-        Title = "Welcome to GTA 6 Mod Manager";
+        SuggestedTitle = "Welcome to GTA 6 Mod Manager";
         Width = 960;
         Height = 800;
         MinWidth = 900;
-        HeadingText.Text = "Welcome! Let's set up your first profile";
-        IntroText.Text = "A profile is one game runner folder with its own platform and list of mods. Follow the bubbles on the right; it takes about a minute.";
+        HeadingText.Text = "Welcome! Let's set up your first runner";
+        IntroText.Text = "A runner is one game folder with its own platform and list of mods. Follow the bubbles on the right; it takes about a minute.";
         CancelButton.Content = "Skip for now";
         SaveButton.Content = "Save and start";
 
@@ -212,14 +558,14 @@ public partial class ProfileSetupWindow : Window
         RunnerBubble.Body = "Click the folder button and choose the folder the game's runner lives in.";
 
         NameBubble.Step = "Step 2";
-        NameBubble.Title = "Name this profile";
+        NameBubble.Title = "Name this runner";
         NameBubble.Body = "Filled in from the folder name. Change it if you like.";
 
         PlatformBubble.Step = "Step 3";
         PlatformBubble.Title = "Which system runs it?";
         PlatformBubble.Body = OperatingSystem.IsWindows()
             ? "Click Windows to confirm."
-            : "Click Linux (Proton) if you play the Windows version through Steam Proton or Wine, or Linux (native) if your runner loads .so plugins.";
+            : "Click Linux (Proton) if you play the Windows version through Steam Proton or Wine.";
 
         ViseBubble.Step = "Optional";
         ViseBubble.Title = "Install VISE";
@@ -257,7 +603,7 @@ public partial class ProfileSetupWindow : Window
         FinishBubble.BorderBrush = ready ? this.FindResource("Accent") as Avalonia.Media.IBrush : this.FindResource("BorderBrushColor") as Avalonia.Media.IBrush;
         FinishText.Text = ready
             ? "All set! Save to open your library, then use the + button or Browse at the top to install your first mod."
-            : "Fill in the steps above, then save here. Skip if you'd rather set it up later with the cog button next to the profile.";
+            : "Fill in the steps above, then save here. Skip if you'd rather set it up later with the cog button next to the runner.";
     }
 
     private static void MarkSelected(Button button, bool selected)
@@ -277,7 +623,7 @@ public partial class ProfileSetupWindow : Window
             "Run VISE's uninstaller on this runner folder? It removes VISE's own files and keeps the runner, saves and your edits. " +
             "The Plugins and Scripts tabs are hidden while VISE isn't installed.",
             "Uninstall VISE");
-        if (await confirm.ShowDialog<bool>(this))
+        if (await confirm.ShowDialog<bool>((Window)TopLevel.GetTopLevel(this)!))
             await RunViseAsync(ViseAction.Uninstall);
     }
 
@@ -297,7 +643,7 @@ public partial class ProfileSetupWindow : Window
         bool ok;
         try
         {
-            ok = await _vm.RunViseAsync(action, _platform, _runnerDirectory);
+            ok = await _vm.RunViseAsync(action, PlatformOrDefault, _runnerDirectory);
         }
         finally
         {
@@ -323,16 +669,23 @@ public partial class ProfileSetupWindow : Window
 
     private async void OnSaveClick(object? sender, RoutedEventArgs e)
     {
+        // Every required field (marked with Required.IsRequired) must be filled in; the empty ones shake.
+        if (!Required.Validate(this))
+        {
+            ShowError("Fill in the fields marked in red.");
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(_runnerDirectory) || !Directory.Exists(_runnerDirectory))
         {
-            ShowError("Choose a runner directory for this profile.");
+            ShowError("Choose a game folder for this runner.");
             return;
         }
 
         var name = ProfileNameBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            ShowError("Enter a name for the profile.");
+            ShowError("Enter a name for the runner.");
             return;
         }
 
@@ -342,29 +695,31 @@ public partial class ProfileSetupWindow : Window
 
         if (duplicate)
         {
-            ShowError($"A profile named '{name}' already exists.");
+            ShowError($"A runner named '{name}' already exists.");
             return;
         }
 
+        _vm.SaveStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         SaveButton.IsEnabled = false;
         var saved = _existing is null
-            ? await _vm.CreateProfileAsync(name, _platform, FileKind, _runnerDirectory)
-            : await _vm.UpdateProfileAsync(_existing.Id, name, _platform, FileKind, _runnerDirectory);
+            ? await _vm.CreateProfileAsync(name, _platform!.Value, FileKind, _runnerDirectory)
+            : await _vm.UpdateProfileAsync(_existing.Id, name, _platform!.Value, FileKind, _runnerDirectory);
         SaveButton.IsEnabled = true;
 
         if (!saved)
         {
-            ShowError(string.IsNullOrWhiteSpace(_vm.StatusMessage) ? "Could not save this profile." : _vm.StatusMessage);
+            ShowError(string.IsNullOrWhiteSpace(_vm.StatusMessage) ? "Could not save this runner." : _vm.StatusMessage);
             return;
         }
 
-        Close(true);
+        // The new runner is now the active one, so its exe path can be stored.
+        if (_existing is null && RunnerExeBox.Text?.Trim() is { Length: > 0 } exe)
+            await _vm.SetRunnerExePathAsync(_vm.ActiveProfileId, exe);
+        if (_existing is null && _platform == RunnerPlatform.LinuxProton)
+            await _vm.SetProtonAsync(_vm.ActiveProfileId, _protonPath, ProtonCommandBox.Text, ProtonEnvBox.Text);
+
+        Completed?.Invoke(true);
     }
 
-    private void OnSetupKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
-    {
-        if (e.Key == Avalonia.Input.Key.Escape) Close(false);
-    }
-
-    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);
+    private void OnCancelClick(object? sender, RoutedEventArgs e) => Completed?.Invoke(false);
 }

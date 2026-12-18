@@ -498,6 +498,79 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
+  <!-- Runner cards on the Runners tab: the Select button and the cog show only on hover. -->
+  <Style Selector="Border.runner-card Button.runner-select">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Border.runner-card:pointerover Button.runner-select">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- A required field that is empty: red outline (the form also shows a red alert icon inside the box). -->
+  <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="TextBox.invalid:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="TextBox.invalid:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
+  <!-- A plain framed box that stays visible inside the flattened side panel cards. -->
+  <!-- The environment variable editor: one box, fields inside it have no border of their own. -->
+  <Style Selector="Border.box-frame">
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+  <Style Selector="Border.env-box">
+    <Setter Property="Background" Value="{DynamicResource InputBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8" />
+  </Style>
+  <Style Selector="TextBox.bare">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="TextBox.bare /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="ComboBox.invalid /template/ Border#border">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
+  <!-- A required button, or a group of them, with nothing selected. -->
+  <Style Selector="Button.invalid /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Panel.invalid Button.platform-toggle /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Grid.invalid Button.platform-toggle /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorText}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
   <Style Selector="Border.badge">
     <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Padding" Value="8,2" />

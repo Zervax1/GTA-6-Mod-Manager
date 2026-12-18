@@ -57,7 +57,7 @@ public partial class InstallPreviewWindow : Window
         {
             options.IsUpdate ? null : options.DefaultName,
             version,
-            options.ActiveProfileName is { Length: > 0 } profile ? $"Profile: {profile}" : null
+            options.ActiveProfileName is { Length: > 0 } profile ? $"Runner: {profile}" : null
         }.Where(s => !string.IsNullOrWhiteSpace(s)));
         SubtitleText.IsVisible = SubtitleText.Text.Length > 0;
 
@@ -342,7 +342,7 @@ public partial class InstallPreviewWindow : Window
         if (preview.KeptFiles.Count > 0)
             Notice("Your edited config files are kept, not replaced: " + string.Join(", ", preview.KeptFiles) + ".");
         if (!_options.ViseInstalled && selections.Any(s => s.Location != ModLocation.Mods))
-            Notice("Plugins and scripts are loaded by VISE core, which isn't installed for this profile.");
+            Notice("Plugins and scripts are loaded by VISE core, which isn't installed for this runner.");
         foreach (var conflict in preview.Conflicts)
             Notice($"Conflict: {conflict.Path} belongs to {conflict.Owner}. Rename the file or remove that mod first.", blocking: true);
         if (preview.Conflicts.Count > 0 && !_expandedForProblem)

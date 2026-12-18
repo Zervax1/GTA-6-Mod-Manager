@@ -12,7 +12,7 @@ using Gta6ModManager.Core.Infrastructure;
 
 namespace Gta6ModManager.App;
 
-// Global, non-profile settings. Profile runner folders and VISE live in ProfileSetupWindow.
+// Global, non-profile settings. Profile runner folders and VISE live in ProfileSetupView.
 public partial class SettingsWindow : UserControl
 {
     private MainWindowViewModel _vm = null!;
@@ -34,8 +34,11 @@ public partial class SettingsWindow : UserControl
         DataContext = vm;
         RefreshCloseBehavior();
         AutoUpdateBox.IsChecked = vm.AutoUpdate;
+        AnimationsBox.IsChecked = vm.AnimationsEnabled;
+        ParticlesBox.IsChecked = vm.ParticlesEnabled;
         KeepDownloadsBox.IsChecked = vm.KeepDownloads;
         SelectCacheClearDays(vm.CacheClearDays);
+        SelectCatalogRefresh(vm.CatalogRefreshMinutes);
         BuildCustomThemeEditor();
         DataPathText.Text = AppData.Root;
         RefreshInstallation();
@@ -200,6 +203,22 @@ public partial class SettingsWindow : UserControl
             : items.Where(i => DaysOf(i) > 0).OrderBy(i => Math.Abs(DaysOf(i) - days)).First();
     }
 
+    private void SelectCatalogRefresh(int minutes)
+    {
+        var items = CatalogRefreshBox.Items.OfType<ComboBoxItem>().ToList();
+        CatalogRefreshBox.SelectedItem = items.OrderBy(i => Math.Abs(DaysOf(i) - minutes)).First();
+    }
+
+    private async void OnCatalogRefreshChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_vm is null || CatalogRefreshBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        var minutes = DaysOf(item);
+        if (minutes != _vm.CatalogRefreshMinutes)
+            await _vm.SetCatalogRefreshMinutesAsync(minutes);
+    }
+
     private async void OnCacheClearChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_vm is null || CacheClearBox.SelectedItem is not ComboBoxItem item)
@@ -225,6 +244,20 @@ public partial class SettingsWindow : UserControl
             ? "Downloaded mods will be kept after they're extracted."
             : "Downloaded mods will be deleted after they're extracted. Ones already stored stay until you clear the cache.";
         StorageStatusText.IsVisible = true;
+    }
+
+    private async void OnParticlesChanged(object? sender, RoutedEventArgs e)
+    {
+        var enabled = ParticlesBox.IsChecked == true;
+        if (enabled != _vm.ParticlesEnabled)
+            await _vm.SetParticlesEnabledAsync(enabled);
+    }
+
+    private async void OnAnimationsChanged(object? sender, RoutedEventArgs e)
+    {
+        var enabled = AnimationsBox.IsChecked == true;
+        if (enabled != _vm.AnimationsEnabled)
+            await _vm.SetAnimationsEnabledAsync(enabled);
     }
 
     private async void OnAutoUpdateChanged(object? sender, RoutedEventArgs e)
@@ -286,7 +319,7 @@ public partial class SettingsWindow : UserControl
         var note = result.SkippedInstallerMods > 0
             ? $" {result.SkippedInstallerMods} mod(s) installed by their own installer aren't included; run those installers again after restoring."
             : string.Empty;
-        ShowBackupStatus($"Saved {result.Profiles} profile(s) and {result.Mods} mod(s) to {Path.GetFileName(path)} ({AppCache.FormatSize(result.Bytes)}).{note}",
+        ShowBackupStatus($"Saved {result.Profiles} runner(s) and {result.Mods} mod(s) to {Path.GetFileName(path)} ({AppCache.FormatSize(result.Bytes)}).{note}",
             result.SkippedInstallerMods > 0 ? "warning" : "success");
     }
 
@@ -315,8 +348,8 @@ public partial class SettingsWindow : UserControl
 
         var confirm = new ConfirmWindow(
             "Restore this backup?",
-            $"Made {summary.ExportedAt.LocalDateTime:g}: {summary.Profiles} profile(s) and {summary.Mods} mod(s). " +
-            "They're added as new profiles, so nothing you have now is changed or replaced. The backup's theme is applied too.",
+            $"Made {summary.ExportedAt.LocalDateTime:g}: {summary.Profiles} runner(s) and {summary.Mods} mod(s). " +
+            "They're added as new runners, so nothing you have now is changed or replaced. The backup's theme is applied too.",
             "Restore",
             "Cancel");
         if (await confirm.ShowDialog<bool?>(OwnerWindow) != true)
@@ -379,9 +412,9 @@ public partial class SettingsWindow : UserControl
     {
         var confirm = new ConfirmWindow(
             "Delete all app data?",
-            "This deletes your settings, profiles, the manager's stored copies of your mods, the cache and the logs, then closes the app. " +
+            "This deletes your settings, runners, the manager's stored copies of your mods, the cache and the logs, then closes the app. " +
             "Mods already in your runner folders stay where they are, but the manager will no longer know about them.\n\n" +
-            "This can't be undone. Export a backup first if you want to keep your profiles.",
+            "This can't be undone. Export a backup first if you want to keep your runners.",
             "Delete everything", "Cancel");
         if (await confirm.ShowDialog<bool?>(OwnerWindow) != true)
             return;

@@ -39,11 +39,11 @@ public sealed class ViseInstaller
         Action<string>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(runnerDirectory))
-            throw new InvalidOperationException("This profile has no runner directory. Set one first.");
+            throw new InvalidOperationException("This runner has no game folder. Set one first.");
         if (!Directory.Exists(runnerDirectory))
             throw new DirectoryNotFoundException($"Runner directory does not exist: {runnerDirectory}");
 
-        var wantsLinuxBundle = platform == RunnerPlatform.LinuxNative;
+        var wantsLinuxBundle = false;
         var (tag, bundleDir) = action == ViseAction.Uninstall
             ? FindCachedBundle(wantsLinuxBundle) ?? await DownloadBundleAsync(wantsLinuxBundle, progress)
             : await DownloadBundleAsync(wantsLinuxBundle, progress);
