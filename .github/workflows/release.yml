@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: write   # create the release and upload its files
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
