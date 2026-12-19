@@ -95,7 +95,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var name = _vm.ActiveProfileName;
+        var name = _vm.ActiveRunnerName;
         var confirm = new ConfirmWindow(
             $"Stop {name}?",
             $"The game is asked to close, and is ended if it hasn't closed after {RunnerProcesses.GraceTime.TotalSeconds:0} seconds. Anything not saved in the game is lost.",
@@ -119,7 +119,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_vm.Profiles.FirstOrDefault(p => p.Id == id) is not { } runner)
+        if (_vm.Runners.FirstOrDefault(p => p.Id == id) is not { } runner)
             return;
 
         // Already showing: keep the form (and anything typed in it).
@@ -127,17 +127,30 @@ public partial class MainWindow : Window
             return;
 
         // A fresh form each time, so it shows the runner's current values.
-        ShowRunnerForm(new ProfileSetupView(_vm, runner), id);
+        ShowRunnerForm(new RunnerSetupView(_vm, runner), id);
     }
 
-    // The plus card: the same form, empty, to create a new runner.
-    private void OnAddRunnerCardClick(object? sender, RoutedEventArgs e) =>
-        ShowRunnerForm(new ProfileSetupView(_vm), null);
+    // Reuse the catalog install panel for the custom runner's two entry points.
+    private void OnAddRunnerCardClick(object? sender, RoutedEventArgs e)
+    {
+        var prompt = new RunnerInstallPromptView(_vm);
+        prompt.ManualRequested += () => ShowRunnerForm(new RunnerSetupView(_vm), null);
+        prompt.Completed += _ =>
+        {
+            CloseRunnerOptions();
+            _vm.RefreshRunnerCardsPublic();
+        };
+        _panelRunnerId = null;
+        RunnerSettingsHost.Content = prompt;
+        RunnerOptionsPanel.IsVisible = true;
+        RunnerSettingsButton.IsVisible = false;
+        RunnerDeleteButton.IsVisible = false;
+    }
 
     // The runner whose settings the side panel shows; null for the new-runner form.
     private string? _panelRunnerId;
 
-    private void ShowRunnerForm(ProfileSetupView form, string? runnerId)
+    private void ShowRunnerForm(RunnerSetupView form, string? runnerId)
     {
         form.UsePanelLayout(showExePath: true);
         form.Completed += _ => CloseRunnerOptions();
@@ -149,15 +162,16 @@ public partial class MainWindow : Window
 
     private void UpdateRunnerSettingsButton()
     {
-        var runner = _panelRunnerId is null ? null : _vm.Profiles.FirstOrDefault(p => p.Id == _panelRunnerId);
+        var runner = _panelRunnerId is null ? null : _vm.Runners.FirstOrDefault(p => p.Id == _panelRunnerId);
+        RunnerDeleteButton.IsVisible = runner is not null;
         RunnerSettingsButton.IsVisible = LarpSettingsWindow.IsLarpRunner(runner?.RunnerDirectory);
     }
 
     // Selecting a runner makes it the one every tab shows (the same switch the chips on My Mods and the Browse box make).
     private async Task SelectRunnerAsync(string? id)
     {
-        if (id is not null && !string.Equals(id, _vm.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
-            await _vm.SwitchProfileAsync(id);
+        if (id is not null && !string.Equals(id, _vm.ActiveRunnerId, StringComparison.OrdinalIgnoreCase))
+            await _vm.SwitchRunnerAsync(id);
     }
 
     private async void OnRunnerSelectClick(object? sender, RoutedEventArgs e) =>
@@ -244,10 +258,10 @@ public partial class MainWindow : Window
     // A runner that was just created pops in (once).
     private void OnRunnerCardAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
     {
-        if (sender is not Control { Tag: string id } card || id != _vm.LastCreatedProfileId)
+        if (sender is not Control { Tag: string id } card || id != _vm.LastCreatedRunnerId)
             return;
 
-        _vm.LastCreatedProfileId = null;
+        _vm.LastCreatedRunnerId = null;
         if (!Motion.Enabled)
             return;
 
@@ -376,6 +390,7 @@ public partial class MainWindow : Window
         RunnerSettingsHost.Content = null;
         _panelRunnerId = null;
         RunnerSettingsButton.IsVisible = false;
+        RunnerDeleteButton.IsVisible = false;
     }
 
     private async Task ShowRunnerInstallPromptAsync(RunnerDefinition def)
@@ -397,11 +412,12 @@ public partial class MainWindow : Window
         _panelRunnerId = "catalog:" + def.Id;
         RunnerOptionsPanel.IsVisible = true;
         RunnerSettingsButton.IsVisible = false;
+        RunnerDeleteButton.IsVisible = false;
     }
 
     private async void OnRunnerLarpSettingsClick(object? sender, RoutedEventArgs e)
     {
-        var runner = _panelRunnerId is null ? null : _vm.Profiles.FirstOrDefault(p => p.Id == _panelRunnerId);
+        var runner = _panelRunnerId is null ? null : _vm.Runners.FirstOrDefault(p => p.Id == _panelRunnerId);
         if (runner?.RunnerDirectory is not { Length: > 0 } dir || !LarpSettingsWindow.IsLarpRunner(dir))
             return;
         var window = new LarpSettingsWindow(dir);
@@ -471,7 +487,7 @@ public partial class MainWindow : Window
         // A single tab click can change several view model flags synchronously.
         // Hold before Refresh creates rows. Their layout can run before the posted swipe starts.
         if (_pageIndex == 0 && _runnerId != null &&
-            ((int)_vm.SelectedLocation != _locationIndex || _runnerId != _vm.ActiveProfileId))
+            ((int)_vm.SelectedLocation != _locationIndex || _runnerId != _vm.ActiveRunnerId))
             Entrance.BeginSwipe(ModListPage);
         if (_navigationPending)
             return;
@@ -488,7 +504,7 @@ public partial class MainWindow : Window
                 SwipePages(previous, next);
             }
             else if (next == 0 && _runnerId != null &&
-                     (location != _locationIndex || _runnerId != _vm.ActiveProfileId))
+                     (location != _locationIndex || _runnerId != _vm.ActiveRunnerId))
             {
                 var offset = location < _locationIndex ? -1 : 1;
                 var slide = new Avalonia.Media.TranslateTransform();
@@ -506,7 +522,7 @@ public partial class MainWindow : Window
             if (ModListPage.RenderTransform == null)
                 Entrance.EndSwipe(ModListPage);
             _locationIndex = location;
-            _runnerId = _vm.ActiveProfileId;
+            _runnerId = _vm.ActiveRunnerId;
         });
     }
 
@@ -555,11 +571,11 @@ public partial class MainWindow : Window
         _vm.StartGameWatch();
         _vm.RunnerRemoving = PopRunnerCardAsync;
         RunnerItems.LayoutUpdated += OnRunnerLayoutUpdated;
-        Entrance.Skip = c => c.DataContext is ProfileItemViewModel runner && runner.Id == _vm.LastCreatedProfileId;
+        Entrance.Skip = c => c.DataContext is RunnerItemViewModel runner && runner.Id == _vm.LastCreatedRunnerId;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(MainWindowViewModel.IsLibraryVisible)
-                or nameof(MainWindowViewModel.SelectedLocation) or nameof(MainWindowViewModel.ActiveProfileId))
+                or nameof(MainWindowViewModel.SelectedLocation) or nameof(MainWindowViewModel.ActiveRunnerId))
                 QueueNavigation();
             if (e.PropertyName == nameof(MainWindowViewModel.AnimationsEnabled))
                 UpdateTabGlow();
@@ -613,7 +629,7 @@ public partial class MainWindow : Window
                 StartEffects();
                 _glowReady = true;
                 UpdateTabGlow();
-                // Windows can activate the window before the active profile has loaded.
+                // Windows can activate the window before the active runner has loaded.
                 Activated += async (_, _) => await _vm.RecheckViseAsync();
             }
             catch (Exception ex)
@@ -681,22 +697,22 @@ public partial class MainWindow : Window
     }
 
     // With more chips than fit, leave room under them so the scrollbar doesn't cover them.
-    private void OnProfilesScrollChanged(object? sender, ScrollChangedEventArgs e)
+    private void OnRunnersScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        var overflows = ProfilesScroller.Extent.Width > ProfilesScroller.Viewport.Width + 0.5;
+        var overflows = RunnersScroller.Extent.Width > RunnersScroller.Viewport.Width + 0.5;
         var margin = new Avalonia.Thickness(0, 0, 0, overflows ? 12 : 0);
-        if (ProfileChips.Margin != margin)
-            ProfileChips.Margin = margin;
+        if (RunnerChips.Margin != margin)
+            RunnerChips.Margin = margin;
     }
 
-    // The mouse wheel scrolls the profile chips sideways when they don't all fit.
-    private void OnProfilesWheel(object? sender, PointerWheelEventArgs e)
+    // The mouse wheel scrolls the runner chips sideways when they don't all fit.
+    private void OnRunnersWheel(object? sender, PointerWheelEventArgs e)
     {
-        if (ProfilesScroller.Extent.Width <= ProfilesScroller.Viewport.Width || e.Delta.Y == 0)
+        if (RunnersScroller.Extent.Width <= RunnersScroller.Viewport.Width || e.Delta.Y == 0)
             return;
 
-        var x = ProfilesScroller.Offset.X - e.Delta.Y * 60;
-        ProfilesScroller.Offset = new Avalonia.Vector(Math.Clamp(x, 0, ProfilesScroller.Extent.Width - ProfilesScroller.Viewport.Width), 0);
+        var x = RunnersScroller.Offset.X - e.Delta.Y * 60;
+        RunnersScroller.Offset = new Avalonia.Vector(Math.Clamp(x, 0, RunnersScroller.Extent.Width - RunnersScroller.Viewport.Width), 0);
         e.Handled = true;
     }
 
@@ -709,37 +725,38 @@ public partial class MainWindow : Window
             await _vm.DisableAllCommand.ExecuteAsync(null);
     }
 
-    private async void OnProfileSelectClick(object? sender, RoutedEventArgs e)
+    private async void OnRunnerChipSelectClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string id)
             return;
 
-        await _vm.SwitchProfileAsync(id);
+        await _vm.SwitchRunnerAsync(id);
     }
 
-    private async Task DeleteRunnerAsync(ProfileItemViewModel profile)
+    private async Task DeleteRunnerAsync(RunnerItemViewModel runnerEntry)
     {
-        if (!profile.IsCustom) return;
         var confirm = new ConfirmWindow(
-            "Delete runner",
-            $"Delete '{profile.Name}' and its tracked mod list? Files in the runner folder will not be deleted.",
-            "Delete Runner");
-
-        if (!await confirm.ShowDialog<bool>(this))
-            return;
-
-        if (await _vm.DeleteProfileAsync(profile.Id) && _panelRunnerId == profile.Id)
+            "Remove runner",
+            $"Remove '{runnerEntry.Name}'?\n\nDelete all files permanently deletes this folder and everything inside it, including mods:\n{runnerEntry.RunnerDirectory}\n\nRemove tracking keeps all files on disk. Close this dialog to cancel.",
+            "Delete all files", "Remove tracking");
+        var deleteFiles = await confirm.ShowDialog<bool?>(this);
+        if (deleteFiles is null) return;
+        if (await _vm.DeleteRunnerAsync(runnerEntry.Id, deleteFiles.Value) && _panelRunnerId == runnerEntry.Id)
             CloseRunnerOptions();
     }
 
-    private async void OnCreateProfileClick(object? sender, RoutedEventArgs e)
+    private async void OnRunnerDeleteClick(object? sender, RoutedEventArgs e)
     {
-        await new ProfileSetupWindow(_vm).ShowDialog<bool>(this);
+        if (_vm.Runners.FirstOrDefault(r => r.Id == _panelRunnerId) is { } runner)
+            await DeleteRunnerAsync(runner);
     }
 
-    private async void OnActiveProfileSettingsClick(object? sender, RoutedEventArgs e)
+    private void OnCreateRunnerClick(object? sender, RoutedEventArgs e) =>
+        OnAddRunnerCardClick(sender, e);
+
+    private async void OnActiveRunnerSettingsClick(object? sender, RoutedEventArgs e)
     {
-        await new ProfileSetupWindow(_vm, _vm.ActiveProfile).ShowDialog<bool>(this);
+        await new RunnerSetupWindow(_vm, _vm.ActiveRunner).ShowDialog<bool>(this);
     }
 
     private async void OnAddModClick(object? sender, RoutedEventArgs e)
@@ -783,7 +800,7 @@ public partial class MainWindow : Window
                 RepoUrl: null,
                 IsUpdate: false,
                 Version: null,
-                ActiveProfileName: _vm.ActiveProfileName,
+                ActiveRunnerName: _vm.ActiveRunnerName,
                 Evaluate: files => _vm.PreviewInstall(files, null, null),
                 InstallerPath: installerPath,
                 InstallerText: installerText,
@@ -814,7 +831,7 @@ public partial class MainWindow : Window
         if (MainWindowViewModel.IsViseUrl(repoUrl))
         {
             if (!_vm.IsRunnerConfigured)
-                await new ProfileSetupWindow(_vm, _vm.ActiveProfile).ShowDialog<bool>(this);
+                await new RunnerSetupWindow(_vm, _vm.ActiveRunner).ShowDialog<bool>(this);
             if (_vm.IsRunnerConfigured)
                 await _vm.InstallViseCoreAsync();
             return;
@@ -889,14 +906,14 @@ public partial class MainWindow : Window
             new ReleaseSelectionContext(found.Owner, found.Repo, mod.Name, picker.Result, null, found.Host));
     }
 
-    private async void OnBrowseProfileChanged(object? sender, SelectionChangedEventArgs e)
+    private async void OnBrowseRunnerChanged(object? sender, SelectionChangedEventArgs e)
     {
-        // The list is rebuilt on every refresh; only a pick of another profile switches.
-        if (sender is not ComboBox { SelectedItem: ProfileItemViewModel profile } ||
-            string.Equals(profile.Id, _vm.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
+        // The list is rebuilt on every refresh; only a pick of another runner switches.
+        if (sender is not ComboBox { SelectedItem: RunnerItemViewModel runnerEntry } ||
+            string.Equals(runnerEntry.Id, _vm.ActiveRunnerId, StringComparison.OrdinalIgnoreCase))
             return;
 
-        await _vm.SwitchProfileAsync(profile.Id);
+        await _vm.SwitchRunnerAsync(runnerEntry.Id);
     }
 
     private async void OnUpdateClick(object? sender, RoutedEventArgs e)
@@ -1065,7 +1082,7 @@ public partial class MainWindow : Window
                 GitHubReleaseParser.NormalizeRepositoryUrl(preview.Host, preview.Owner, preview.Repo),
                 IsUpdate: isUpdate,
                 Version: preview.Tag,
-                ActiveProfileName: _vm.ActiveProfileName,
+                ActiveRunnerName: _vm.ActiveRunnerName,
                 Evaluate: files => _vm.PreviewInstall(files, preview.TargetModId, preview.Tag),
                 InstallNotes: preview.InstallNotes,
                 InstallerPath: installerPath,

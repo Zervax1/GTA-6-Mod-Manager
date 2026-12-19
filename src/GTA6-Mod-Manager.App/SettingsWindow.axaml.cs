@@ -12,7 +12,7 @@ using Gta6ModManager.Core.Infrastructure;
 
 namespace Gta6ModManager.App;
 
-// Global, non-profile settings. Profile runner folders and VISE live in ProfileSetupView.
+// Global, non-runner settings. Runner runner folders and VISE live in RunnerSetupView.
 public partial class SettingsWindow : UserControl
 {
     private MainWindowViewModel _vm = null!;
@@ -71,7 +71,7 @@ public partial class SettingsWindow : UserControl
         foreach (var row in ColorRows)
         {
             var picker = new ColorPicker { Width = 76, Height = 32, IsAlphaEnabled = false, IsAlphaVisible = false, VerticalAlignment = VerticalAlignment.Center };
-            var hex = new TextBox { Width = 64, VerticalAlignment = VerticalAlignment.Center, Watermark = "#RRGGBB" };
+            var hex = new TextBox { Classes = { "input" }, Width = 64, VerticalAlignment = VerticalAlignment.Center, Watermark = "#RRGGBB" };
             var label = new TextBlock { Text = row.Label, FontSize = 11, Width = 92, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
             picker.ColorChanged += (_, e) =>
@@ -319,7 +319,7 @@ public partial class SettingsWindow : UserControl
         var note = result.SkippedInstallerMods > 0
             ? $" {result.SkippedInstallerMods} mod(s) installed by their own installer aren't included; run those installers again after restoring."
             : string.Empty;
-        ShowBackupStatus($"Saved {result.Profiles} runner(s) and {result.Mods} mod(s) to {Path.GetFileName(path)} ({AppCache.FormatSize(result.Bytes)}).{note}",
+        ShowBackupStatus($"Saved {result.Runners} runner(s) and {result.Mods} mod(s) to {Path.GetFileName(path)} ({AppCache.FormatSize(result.Bytes)}).{note}",
             result.SkippedInstallerMods > 0 ? "warning" : "success");
     }
 
@@ -348,7 +348,7 @@ public partial class SettingsWindow : UserControl
 
         var confirm = new ConfirmWindow(
             "Restore this backup?",
-            $"Made {summary.ExportedAt.LocalDateTime:g}: {summary.Profiles} runner(s) and {summary.Mods} mod(s). " +
+            $"Made {summary.ExportedAt.LocalDateTime:g}: {summary.Runners} runner(s) and {summary.Mods} mod(s). " +
             "They're added as new runners, so nothing you have now is changed or replaced. The backup's theme is applied too.",
             "Restore",
             "Cancel");
@@ -364,7 +364,7 @@ public partial class SettingsWindow : UserControl
             return;
         }
 
-        var text = $"Restored {string.Join(", ", result.Profiles)}: {result.Mods} mod(s), {result.Enabled} enabled.";
+        var text = $"Restored {string.Join(", ", result.Runners)}: {result.Mods} mod(s), {result.Enabled} enabled.";
         if (result.Problems.Count > 0)
             text += "\n" + string.Join("\n", result.Problems.Take(8)) +
                     (result.Problems.Count > 8 ? $"\n…and {result.Problems.Count - 8} more (see the log)." : string.Empty);

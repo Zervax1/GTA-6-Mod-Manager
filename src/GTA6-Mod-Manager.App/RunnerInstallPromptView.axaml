@@ -13,9 +13,15 @@
           <StackPanel Spacing="10">
             <TextBlock Classes="section" Text="INSTALL"/>
             <TextBlock x:Name="RepoText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+            <StackPanel x:Name="CustomRepoFields" Spacing="8" IsVisible="False">
+              <TextBlock Classes="section" Text="REPOSITORY URL" />
+              <TextBox x:Name="CustomRepoUrl" Classes="input" Watermark="https://github.com/owner/repo" />
+              <TextBlock Classes="section" Text="RUNNER EXECUTABLE NAME" />
+              <TextBox x:Name="CustomExeName" Classes="input" Watermark="runner.exe" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button x:Name="InstallButton" Classes="primary" Content="Install" MinWidth="140" Click="OnInstallClick" />
-              <Button x:Name="BrowseButton" Classes="secondary" Content="Browse for it manually" Click="OnBrowseClick" />
+              <Button x:Name="InstallButton" Classes="button primary" Content="Install" MinWidth="140" Click="OnInstallClick" />
+              <Button x:Name="BrowseButton" Classes="button secondary" Content="Browse for it manually" Click="OnBrowseClick" />
             </StackPanel>
             <TextBlock x:Name="StatusText" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
@@ -26,7 +32,7 @@
 
     <Border Grid.Row="1" Margin="0,14,0,0" Padding="0,12,0,0" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,1,0,0">
       <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-        <Button Classes="secondary" Content="Close" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCloseClick" />
+        <Button Classes="button secondary" Content="Close" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCloseClick" />
       </StackPanel>
     </Border>
   </Grid>

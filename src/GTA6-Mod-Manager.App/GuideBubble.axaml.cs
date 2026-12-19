@@ -3,7 +3,7 @@ using Avalonia.Media;
 
 namespace Gta6ModManager.App;
 
-// A setup-instructions bubble shown beside a form field in guided profile setup.
+// A setup-instructions bubble shown beside a form field in guided runner setup.
 // The current step is highlighted; finished steps fade and show a tick.
 public partial class GuideBubble : UserControl
 {

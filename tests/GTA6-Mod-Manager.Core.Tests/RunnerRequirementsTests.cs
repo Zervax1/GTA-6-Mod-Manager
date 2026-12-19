@@ -6,29 +6,29 @@ namespace Gta6ModManager.Core.Tests;
 
 public sealed class RunnerRequirementsTests
 {
-    private static ModProfile Profile(string? dir, string? exe) =>
+    private static ModRunner Runner(string? dir, string? exe) =>
         new() { Id = "a", Name = "A", RunnerDirectory = dir, RunnerExePath = exe };
 
     [Fact]
     public void A_complete_runner_has_no_missing_fields()
     {
-        var profile = Profile("/games/larp", "/games/larp/larp.exe");
+        var runnerEntry = Runner("/games/larp", "/games/larp/larp.exe");
 
-        Assert.Empty(RunnerRequirements.MissingFields(profile));
-        Assert.Null(RunnerRequirements.ErrorText(profile));
+        Assert.Empty(RunnerRequirements.MissingFields(runnerEntry));
+        Assert.Null(RunnerRequirements.ErrorText(runnerEntry));
     }
 
     [Fact]
     public void A_proton_runner_also_needs_a_proton_version_and_command()
     {
-        var profile = Profile("/games/larp", "/games/larp/larp.exe");
-        profile.Platform = RunnerPlatform.LinuxProton;
+        var runnerEntry = Runner("/games/larp", "/games/larp/larp.exe");
+        runnerEntry.Platform = RunnerPlatform.LinuxProton;
 
-        Assert.Equal("Missing: Proton version, Proton command", RunnerRequirements.ErrorText(profile));
+        Assert.Equal("Missing: Proton version, Proton command", RunnerRequirements.ErrorText(runnerEntry));
 
-        profile.ProtonPath = "/steam/proton";
-        profile.ProtonCommand = "umu-run larp.exe";
-        Assert.Null(RunnerRequirements.ErrorText(profile));
+        runnerEntry.ProtonPath = "/steam/proton";
+        runnerEntry.ProtonCommand = "umu-run larp.exe";
+        Assert.Null(RunnerRequirements.ErrorText(runnerEntry));
     }
 
     [Theory]
@@ -37,6 +37,6 @@ public sealed class RunnerRequirementsTests
     [InlineData("  ", "", "Missing: Runner directory, Path to runner exe")]
     public void Empty_required_fields_are_reported(string? dir, string? exe, string expected)
     {
-        Assert.Equal(expected, RunnerRequirements.ErrorText(Profile(dir, exe)));
+        Assert.Equal(expected, RunnerRequirements.ErrorText(Runner(dir, exe)));
     }
 }

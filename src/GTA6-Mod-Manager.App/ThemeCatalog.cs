@@ -214,7 +214,7 @@ public static class ThemeService
         Solid(r, "AccentForeground", theme.AccentForegroundColor is { } fg ? Color.Parse(fg) : light ? Colors.White : Color.Parse("#14060F"));
 
         // Launcher chrome: translucent top and status bars, and a hero banner that glows with the accent
-        // on the left and fades out to the right, holding the profile chips.
+        // on the left and fades out to the right, holding the runner chips.
         Solid(r, "TopBarBg", light ? WithAlpha(Colors.White, 0xF2) : WithAlpha(Blend(bg, Colors.Black, 0.35), 0xBF));
         Solid(r, "ChipBg", light ? WithAlpha(Colors.White, 0xCC) : WithAlpha(Blend(bg, Colors.Black, 0.2), 0x80));
         Solid(r, "ChipHoverBg", light ? Colors.White : WithAlpha(Blend(bg, surface, 0.6), 0xCC));

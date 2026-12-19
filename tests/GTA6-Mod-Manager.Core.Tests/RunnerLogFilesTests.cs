@@ -18,7 +18,7 @@ public sealed class RunnerLogFilesTests : IDisposable
         return path;
     }
 
-    private ModProfile Profile(string exe, string? gameFolder = null) => new()
+    private ModRunner Runner(string exe, string? gameFolder = null) => new()
     {
         Id = "a",
         Name = "Test",
@@ -34,10 +34,10 @@ public sealed class RunnerLogFilesTests : IDisposable
         var crashes = Make("larp", "data", "4D5307E6", "crashes.log");
         var session = Path.Combine(_root.FullName, "session");
 
-        var profile = Profile(exe);
-        Assert.True(RunnerLogFiles.IsLarp(profile));
+        var runnerEntry = Runner(exe);
+        Assert.True(RunnerLogFiles.IsLarp(runnerEntry));
 
-        var files = RunnerLogFiles.Find(profile, session, larpLogFile: true);
+        var files = RunnerLogFiles.Find(runnerEntry, session, larpLogFile: true);
         Assert.Contains(files, f => f.Label == "larp" && f.Path == Path.Combine(session, "larp.log") && f.CopyName is null);
         Assert.Contains(files, f => f.Label == "play.log" && f.Path == Path.Combine(_root.FullName, "larp", "logs", "play.log"));
         var crash = Assert.Single(files, f => f.Label == "crashes");
@@ -52,9 +52,9 @@ public sealed class RunnerLogFilesTests : IDisposable
         var exe = Make("game", "game.exe");
         Make("game", "vise_core.dll");
 
-        var files = RunnerLogFiles.Find(Profile(exe), Path.Combine(_root.FullName, "s"), larpLogFile: false);
+        var files = RunnerLogFiles.Find(Runner(exe), Path.Combine(_root.FullName, "s"), larpLogFile: false);
 
-        Assert.False(RunnerLogFiles.IsLarp(Profile(exe)));
+        Assert.False(RunnerLogFiles.IsLarp(Runner(exe)));
         Assert.Equal(["VISE", "VISE console", "VISE trace"], files.Select(f => f.Label));
         Assert.True(files[0].Fresh);
         Assert.False(files[1].Fresh);

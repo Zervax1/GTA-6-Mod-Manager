@@ -29,9 +29,9 @@ public static class RunnerLogFiles
     public const string LarpLogName = "larp.log";
 
     // larp.exe or its launcher is the exe, or sits beside it (or in its bin folder).
-    public static bool IsLarp(ModProfile profile)
+    public static bool IsLarp(ModRunner runnerEntry)
     {
-        if (profile.RunnerExePath is not { } exe)
+        if (runnerEntry.RunnerExePath is not { } exe)
             return false;
         if (System.IO.Path.GetFileName(exe).StartsWith("larp", StringComparison.OrdinalIgnoreCase))
             return true;
@@ -53,7 +53,7 @@ public static class RunnerLogFiles
     }
 
     // The files to follow, as they are right now (their length, for the ones that only grow).
-    public static List<SessionLogFile> Find(ModProfile profile, string sessionFolder, bool larpLogFile)
+    public static List<SessionLogFile> Find(ModRunner runnerEntry, string sessionFolder, bool larpLogFile)
     {
         var files = new List<SessionLogFile>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -71,7 +71,7 @@ public static class RunnerLogFiles
             Add("larp", System.IO.Path.Combine(sessionFolder, LarpLogName), fresh: true, copyName: null);
 
         // VISE runs from the game folder (where the mods go), or beside the exe.
-        var viseFolders = new[] { profile.RunnerDirectory, System.IO.Path.GetDirectoryName(profile.RunnerExePath ?? string.Empty) }
+        var viseFolders = new[] { runnerEntry.RunnerDirectory, System.IO.Path.GetDirectoryName(runnerEntry.RunnerExePath ?? string.Empty) }
             .Where(d => !string.IsNullOrWhiteSpace(d) && ModManager.HasViseCoreIn(d))
             .Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var dir in viseFolders)
@@ -81,9 +81,9 @@ public static class RunnerLogFiles
             Add("VISE trace", System.IO.Path.Combine(dir!, "vise_native_trace.log"), fresh: true, copyName: "vise_native_trace.log");
         }
 
-        if (IsLarp(profile))
+        if (IsLarp(runnerEntry))
         {
-            foreach (var root in LarpRoots(profile.RunnerExePath!))
+            foreach (var root in LarpRoots(runnerEntry.RunnerExePath!))
             {
                 var logs = System.IO.Path.Combine(root, "logs");
                 Add("play.log", System.IO.Path.Combine(logs, "play.log"), fresh: true, copyName: "play.log");

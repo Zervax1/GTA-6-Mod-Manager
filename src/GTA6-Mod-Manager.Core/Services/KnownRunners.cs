@@ -54,15 +54,15 @@ public static class KnownRunners
         return null;
     }
 
-    public static KnownRunner? Detect(ModProfile profile) => Detect(profile.RunnerDirectory);
+    public static KnownRunner? Detect(ModRunner runnerEntry) => Detect(runnerEntry.RunnerDirectory);
 
     // The arguments to add when Play starts this runner: only for the detected game exe started directly (not the
     // launcher, and not an exe or command the user set themselves).
-    public static IReadOnlyList<string>? LaunchArguments(ModProfile profile)
+    public static IReadOnlyList<string>? LaunchArguments(ModRunner runnerEntry)
     {
-        if (profile.UseLauncher || profile.RunnerExeCustom || Detect(profile) is not { DirectArguments: { } args } known)
+        if (runnerEntry.UseLauncher || runnerEntry.RunnerExeCustom || Detect(runnerEntry) is not { DirectArguments: { } args } known)
             return null;
-        return string.Equals(profile.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase) ? args : null;
+        return string.Equals(runnerEntry.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase) ? args : null;
     }
 
     private static KnownRunner ApplySpecialArgs(string id, KnownRunner known)

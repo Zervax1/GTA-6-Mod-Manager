@@ -56,7 +56,7 @@ public sealed class CollapsibleBox : ContentControl
         headerRow.Children.Add(title);
 
         var header = new Button
-        {
+        { Classes = { "button" },
             Content = headerRow,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),

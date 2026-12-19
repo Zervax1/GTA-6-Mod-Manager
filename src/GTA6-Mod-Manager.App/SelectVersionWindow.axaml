@@ -17,7 +17,7 @@
       <TextBlock x:Name="HeaderText" Text="Change version" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
       <TextBlock x:Name="SubtitleText" Classes="muted" FontSize="13" TextWrapping="Wrap"
                  Text="Pick the release to install. Its files replace this mod's current files."/>
-      <CheckBox x:Name="PrereleaseBox" Content="Show pre-releases" FontSize="12" IsCheckedChanged="OnPrereleaseChanged"/>
+      <CheckBox Classes="checkbox" x:Name="PrereleaseBox" Content="Show pre-releases" FontSize="12" IsCheckedChanged="OnPrereleaseChanged"/>
     </StackPanel>
 
     <ListBox x:Name="ReleasesList" Grid.Row="1" SelectionMode="Single" DoubleTapped="OnListDoubleTapped">
@@ -47,8 +47,8 @@
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,16,0,0">
       <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" VerticalAlignment="Center"
                  IsVisible="False" TextWrapping="Wrap"/>
-      <Button Grid.Column="1" Classes="secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
-      <Button Grid.Column="2" Classes="primary" Content="Choose files" MinWidth="130" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
+      <Button Grid.Column="1" Classes="button secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
+      <Button Grid.Column="2" Classes="button primary" Content="Choose files" MinWidth="130" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
     </Grid>
   </Grid>
 </Window>

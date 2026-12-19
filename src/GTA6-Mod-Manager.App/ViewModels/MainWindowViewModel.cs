@@ -50,7 +50,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _gitHubWarningShown;
 
     public ObservableCollection<ModItemViewModel> Mods { get; } = new();
-    public ObservableCollection<ProfileItemViewModel> Profiles { get; } = new();
+    public ObservableCollection<RunnerItemViewModel> Runners { get; } = new();
     public ObservableCollection<ThemeOptionViewModel> Themes { get; } = new();
     public BrowseViewModel Browse { get; }
 
@@ -64,10 +64,10 @@ public partial class MainWindowViewModel : ObservableObject
     private string _currentFolder = "Not configured";
 
     [ObservableProperty]
-    private string _activeProfileName = "Default";
+    private string _activeRunnerName = "Default";
 
     [ObservableProperty]
-    private string _activeProfileId = string.Empty;
+    private string _activeRunnerId = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowViseTabs))]
@@ -185,10 +185,10 @@ public partial class MainWindowViewModel : ObservableObject
     public string FolderForTab(ModLocation location) => _manager.TargetDirectoryDisplay(location);
     public string EnsureSelectedTargetDirectory() => _manager.GetTargetDirectory(SelectedLocation);
     public bool IsRunnerConfigured => _manager.IsRunnerConfigured;
-    public ModFileKind ActiveFileKind => _manager.ActiveProfile.FileKind;
+    public ModFileKind ActiveFileKind => _manager.ActiveRunner.FileKind;
 
-    public ProfileItemViewModel? ActiveProfile =>
-        Profiles.FirstOrDefault(p => string.Equals(p.Id, ActiveProfileId, StringComparison.OrdinalIgnoreCase));
+    public RunnerItemViewModel? ActiveRunner =>
+        Runners.FirstOrDefault(p => string.Equals(p.Id, ActiveRunnerId, StringComparison.OrdinalIgnoreCase));
 
     // Plugins/Scripts tabs show with VISE, or whenever something has been installed there.
     public bool ShowViseTabs => IsViseCoreInstalled || PluginsCount > 0 || ScriptsCount > 0;
@@ -200,13 +200,13 @@ public partial class MainWindowViewModel : ObservableObject
     public double RunnersOpacity => IsRunnersVisible ? 1 : 0;
 
     // The runner that is selected: the one every tab shows and works on. Changing it anywhere (the chips on My Mods, the box on
-    // Browse, a card on Runners) goes through SwitchProfileAsync, and Refresh() then updates every tab from ActiveProfileId.
+    // Browse, a card on Runners) goes through SwitchRunnerAsync, and Refresh() then updates every tab from ActiveRunnerId.
     // The saved path of the runner's exe, by runner id (each runner keeps its own).
-    public string GetRunnerExePath(string id) => _manager.GetProfile(id).RunnerExePath ?? string.Empty;
+    public string GetRunnerExePath(string id) => _manager.GetRunner(id).RunnerExePath ?? string.Empty;
 
 
-    public bool GetRunnerExeCustom(string id) => _manager.GetProfile(id).RunnerExeCustom;
-    public bool GetUseLauncher(string id) => _manager.GetProfile(id).UseLauncher;
+    public bool GetRunnerExeCustom(string id) => _manager.GetRunner(id).RunnerExeCustom;
+    public bool GetUseLauncher(string id) => _manager.GetRunner(id).UseLauncher;
 
     // Known runners: start their launcher, or the game exe. The exe (and a Proton command still written for the old exe)
     // follows unless the user set their own.
@@ -221,13 +221,14 @@ public partial class MainWindowViewModel : ObservableObject
     public async Task SetRunnerExePathAsync(string id, string? path)
     {
         _manager.SetRunnerExePath(id, path);
+        RememberCustomRunnerDefinition(id);
         await _manager.SaveAsync();
         SyncRunnerCards();
         NotifyActiveRunnerErrors();
     }
 
     // What the selected runner is missing (shown as a red exclamation by its name on My Mods and on its card).
-    public string? ActiveRunnerErrorText => RunnerRequirements.ErrorText(_manager.ActiveProfile);
+    public string? ActiveRunnerErrorText => RunnerRequirements.ErrorText(_manager.ActiveRunner);
     public bool ActiveRunnerHasErrors => ActiveRunnerErrorText is not null;
 
     private void NotifyActiveRunnerErrors()
@@ -242,15 +243,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     // Why the selected runner can't be played (a required setting missing, the exe gone...), or null. The Play button is
     // then greyed out with a red exclamation beside it that says why. A running game can always be stopped.
-    public string? PlayProblem => IsGameRunning ? null : RunnerLauncher.Problem(_manager.ActiveProfile);
+    public string? PlayProblem => IsGameRunning ? null : RunnerLauncher.Problem(_manager.ActiveRunner);
     public bool HasPlayProblem => PlayProblem is not null;
     public bool CanPressPlay => !IsStoppingGame && !HasPlayProblem;
 
     // The Play button: starts the selected runner (its exe on Windows, its Proton command on Linux). When the runner can't
     // be started the button stays clickable and says why, in its tooltip and in the status bar.
     public string PlayTip => IsGameRunning
-        ? $"Stop {_manager.ActiveProfile.Name}"
-        : RunnerLauncher.Problem(_manager.ActiveProfile) ?? $"Play {_manager.ActiveProfile.Name}";
+        ? $"Stop {_manager.ActiveRunner.Name}"
+        : RunnerLauncher.Problem(_manager.ActiveRunner) ?? $"Play {_manager.ActiveRunner.Name}";
 
     public string PlayLabel => IsGameRunning ? "STOP" : "PLAY";
 
@@ -301,9 +302,9 @@ public partial class MainWindowViewModel : ObservableObject
         _checkingGame = true;
         try
         {
-            var profile = _manager.ActiveProfile;
-            var running = await Task.Run(() => RunnerProcesses.IsRunning(profile));
-            if (ReferenceEquals(profile, _manager.ActiveProfile) && !IsStoppingGame)
+            var runnerEntry = _manager.ActiveRunner;
+            var running = await Task.Run(() => RunnerProcesses.IsRunning(runnerEntry));
+            if (ReferenceEquals(runnerEntry, _manager.ActiveRunner) && !IsStoppingGame)
                 IsGameRunning = running;
             NotifyActiveRunnerErrors();
         }
@@ -317,7 +318,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    partial void OnActiveProfileIdChanged(string value)
+    partial void OnActiveRunnerIdChanged(string value)
     {
         IsGameRunning = false;
         NotifyActiveRunnerErrors();
@@ -327,17 +328,17 @@ public partial class MainWindowViewModel : ObservableObject
     // Asks the selected runner's game to close, and kills it if it hasn't after a few seconds.
     public async Task StopGameAsync()
     {
-        var profile = _manager.ActiveProfile;
+        var runnerEntry = _manager.ActiveRunner;
         IsStoppingGame = true;
-        SetStatus($"Stopping {profile.Name}.", "info", toast: false);
+        SetStatus($"Stopping {runnerEntry.Name}.", "info", toast: false);
         try
         {
-            var killed = await RunnerProcesses.StopAsync(profile);
-            SetStatus(killed > 0 ? $"{profile.Name} didn't close by itself, so it was ended." : $"{profile.Name} closed.", killed > 0 ? "warning" : "success");
+            var killed = await RunnerProcesses.StopAsync(runnerEntry);
+            SetStatus(killed > 0 ? $"{runnerEntry.Name} didn't close by itself, so it was ended." : $"{runnerEntry.Name} closed.", killed > 0 ? "warning" : "success");
         }
         catch (Exception ex)
         {
-            SetStatus($"Could not stop {profile.Name}: {ex.Message}", "error");
+            SetStatus($"Could not stop {runnerEntry.Name}: {ex.Message}", "error");
         }
         finally
         {
@@ -349,16 +350,16 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void Play()
     {
-        var profile = _manager.ActiveProfile;
+        var runnerEntry = _manager.ActiveRunner;
         try
         {
-            RunnerSessions.Start(profile);
+            RunnerSessions.Start(runnerEntry);
             IsGameRunning = true;
-            SetStatus($"Starting {profile.Name}. Its output is on the Logs tab.", "success");
+            SetStatus($"Starting {runnerEntry.Name}. Its output is on the Logs tab.", "success");
         }
         catch (Exception ex)
         {
-            SetStatus($"Could not start {profile.Name}: {ex.Message}", "error");
+            SetStatus($"Could not start {runnerEntry.Name}: {ex.Message}", "error");
         }
     }
 
@@ -368,7 +369,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly AddRunnerCardItem _addRunnerCard = new();
 
     // Set when a runner was just created, so its card plays the pop-in animation once.
-    public string? LastCreatedProfileId { get; set; }
+    public string? LastCreatedRunnerId { get; set; }
 
     public void RefreshRunnerCardsPublic() => SyncRunnerCards();
 
@@ -382,39 +383,27 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void SyncRunnerCards()
     {
-        var wanted = _manager.Config.Profiles
-            .Select(p => new ProfileItemViewModel(p.Id, p.Name, p.RunnerDirectory, p.Platform, p.FileKind,
-                string.Equals(p.Id, _manager.ActiveProfile.Id, StringComparison.OrdinalIgnoreCase), p.IsCustom,
-                RunnerRequirements.ErrorText(p),
-                isInstalled: true,
-                definition: KnownRunners.Detect(p)?.Definition))
-            .ToList();
-
-        // Show authoritative runners that aren't set up on this machine as installable cards.
-        var installedDefIds = new HashSet<string>(wanted
-            .Select(w => KnownRunners.Detect(_manager.Config.Profiles.First(p => p.Id == w.Id))?.Id)
-            .Where(id => !string.IsNullOrWhiteSpace(id))!, StringComparer.OrdinalIgnoreCase);
-        // Also treat a profile whose name/id matches a definition as installed (e.g. created but not detected yet).
-        foreach (var p in _manager.Config.Profiles)
+        // Give legacy/local installations their own persisted catalog identity.
+        foreach (var runner in _manager.Config.Runners.Where(r => string.IsNullOrWhiteSpace(r.CatalogId)))
+            RememberCustomRunnerDefinition(runner.Id);
+        var definitions = RunnerCatalog.LoadAll();
+        var wanted = new List<RunnerItemViewModel>();
+        foreach (var definition in definitions)
         {
-            var def = RunnerCatalog.FindById(p.Id) ?? RunnerCatalog.LoadAll().FirstOrDefault(d => string.Equals(d.Name, p.Name, StringComparison.OrdinalIgnoreCase));
-            if (def is not null) installedDefIds.Add(def.Id);
-            // Also mark by detected runner id.
-            var detected = KnownRunners.Detect(p);
-            if (detected is not null) installedDefIds.Add(detected.Id);
-        }
-
-        foreach (var def in RunnerCatalog.LoadAll())
-        {
-            if (installedDefIds.Contains(def.Id))
-                continue;
-            // Use a stable synthetic id so the card can be identified.
-            wanted.Add(new ProfileItemViewModel("catalog:" + def.Id, def.Name, null, RunnerPlatform.Windows, ModFileKind.Windows,
-                isActive: false, isCustom: false, errorText: null, isInstalled: false, definition: def));
+            var runnerEntry = _manager.Config.Runners.FirstOrDefault(r =>
+                string.Equals(r.CatalogId, definition.Id, StringComparison.OrdinalIgnoreCase));
+            wanted.Add(runnerEntry is null
+                ? new RunnerItemViewModel("catalog:" + definition.Id, definition.Name, null,
+                    RunnerPlatform.Windows, ModFileKind.Windows, isActive: false,
+                    isCustom: false, errorText: null, isInstalled: false, definition: definition)
+                : new RunnerItemViewModel(runnerEntry.Id, definition.Name, runnerEntry.RunnerDirectory,
+                    runnerEntry.Platform, runnerEntry.FileKind,
+                    string.Equals(runnerEntry.Id, _manager.ActiveRunner.Id, StringComparison.OrdinalIgnoreCase),
+                    runnerEntry.IsCustom, RunnerRequirements.ErrorText(runnerEntry), isInstalled: true, definition: definition));
         }
 
         for (var i = RunnerCards.Count - 1; i >= 0; i--)
-            if (RunnerCards[i] is ProfileItemViewModel card && wanted.All(w => w.Id != card.Id))
+            if (RunnerCards[i] is RunnerItemViewModel card && wanted.All(w => w.Id != card.Id))
                 RunnerCards.RemoveAt(i);
 
         if (!RunnerCards.Contains(_addRunnerCard))
@@ -425,16 +414,14 @@ public partial class MainWindowViewModel : ObservableObject
             var w = wanted[i];
             var at = -1;
             for (var k = 0; k < RunnerCards.Count; k++)
-                if (RunnerCards[k] is ProfileItemViewModel c && c.Id == w.Id) { at = k; break; }
+                if (RunnerCards[k] is RunnerItemViewModel c && c.Id == w.Id) { at = k; break; }
 
             if (at < 0)
                 RunnerCards.Insert(i, w);
-            else if (((ProfileItemViewModel)RunnerCards[at]).Name != w.Name)
-                RunnerCards[at] = w;
             else
             {
-                ((ProfileItemViewModel)RunnerCards[at]).IsActive = w.IsActive;
-                ((ProfileItemViewModel)RunnerCards[at]).ErrorText = w.ErrorText;
+                // Replace the snapshot so JSON edits also refresh repository and installation metadata.
+                RunnerCards[at] = w;
                 if (at != i)
                     RunnerCards.Move(at, i);
             }
@@ -443,11 +430,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     public (string? ProtonPath, string? Command, string? Environment) GetProton(string id)
     {
-        var p = _manager.Config.Profiles.First(x => x.Id == id);
+        var p = _manager.Config.Runners.First(x => x.Id == id);
         return (p.ProtonPath, p.ProtonCommand, p.ProtonEnvironment);
     }
 
-    public bool GetProtonDebugLog(string id) => _manager.GetProfile(id).ProtonDebugLog;
+    public bool GetProtonDebugLog(string id) => _manager.GetRunner(id).ProtonDebugLog;
 
     public async Task SetProtonDebugLogAsync(string id, bool on)
     {
@@ -503,7 +490,7 @@ public partial class MainWindowViewModel : ObservableObject
         RunCacheAutoClear(); // after the load: the age comes from the saved settings
 
         // Configs from before the setup chat existed: anyone with a runner folder is already set up.
-        if (!_manager.Config.SetupCompleted && _manager.ListProfiles().Any(p => !string.IsNullOrWhiteSpace(p.RunnerDirectory)))
+        if (!_manager.Config.SetupCompleted && _manager.ListRunners().Any(p => !string.IsNullOrWhiteSpace(p.RunnerDirectory)))
         {
             _manager.Config.SetupCompleted = true;
             await _manager.SaveAsync();
@@ -815,7 +802,7 @@ public partial class MainWindowViewModel : ObservableObject
         GitHubLimitWarning?.Invoke(callsInLastHour);
     }
 
-    public async Task<bool> CreateProfileAsync(
+    public async Task<bool> CreateRunnerAsync(
         string name,
         RunnerPlatform platform,
         ModFileKind fileKind,
@@ -823,28 +810,28 @@ public partial class MainWindowViewModel : ObservableObject
     {
         try
         {
-            var profile = _manager.CreateProfile(name, platform, fileKind);
+            var runnerEntry = _manager.CreateRunner(name, platform, fileKind);
             int adopted;
             try
             {
-                adopted = _manager.SetRunnerDirectory(runnerDirectory, profile.Id);
+                adopted = _manager.SetRunnerDirectory(runnerDirectory, runnerEntry.Id);
             }
             catch
             {
-                // Don't leave a half-created profile behind if the runner folder is unusable.
-                _manager.DeleteProfile(profile.Id);
+                // Don't leave a half-created runner behind if the runner folder is unusable.
+                _manager.DeleteRunner(runnerEntry.Id);
                 throw;
             }
 
             SelectedLocation = ModLocation.Mods;
-            LastCreatedProfileId = profile.Id;
+            LastCreatedRunnerId = runnerEntry.Id;
             Refresh();   // the card appears (and the slide starts) before the config is written to disk
+            RememberCustomRunnerDefinition(runnerEntry.Id);
             await _manager.SaveAsync();
-            RememberCustomRunnerDefinition(profile.Id);
             RefreshRunnerCardsPublic();
             SetStatus(adopted > 0
-                ? $"Created runner '{profile.Name}' and tracked {adopted} existing mod(s)."
-                : $"Created runner '{profile.Name}' ({ProfilePlatformLabel(profile.Platform)}).", "success");
+                ? $"Created runner '{runnerEntry.Name}' and tracked {adopted} existing mod(s)."
+                : $"Created runner '{runnerEntry.Name}' ({RunnerPlatformLabel(runnerEntry.Platform)}).", "success");
             return true;
         }
         catch (Exception ex)
@@ -855,15 +842,16 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // Only the name: the runner's platform and game folder stay as saved.
-    public async Task<bool> RenameProfileAsync(string id, string name)
+    public async Task<bool> RenameRunnerAsync(string id, string name)
     {
         try
         {
-            var profile = _manager.GetProfile(id);
-            _manager.UpdateProfile(id, name, profile.Platform, profile.FileKind);
+            var runnerEntry = _manager.GetRunner(id);
+            _manager.UpdateRunner(id, name, runnerEntry.Platform, runnerEntry.FileKind);
+            RememberCustomRunnerDefinition(id);
             await _manager.SaveAsync();
             Refresh();
-            SetStatus($"Renamed the runner to '{profile.Name}'.", "success");
+            SetStatus($"Renamed the runner to '{runnerEntry.Name}'.", "success");
             return true;
         }
         catch (Exception ex)
@@ -873,7 +861,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public async Task<bool> UpdateProfileAsync(
+    public async Task<bool> UpdateRunnerAsync(
         string id,
         string name,
         RunnerPlatform platform,
@@ -882,17 +870,17 @@ public partial class MainWindowViewModel : ObservableObject
     {
         try
         {
-            var profile = _manager.UpdateProfile(id, name, platform, fileKind);
+            var runnerEntry = _manager.UpdateRunner(id, name, platform, fileKind);
             var adopted = 0;
-            if (!string.Equals(profile.RunnerDirectory, Path.GetFullPath(runnerDirectory), StringComparison.Ordinal))
+            if (!string.Equals(runnerEntry.RunnerDirectory, Path.GetFullPath(runnerDirectory), StringComparison.Ordinal))
                 adopted = _manager.SetRunnerDirectory(runnerDirectory, id);
 
-            await _manager.SaveAsync();
             RememberCustomRunnerDefinition(id);
+            await _manager.SaveAsync();
             Refresh();
             SetStatus(adopted > 0
-                ? $"Updated runner '{profile.Name}' and tracked {adopted} existing mod(s)."
-                : $"Updated runner '{profile.Name}'.", "success");
+                ? $"Updated runner '{runnerEntry.Name}' and tracked {adopted} existing mod(s)."
+                : $"Updated runner '{runnerEntry.Name}'.", "success");
             return true;
         }
         catch (Exception ex)
@@ -904,57 +892,53 @@ public partial class MainWindowViewModel : ObservableObject
 
     // Persist a manually-added/edited runner into the custom runners definition file so it can be
     // recognized/reinstalled later. Skips authoritative catalog runners.
-    private void RememberCustomRunnerDefinition(string profileId)
+    private void RememberCustomRunnerDefinition(string runnerId)
     {
         try
         {
-            var profile = _manager.Config.Profiles.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
-            if (profile is null)
+            var runnerEntry = _manager.Config.Runners.FirstOrDefault(p => string.Equals(p.Id, runnerId, StringComparison.OrdinalIgnoreCase));
+            if (runnerEntry is null)
                 return;
 
-            // If this profile matches an authoritative definition, don't duplicate it into custom runners.
-            var detected = KnownRunners.Detect(profile);
-            var authoritative = RunnerCatalog.LoadAuthoritative();
-            if (detected is not null && authoritative.Any(d => string.Equals(d.Id, detected.Id, StringComparison.OrdinalIgnoreCase)))
-                return;
-            if (authoritative.Any(d => string.Equals(d.Id, profile.Id, StringComparison.OrdinalIgnoreCase)))
-                return;
+            // Only an explicit identity ties an installation to an authoritative card.
+            // Executable detection is for launch settings, not card ownership.
+            if (runnerEntry.CatalogId is { } catalogId && RunnerCatalog.FindById(catalogId) is { } linked)
+            {
+                if (linked.IsAuthoritative) return;
+            }
 
             // Need at least an exe name to make a usable definition.
-            var exePath = profile.RunnerExePath;
+            var exePath = runnerEntry.RunnerExePath;
             if (string.IsNullOrWhiteSpace(exePath))
             {
                 // Try to detect from folder (may fill nothing for unknown runners).
-                var det = KnownRunners.Detect(profile.RunnerDirectory);
+                var det = KnownRunners.Detect(runnerEntry.RunnerDirectory);
                 exePath = det?.GameExe;
             }
-            if (string.IsNullOrWhiteSpace(exePath))
-                return;
-
-            var gameExe = Path.GetFileName(exePath);
-            if (string.IsNullOrWhiteSpace(gameExe))
-                return;
+            var gameExe = Path.GetFileName(exePath) ?? string.Empty;
 
             string? launcherExe = null;
             // If detected, carry launcher name.
-            var det2 = KnownRunners.Detect(profile.RunnerDirectory);
+            var det2 = KnownRunners.Detect(runnerEntry.RunnerDirectory);
             if (det2?.LauncherExe is { } le)
                 launcherExe = Path.GetFileName(le);
 
+            var existing = RunnerCatalog.FindById(runnerEntry.CatalogId ?? "custom-" + runnerEntry.Id);
             var def = new RunnerDefinition
             {
-                Id = "custom-" + profile.Id,
-                Name = profile.Name,
+                Id = runnerEntry.CatalogId ?? "custom-" + runnerEntry.Id,
+                Name = runnerEntry.Name,
                 GameExe = gameExe,
                 LauncherExe = string.IsNullOrWhiteSpace(launcherExe) ? null : launcherExe,
-                RepoHost = null,
-                RepoOwner = null,
-                RepoName = null,
+                RepoHost = existing?.RepoHost,
+                RepoOwner = existing?.RepoOwner,
+                RepoName = existing?.RepoName,
                 IsAuthoritative = false
             };
 
             RunnerCatalog.AddCustom(def);
-            Log.Info($"Saved custom runner definition for '{profile.Name}' ({def.Id}).");
+            runnerEntry.CatalogId = def.Id;
+            Log.Info($"Saved custom runner definition for '{runnerEntry.Name}' ({def.Id}).");
         }
         catch (Exception ex)
         {
@@ -962,7 +946,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // Installs VISE into the active profile's runner.
+    // Installs VISE into the active runner's runner.
     public async Task<bool> InstallViseCoreAsync()
     {
         if (!IsRunnerConfigured)
@@ -971,7 +955,7 @@ public partial class MainWindowViewModel : ObservableObject
             return false;
         }
 
-        return await RunViseAsync(ViseAction.Install, _manager.ActiveProfile.Platform, _manager.ActiveProfile.RunnerDirectory!);
+        return await RunViseAsync(ViseAction.Install, _manager.ActiveRunner.Platform, _manager.ActiveRunner.RunnerDirectory!);
     }
 
     // Runs the VISE script hidden and waits for it, then rescans plugins/scripts and refreshes the tabs.
@@ -1015,7 +999,7 @@ public partial class MainWindowViewModel : ObservableObject
         GitHubReleaseParser.TryParseRepository(url ?? string.Empty, out var host, out var owner, out var repo, out _) &&
         RepoHosts.IsGitHub(host) && ViseInstaller.IsViseRepository(owner, repo);
 
-    private static string ProfilePlatformLabel(RunnerPlatform platform) => platform switch
+    private static string RunnerPlatformLabel(RunnerPlatform platform) => platform switch
     {
         RunnerPlatform.LinuxProton => "Linux (Proton)",
         _ => "Windows"
@@ -1029,7 +1013,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             SetStatus("Creating backup…", "info");
             var result = await Task.Run(() => new BackupService(_manager).Export(path));
-            SetStatus($"Backed up {result.Profiles} runner(s) and {result.Mods} mod(s) ({AppCache.FormatSize(result.Bytes)}).", "success");
+            SetStatus($"Backed up {result.Runners} runner(s) and {result.Mods} mod(s) ({AppCache.FormatSize(result.Bytes)}).", "success");
             return result;
         }
         catch (Exception ex)
@@ -1057,8 +1041,8 @@ public partial class MainWindowViewModel : ObservableObject
             ThemeService.Apply(Theme);
             RefreshThemeSelection();
             SetStatus(result.Problems.Count == 0
-                ? $"Restored {result.Profiles.Count} runner(s) and {result.Mods} mod(s)."
-                : $"Restored {result.Profiles.Count} runner(s) and {result.Mods} mod(s), with {result.Problems.Count} problem(s).",
+                ? $"Restored {result.Runners.Count} runner(s) and {result.Mods} mod(s)."
+                : $"Restored {result.Runners.Count} runner(s) and {result.Mods} mod(s), with {result.Problems.Count} problem(s).",
                 result.Problems.Count == 0 ? "success" : "warning");
             return result;
         }
@@ -1073,17 +1057,17 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public async Task SwitchProfileAsync(string id)
+    public async Task SwitchRunnerAsync(string id)
     {
         try
         {
-            _manager.SwitchProfile(id);
+            _manager.SwitchRunner(id);
             if (SafeScan() > 0) { /* saved below */ }
             await _manager.SaveAsync();
             SelectedLocation = ModLocation.Mods;
             _expandedModIds.Clear();
             Refresh();
-            SetStatus($"Switched to runner '{_manager.ActiveProfile.Name}'.", "info");
+            SetStatus($"Switched to runner '{_manager.ActiveRunner.Name}'.", "info");
         }
         catch (Exception ex)
         {
@@ -1097,18 +1081,31 @@ public partial class MainWindowViewModel : ObservableObject
     // When Save was last pressed on a runner form (Stopwatch timestamp); the new card's pop-in is timed from it.
     public long SaveStartedAt { get; set; } = System.Diagnostics.Stopwatch.GetTimestamp();
 
-    public async Task<bool> DeleteProfileAsync(string id)
+    public async Task<bool> DeleteRunnerAsync(string id, bool deleteFiles = false)
     {
         try
         {
-            var target = _manager.GetProfile(id);
-            if (!target.IsCustom)
-                throw new InvalidOperationException($"'{target.Name}' can't be deleted. Only runners you added yourself can be.");
-
+            var target = _manager.GetRunner(id);
+            var definition = RunnerCards.OfType<RunnerItemViewModel>().FirstOrDefault(c => c.Id == id)?.Definition;
+            if (RunnerProcesses.IsRunning(target))
+                throw new InvalidOperationException("Stop the runner before removing it.");
+            if (deleteFiles && target.RunnerDirectory is { } folder && Directory.Exists(folder))
+            {
+                var full = Path.GetFullPath(folder);
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (full == Path.GetPathRoot(full) || full.TrimEnd(Path.DirectorySeparatorChar) == home.TrimEnd(Path.DirectorySeparatorChar)
+                    || _manager.Config.Runners.Any(r => r.Id != id && r.RunnerDirectory is { } other &&
+                        (Path.GetFullPath(other) == full || Path.GetFullPath(other).StartsWith(full + Path.DirectorySeparatorChar, StringComparison.Ordinal))))
+                    throw new InvalidOperationException("This folder is shared or is a protected root. Remove tracking instead.");
+                Directory.Delete(full, recursive: true);
+            }
+            if (definition is { IsAuthoritative: false })
+                RunnerCatalog.RemoveCustom(definition.Id);
+            RunnerCatalog.RemoveCustom("custom-" + id);
             var name = target.Name;
-            if (RunnerRemoving is { } removing)
+            if (definition?.IsAuthoritative != true && RunnerRemoving is { } removing)
                 await removing(id);   // the card plays its pop before it goes
-            _manager.DeleteProfile(id);
+            _manager.DeleteRunner(id);
             Refresh();   // the cards slide over while the config is written
             await _manager.SaveAsync();
             SetStatus($"Deleted runner '{name}'.", "success");
@@ -1761,7 +1758,7 @@ public partial class MainWindowViewModel : ObservableObject
         await _manager.SaveAsync();
     }
 
-    // GitHub-linked mods in this profile, and how many distinct repositories they come from.
+    // GitHub-linked mods in this runner, and how many distinct repositories they come from.
     // Mods sharing a repository share one API call.
     public int CountReposToCheck() =>
         _manager.ListMods().Where(m => m.HasGitHubLink && !m.VersionPinned).Select(RepoKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
@@ -2048,7 +2045,7 @@ public partial class MainWindowViewModel : ObservableObject
                 File.Copy(downloadedPath, Path.Combine(destinationDir, name), overwrite: true);
             }
 
-            // Register as a profile pointing at the destination.
+            // Register as a runner pointing at the destination.
             var ok = await RegisterInstalledRunnerAsync(def, destinationDir);
             if (ok)
                 SetStatus($"{def.Name} {release.Tag} installed.", "success");
@@ -2077,12 +2074,12 @@ public partial class MainWindowViewModel : ObservableObject
                 return false;
             }
 
-            // If a profile for this runner def already exists, just point it at the folder.
-            var existing = _manager.Config.Profiles.FirstOrDefault(p =>
-                string.Equals(p.Name, def.Name, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(p.Id, def.Id, StringComparison.OrdinalIgnoreCase));
+            // If a runner for this runner def already exists, just point it at the folder.
+            var existing = _manager.Config.Runners.FirstOrDefault(p =>
+                string.Equals(p.CatalogId, def.Id, StringComparison.OrdinalIgnoreCase));
             if (existing is not null)
             {
+                existing.CatalogId = def.Id;
                 _manager.SetRunnerDirectory(full, existing.Id);
                 await _manager.SaveAsync();
                 Refresh();
@@ -2090,11 +2087,12 @@ public partial class MainWindowViewModel : ObservableObject
                 return true;
             }
 
-            // Create a new profile with the def's name, then set its directory.
-            var profile = _manager.CreateProfile(def.Name, RunnerPlatform.Windows, ModFileKind.Windows);
-            _manager.SetRunnerDirectory(full, profile.Id);
+            // Create a new runner with the def's name, then set its directory.
+            var runnerEntry = _manager.CreateRunner(def.Name, RunnerPlatform.Windows, ModFileKind.Windows);
+            runnerEntry.CatalogId = def.Id;
+            _manager.SetRunnerDirectory(full, runnerEntry.Id);
             // Mark as not-custom so it reads as a "known" runner; but IsCustom is used for delete permission.
-            // Keep IsCustom=false? Actually new profiles default to IsCustom=true in CreateProfile; leave it.
+            // Keep IsCustom=false? Actually new runners default to IsCustom=true in CreateRunner; leave it.
             await _manager.SaveAsync();
             Refresh();
             return true;
@@ -2109,13 +2107,7 @@ public partial class MainWindowViewModel : ObservableObject
     private static GitHubReleaseAsset? PickRunnerAsset(IReadOnlyList<GitHubReleaseAsset> assets)
     {
         // Prefer an archive for this OS. On Linux prefer linux, on Windows prefer win; fall back to any archive.
-        bool IsArchiveName(string name)
-        {
-            var n = name.ToLowerInvariant();
-            return n.EndsWith(".zip") || n.EndsWith(".tar.gz") || n.EndsWith(".tgz") || n.EndsWith(".7z") || n.EndsWith(".rar");
-        }
-
-        var archives = assets.Where(a => IsArchiveName(a.Name)).ToList();
+        var archives = assets.Where(a => IsArchive(a.Name)).ToList();
         if (archives.Count == 0)
             return assets.Count == 1 ? assets[0] : null;
 
@@ -2235,11 +2227,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void Refresh()
     {
-        var profile = _manager.ActiveProfile;
-        RunnerDirectory = string.IsNullOrWhiteSpace(profile.RunnerDirectory) ? "Not configured" : profile.RunnerDirectory;
+        var runnerEntry = _manager.ActiveRunner;
+        RunnerDirectory = string.IsNullOrWhiteSpace(runnerEntry.RunnerDirectory) ? "Not configured" : runnerEntry.RunnerDirectory;
         InstallDirectory = _manager.InstallDirectoryDisplay;
-        ActiveProfileId = profile.Id;
-        ActiveProfileName = profile.Name;
+        ActiveRunnerId = runnerEntry.Id;
+        ActiveRunnerName = runnerEntry.Name;
         IsViseCoreInstalled = _manager.HasViseCore;
         Theme = ThemeCatalog.Normalize(_manager.Config.Theme);
         CloseToTray = _manager.Config.CloseToTray;
@@ -2258,20 +2250,20 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsRunnerConfigured));
         OnPropertyChanged(nameof(ActiveFileKind));
 
-        Profiles.Clear();
-        foreach (var p in _manager.ListProfiles())
+        Runners.Clear();
+        foreach (var p in _manager.ListRunners())
         {
-            Profiles.Add(new ProfileItemViewModel(
+            Runners.Add(new RunnerItemViewModel(
                 p.Id,
                 p.Name,
                 p.RunnerDirectory,
                 p.Platform,
                 p.FileKind,
-                string.Equals(p.Id, profile.Id, StringComparison.OrdinalIgnoreCase),
+                string.Equals(p.Id, runnerEntry.Id, StringComparison.OrdinalIgnoreCase),
                 p.IsCustom,
                 RunnerRequirements.ErrorText(p)));
         }
-        OnPropertyChanged(nameof(ActiveProfile));
+        OnPropertyChanged(nameof(ActiveRunner));
         NotifyActiveRunnerErrors();
         SyncRunnerCards();
 

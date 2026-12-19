@@ -3,19 +3,19 @@ using Gta6ModManager.App.ViewModels;
 
 namespace Gta6ModManager.App;
 
-// The Add Runner dialogue (and first-start setup): a window around ProfileSetupView.
-public partial class ProfileSetupWindow : Window
+// The Add Runner dialogue (and first-start setup): a window around RunnerSetupView.
+public partial class RunnerSetupWindow : Window
 {
-    private readonly ProfileSetupView _view;
+    private readonly RunnerSetupView _view;
 
-    public ProfileSetupWindow() : this(new MainWindowViewModel())
+    public RunnerSetupWindow() : this(new MainWindowViewModel())
     {
     }
 
-    public ProfileSetupWindow(MainWindowViewModel vm, ProfileItemViewModel? existing = null, bool guided = false)
+    public RunnerSetupWindow(MainWindowViewModel vm, RunnerItemViewModel? existing = null, bool guided = false)
     {
         InitializeComponent();
-        _view = new ProfileSetupView(vm, existing, guided);
+        _view = new RunnerSetupView(vm, existing, guided);
         if (_view.SuggestedTitle is { } title)
             Title = title;
         _view.Completed += saved => Close(saved);

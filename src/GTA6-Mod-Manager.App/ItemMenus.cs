@@ -50,29 +50,29 @@ public partial class MainWindow
     private void OnRunnerMenu(object? sender, ContextRequestedEventArgs e)
     {
         if (sender is not Control target) return;
-        var profile = target.DataContext as ProfileItemViewModel ?? _vm.ActiveProfile;
-        if (profile == null) return;
+        var runnerEntry = target.DataContext as RunnerItemViewModel ?? _vm.ActiveRunner;
+        if (runnerEntry == null) return;
         var menu = new ActionMenu(target);
-        if (!profile.IsActive)
-            menu.Add("Select runner", async () => await SelectRunnerAsync(profile.Id), "IconArrowUp", !_vm.IsBusy);
-        menu.Add("Runner settings…", () => OpenRunner(profile, false), "IconCog");
-        menu.Add("Rename runner…", () => OpenRunner(profile, true), "IconPencil");
-        menu.Folder("Open runner folder", profile.RunnerDirectory);
-        menu.Copy("Copy runner path", profile.RunnerDirectory);
-        if (profile.IsCustom)
+        if (!runnerEntry.IsActive)
+            menu.Add("Select runner", async () => await SelectRunnerAsync(runnerEntry.Id), "IconArrowUp", !_vm.IsBusy);
+        menu.Add("Runner settings…", () => OpenRunner(runnerEntry, false), "IconCog");
+        menu.Add("Rename runner…", () => OpenRunner(runnerEntry, true), "IconPencil");
+        menu.Folder("Open runner folder", runnerEntry.RunnerDirectory);
+        menu.Copy("Copy runner path", runnerEntry.RunnerDirectory);
+        if (runnerEntry.IsCustom)
         {
             menu.Separator();
-            menu.Add("Delete runner…", async () => await DeleteRunnerAsync(profile), "IconDelete", !_vm.IsBusy, true);
+            menu.Add("Delete runner…", async () => await DeleteRunnerAsync(runnerEntry), "IconDelete", !_vm.IsBusy, true);
         }
         menu.Show(e);
     }
 
-    private void OpenRunner(ProfileItemViewModel profile, bool rename)
+    private void OpenRunner(RunnerItemViewModel runnerEntry, bool rename)
     {
         _vm.ShowRunners();
-        if (!RunnerOptionsPanel.IsVisible || _panelRunnerId != profile.Id)
-            ShowRunnerForm(new ProfileSetupView(_vm, profile), profile.Id);
-        if (rename && RunnerSettingsHost.Content is ProfileSetupView form)
+        if (!RunnerOptionsPanel.IsVisible || _panelRunnerId != runnerEntry.Id)
+            ShowRunnerForm(new RunnerSetupView(_vm, runnerEntry), runnerEntry.Id);
+        if (rename && RunnerSettingsHost.Content is RunnerSetupView form)
             Avalonia.Threading.Dispatcher.UIThread.Post(form.StartRename, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 

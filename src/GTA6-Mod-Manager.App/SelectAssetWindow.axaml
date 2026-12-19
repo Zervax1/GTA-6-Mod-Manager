@@ -42,8 +42,8 @@
     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,16,0,0">
       <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorText}" FontSize="12" VerticalAlignment="Center"
                  IsVisible="False" MaxWidth="300" TextWrapping="Wrap"/>
-      <Button Classes="secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
-      <Button Classes="primary" Content="Download" MinWidth="130" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
+      <Button Classes="button secondary" Content="Cancel" Width="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
+      <Button Classes="button primary" Content="Download" MinWidth="130" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
     </StackPanel>
   </Grid>
 </Window>

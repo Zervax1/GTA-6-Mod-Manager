@@ -10,7 +10,7 @@ public sealed record InstallConflict(string Path, string Owner);
 public sealed record InstallPreview(IReadOnlyList<InstallConflict> Conflicts, bool AlreadyInstalled, string? InstalledVersion,
     IReadOnlyList<string> KeptFiles);
 
-internal sealed record InstallJournal(string Id, string Profile, List<string> Paths, List<string> MissingDirectories);
+internal sealed record InstallJournal(string Id, string Runner, List<string> Paths, List<string> MissingDirectories);
 
 public sealed partial class ModManager
 {
@@ -28,7 +28,7 @@ public sealed partial class ModManager
             RecoverInstall();
             var sources = NormalizeSources(files, location);
             var old = replacing == null ? null : GetMod(replacing);
-            var profile = Current;
+            var runnerEntry = Current;
             var before = JsonSerializer.SerializeToUtf8Bytes(_config, CoreJsonContext.Default.ManagerConfig);
             var obsoleteCount = _obsoleteRevisions.Count;
             var id = Guid.NewGuid().ToString("N");
@@ -36,7 +36,7 @@ public sealed partial class ModManager
             void IncludeTarget(ModLocation dest, string relative)
             {
                 if (!IsRunnerConfigured) return;
-                paths.Add(PathGuard.CombineRelative(PreviewDirectory(profile.RunnerDirectory!, dest), relative));
+                paths.Add(PathGuard.CombineRelative(PreviewDirectory(runnerEntry.RunnerDirectory!, dest), relative));
                 if (DisabledPath(dest, relative) is { } disabled) paths.Add(disabled);
             }
             foreach (var source in sources)
@@ -55,10 +55,10 @@ public sealed partial class ModManager
                     paths.Add(file.StoredPath);
                 }
             if (IsRunnerConfigured)
-                paths.Add(Path.Combine(profile.RunnerDirectory!, _config.ManagedFolderName, "managed-files.txt"));
+                paths.Add(Path.Combine(runnerEntry.RunnerDirectory!, _config.ManagedFolderName, "managed-files.txt"));
             var absent = new HashSet<string>();
             Directory.CreateDirectory(JournalDir);
-            var plan = new InstallJournal(id, profile.Id, paths.ToList(), []);
+            var plan = new InstallJournal(id, runnerEntry.Id, paths.ToList(), []);
             for (int i = 0; i < plan.Paths.Count; i++)
             {
                 var path = plan.Paths[i];
@@ -150,7 +150,7 @@ public sealed partial class ModManager
         var runner = Current.RunnerDirectory;
         if (!PathGuard.IsInside(GetManagedModsDir(), path) &&
             !(runner != null && (PathGuard.IsInside(runner, path) || DisabledRoot() is { } disabled && PathGuard.IsInside(disabled, path))))
-            throw new IOException($"Install path is outside this profile: {path}");
+            throw new IOException($"Install path is outside this runner: {path}");
         for (var part = path; part != null; part = Path.GetDirectoryName(part))
             if (new FileInfo(part).LinkTarget != null)
                 throw new IOException($"Install path passes through a symbolic link: {part}");
@@ -164,7 +164,7 @@ public sealed partial class ModManager
             var plan = JsonSerializer.Deserialize(File.ReadAllText(JournalPath), CoreJsonContext.Default.InstallJournal)
                 ?? throw new IOException("Unreadable pending install.");
             if (!Guid.TryParseExact(plan.Id, "N", out _)) throw new IOException("Invalid pending install ID.");
-            InProfile(plan.Profile, () =>
+            InRunner(plan.Runner, () =>
             {
                 var committed = Mods.Any(m => m.LastInstallId == plan.Id);
                 for (int i = 0; i < plan.Paths.Count; i++)

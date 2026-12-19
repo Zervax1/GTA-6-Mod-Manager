@@ -40,11 +40,11 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
 
 ## What it does
 
-- **Launcher-style layout**: a banner for the active profile with the other profiles as chips to switch
-  to, the Add Mod (+) button and the profile's options on the right, and tabs for My Mods, Browse and Settings.
-- **Backups**: Settings, Backup, Export saves profiles, settings and every mod's files in one `.zip`.
-  Import restores them as new profiles, offline, without touching what you already have.
-- **Profiles**: one per runner folder, each with its own platform (Windows, Linux with Proton, Linux
+- **Launcher-style layout**: a banner for the active runner with the other runners as chips to switch
+  to, the Add Mod (+) button and the runner's options on the right, and tabs for My Mods, Browse and Settings.
+- **Backups**: Settings, Backup, Export saves runners, settings and every mod's files in one `.zip`.
+  Import restores them as new runners, offline, without touching what you already have.
+- **Runners**: one per runner folder, each with its own platform (Windows, Linux with Proton, Linux
   native) and mod list. A guided setup on first start walks through creating one.
 - **A library per folder**: tabs for `mods/`, and for VISE's `plugins/` and `scripts/` once VISE is
   installed. Files already in those folders are picked up automatically. Type anywhere to search.
@@ -63,7 +63,7 @@ Built with C#, .NET and Avalonia: one codebase, one self-contained executable pe
   sorting. Launchers are listed but can't be installed from here.
 - **Updates**: check one mod or all of them, and get an hourly background check. GitHub's limit of 60
   anonymous requests an hour is tracked, with a warning before you reach it.
-- **VISE**: install or uninstall the VISE plugin loader from a profile, quietly in the background.
+- **VISE**: install or uninstall the VISE plugin loader from a runner, quietly in the background.
 - **Runs in the tray**, one copy at a time. Built-in themes, plus a custom theme from any colours
   (picker or hex codes), starting from any built-in theme.
 - **Small cache**: downloads are reused rather than copied, temporary folders are deleted after each
@@ -129,7 +129,7 @@ folder later moves the installation.
   and a `gta6-mod-manager` command in `~/.local/bin`.
 
 To uninstall, use Settings → Installation → Uninstall, or Settings → Apps on Windows. You choose what
-else goes with the app, each on its own: settings and profiles, stored mod copies, the cache, and the
+else goes with the app, each on its own: settings and runners, stored mod copies, the cache, and the
 mods it put in your runner folders. Nothing is deleted unless ticked. For scripts (`--delete-data`
 deletes everything except the mods in your runner folders):
 `--setup --silent [--install-dir <folder>] [--desktop-shortcut] [--launch]` and `--uninstall --silent [--delete-data]`.
@@ -157,7 +157,7 @@ commits.
 
 ## Using it
 
-1. **First start**: pick the runner folder, name the profile, and say how the runner is run. Speech
+1. **First start**: pick the runner folder, name the runner, and say how the runner is run. Speech
    bubbles beside each field explain what's needed. VISE can be installed now or later.
 2. **Add Mod** (the + button): paste a repository link, or choose files, folders or archives.
 3. **Choose files**: tick what to install, choose `mods/`, `plugins/` or `scripts/`, and rename
@@ -190,7 +190,7 @@ removed), start it with `--debug` or set `GTA6MM_DEBUG=1`. Attach the log when r
 
 | | Linux | Windows |
 | --- | --- | --- |
-| Settings, profiles, stored mods, logs, cache | `~/.config/GTA6-Mod-Manager` | `%APPDATA%\GTA6-Mod-Manager` |
+| Settings, runners, stored mods, logs, cache | `~/.config/GTA6-Mod-Manager` | `%APPDATA%\GTA6-Mod-Manager` |
 | Temporary downloads and extraction | inside the folder above, `tmp/` | `%TEMP%\GTA6-Mod-Manager` |
 | Files the manager placed in a runner | listed in `<runner>/_GTA6-Mod-Manager/managed-files.txt` | same |
 | Disabled mods' files | `<runner>/.disabled/mods`, `plugins`, `scripts` | same |
@@ -227,7 +227,7 @@ left empty.
 
 ## Project layout
 
-- `src/GTA6-Mod-Manager.Core`: no UI. Config and profiles, the mod store and install logic, release
+- `src/GTA6-Mod-Manager.Core`: no UI. Config and runners, the mod store and install logic, release
   clients for each host, the PortWatch catalogue, archives and path checks.
 - `src/GTA6-Mod-Manager.App`: the Avalonia app (MVVM with CommunityToolkit.Mvvm): windows, view
   models, the installer, the updater, tray and theming.

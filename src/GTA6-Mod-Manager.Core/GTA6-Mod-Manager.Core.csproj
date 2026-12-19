@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -12,4 +12,7 @@
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="../GTA6-Mod-Manager.App/Assets/Data/authoritative-runners.json" LogicalName="authoritative-runners.json" />
+  </ItemGroup>
 </Project>

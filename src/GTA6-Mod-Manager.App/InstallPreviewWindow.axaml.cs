@@ -21,7 +21,7 @@ public sealed record InstallPreviewOptions(
     string? RepoUrl,                 // lets the user read the mod's README
     bool IsUpdate,                   // updates keep the mod's name
     string? Version,
-    string? ActiveProfileName,
+    string? ActiveRunnerName,
     Func<IReadOnlyList<InstallSelection>, InstallPreview> Evaluate, // conflicts, same version, kept config files
     ReadmeInstallSection? InstallNotes = null,
     string? InstallerPath = null,    // an installer or update script in the files, offered instead of copying
@@ -57,7 +57,7 @@ public partial class InstallPreviewWindow : Window
         {
             options.IsUpdate ? null : options.DefaultName,
             version,
-            options.ActiveProfileName is { Length: > 0 } profile ? $"Runner: {profile}" : null
+            options.ActiveRunnerName is { Length: > 0 } runnerEntry ? $"Runner: {runnerEntry}" : null
         }.Where(s => !string.IsNullOrWhiteSpace(s)));
         SubtitleText.IsVisible = SubtitleText.Text.Length > 0;
 
@@ -321,7 +321,7 @@ public partial class InstallPreviewWindow : Window
             ? "No files selected. Open Review files and tick what to install."
             : $"{verb} {selections.Count} file{(selections.Count == 1 ? "" : "s")} into " +
               string.Join(" and ", selections.GroupBy(s => s.Location).Select(g => ModManager.LocationFolderName(g.Key) + "/")) +
-              (string.IsNullOrWhiteSpace(_options.ActiveProfileName) ? "" : $" ({_options.ActiveProfileName})");
+              (string.IsNullOrWhiteSpace(_options.ActiveRunnerName) ? "" : $" ({_options.ActiveRunnerName})");
 
         NoticePanel.Children.Clear();
         void Notice(string text, bool blocking = false) => NoticePanel.Children.Add(new TextBlock

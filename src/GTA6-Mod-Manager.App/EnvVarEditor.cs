@@ -47,10 +47,10 @@ public sealed class EnvVarEditor : Border
 
     private void AddRow(string key, string value)
     {
-        var name = new TextBox { Text = key, Width = NameWidth, Watermark = "NAME", AcceptsReturn = false, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
+        var name = new TextBox { Classes = { "input" }, Text = key, Width = NameWidth, Watermark = "NAME", AcceptsReturn = false, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
         var equals = new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0), IsHitTestVisible = false };
         equals.Classes.Add("subtle");
-        var val = new TextBox { Text = value, Watermark = "value", AcceptsReturn = false, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
+        var val = new TextBox { Classes = { "input" }, Text = value, Watermark = "value", AcceptsReturn = false, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
         foreach (var box in new[] { name, val })
         {
             box.TextChanged += (_, _) => EnsureTrailingBlank();

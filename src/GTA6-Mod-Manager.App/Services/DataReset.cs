@@ -5,13 +5,13 @@ namespace Gta6ModManager.App.Services;
 
 // What the uninstaller deletes besides the app itself. Each part is independent.
 public sealed record DataDeletion(
-    bool SettingsAndProfiles, // config.json, logs and other small files in the app data folder
+    bool SettingsAndRunners, // config.json, logs and other small files in the app data folder
     bool StoredModCopies,     // the manager's own copy of every mod's files
     bool Cache,               // downloads, images and temporary folders
-    bool ModsInRunners)       // the mod files the manager put in each profile's runner folder
+    bool ModsInRunners)       // the mod files the manager put in each runner's runner folder
 {
     public static readonly DataDeletion Everything = new(true, true, true, false);
-    public bool Any => SettingsAndProfiles || StoredModCopies || Cache || ModsInRunners;
+    public bool Any => SettingsAndRunners || StoredModCopies || Cache || ModsInRunners;
 }
 
 // Deletes app data when uninstalling. The app should exit right after, since what it has loaded may
@@ -29,7 +29,7 @@ public static class DataReset
 
         // The mod list is needed to take mods out of the runners, and is updated when it's kept.
         ModManager? manager = null;
-        if (what.ModsInRunners || (what.StoredModCopies && !what.SettingsAndProfiles))
+        if (what.ModsInRunners || (what.StoredModCopies && !what.SettingsAndRunners))
         {
             manager = new ModManager();
             await manager.LoadAsync();
@@ -37,7 +37,7 @@ public static class DataReset
 
         if (what.ModsInRunners && manager is not null)
         {
-            var removed = what.SettingsAndProfiles && what.StoredModCopies
+            var removed = what.SettingsAndRunners && what.StoredModCopies
                 ? manager.RemoveAllModsFromRunners()   // everything goes, including the runner's index folder
                 : manager.DeleteAllModsFromRunners();  // the list stays, with every mod disabled
             done.Add($"removed {removed} mod(s) from your runner folders");
@@ -45,7 +45,7 @@ public static class DataReset
 
         if (what.StoredModCopies)
         {
-            if (!what.SettingsAndProfiles && manager is not null)
+            if (!what.SettingsAndRunners && manager is not null)
             {
                 var forgotten = manager.ForgetStoredMods();
                 if (forgotten > 0)
@@ -57,7 +57,7 @@ public static class DataReset
             done.Add("deleted the stored mod copies");
         }
 
-        if (manager is not null && !what.SettingsAndProfiles)
+        if (manager is not null && !what.SettingsAndRunners)
             await manager.SaveAsync();
 
         if (what.Cache)
@@ -67,7 +67,7 @@ public static class DataReset
             done.Add("cleared the cache");
         }
 
-        if (what.SettingsAndProfiles)
+        if (what.SettingsAndRunners)
         {
             if (Directory.Exists(root))
             {

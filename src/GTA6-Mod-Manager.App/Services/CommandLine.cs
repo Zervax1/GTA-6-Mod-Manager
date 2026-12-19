@@ -8,7 +8,7 @@ namespace Gta6ModManager.App.Services;
 // Headless commands: `gta6-mod-manager list`, `enable <mod>`, `check` and so on. Runs instead of the window.
 internal static class CommandLine
 {
-    private static readonly string[] Commands = { "profiles", "list", "enable", "disable", "pin", "unpin", "check", "help", "version" };
+    private static readonly string[] Commands = { "runners", "list", "enable", "disable", "pin", "unpin", "check", "help", "version" };
 
     public static bool IsCommand(string[] args)
     {
@@ -65,22 +65,22 @@ internal static class CommandLine
         var manager = new ModManager();
         await manager.LoadAsync();
 
-        if (command == "profiles")
+        if (command == "runners")
         {
-            foreach (var p in manager.ListProfiles())
-                Console.WriteLine($"{(p.Id == manager.ActiveProfile.Id ? "*" : " ")} {p.Name}  [{p.Id}]  {p.RunnerDirectory ?? "(no runner folder)"}");
+            foreach (var p in manager.ListRunners())
+                Console.WriteLine($"{(p.Id == manager.ActiveRunner.Id ? "*" : " ")} {p.Name}  [{p.Id}]  {p.RunnerDirectory ?? "(no runner folder)"}");
             return 0;
         }
 
-        // --profile applies to this run only: the saved active profile is put back before anything is written.
-        var originalProfile = manager.ActiveProfile.Id;
-        var profileArg = OptionValue(args, "--profile");
-        if (profileArg is not null)
+        // --runner applies to this run only: the saved active runner is put back before anything is written.
+        var originalRunner = manager.ActiveRunner.Id;
+        var runnerArg = OptionValue(args, "--runner");
+        if (runnerArg is not null)
         {
-            var profile = manager.ListProfiles().FirstOrDefault(p => string.Equals(p.Id, profileArg, StringComparison.OrdinalIgnoreCase))
-                          ?? manager.ListProfiles().FirstOrDefault(p => string.Equals(p.Name, profileArg, StringComparison.OrdinalIgnoreCase))
-                          ?? throw new CliUsageException($"No profile named '{profileArg}'. Run 'gta6-mod-manager profiles' to see them.");
-            manager.SwitchProfile(profile.Id);
+            var runnerEntry = manager.ListRunners().FirstOrDefault(p => string.Equals(p.Id, runnerArg, StringComparison.OrdinalIgnoreCase))
+                          ?? manager.ListRunners().FirstOrDefault(p => string.Equals(p.Name, runnerArg, StringComparison.OrdinalIgnoreCase))
+                          ?? throw new CliUsageException($"No runner named '{runnerArg}'. Run 'gta6-mod-manager runners' to see them.");
+            manager.SwitchRunner(runnerEntry.Id);
         }
 
         try
@@ -94,22 +94,22 @@ internal static class CommandLine
                 case "disable":
                 case "pin":
                 case "unpin":
-                    return await ChangeModsAsync(manager, command, names, originalProfile);
+                    return await ChangeModsAsync(manager, command, names, originalRunner);
                 case "check":
-                    return await CheckAsync(manager, names, originalProfile);
+                    return await CheckAsync(manager, names, originalRunner);
                 default:
                     throw new CliUsageException($"Unknown command '{command}'.");
             }
         }
         finally
         {
-            manager.SwitchProfile(originalProfile);
+            manager.SwitchRunner(originalRunner);
         }
     }
 
     private static void PrintMods(ModManager manager)
     {
-        Console.WriteLine($"Profile: {manager.ActiveProfile.Name}");
+        Console.WriteLine($"Runner: {manager.ActiveRunner.Name}");
         var mods = manager.ListMods();
         if (mods.Count == 0)
         {
@@ -127,7 +127,7 @@ internal static class CommandLine
         }
     }
 
-    private static async Task<int> ChangeModsAsync(ModManager manager, string command, List<string> names, string originalProfile)
+    private static async Task<int> ChangeModsAsync(ModManager manager, string command, List<string> names, string originalRunner)
     {
         if (names.Count == 0)
             throw new CliUsageException($"'{command}' needs at least one mod name or id. Use '--all' for every mod.");
@@ -166,11 +166,11 @@ internal static class CommandLine
             }
         }
 
-        await SaveKeepingProfileAsync(manager, originalProfile);
+        await SaveKeepingRunnerAsync(manager, originalRunner);
         return failures == 0 ? 0 : 1;
     }
 
-    private static async Task<int> CheckAsync(ModManager manager, List<string> names, string originalProfile)
+    private static async Task<int> CheckAsync(ModManager manager, List<string> names, string originalRunner)
     {
         var all = IsAll(names) || names.Count == 0;
         var mods = all ? manager.ListMods().ToList() : names.Select(n => Resolve(manager, n)).ToList();
@@ -203,7 +203,7 @@ internal static class CommandLine
             }
         }
 
-        await SaveKeepingProfileAsync(manager, originalProfile);
+        await SaveKeepingRunnerAsync(manager, originalRunner);
 
         var updates = targets.Where(m => m.UpdateStatus == GitHubUpdateStatus.UpdateAvailable).ToList();
         foreach (var m in updates)
@@ -214,13 +214,13 @@ internal static class CommandLine
         return failed == 0 ? 0 : 1;
     }
 
-    // Saves with the stored active profile, so --profile doesn't switch it for good.
-    private static async Task SaveKeepingProfileAsync(ModManager manager, string originalProfile)
+    // Saves with the stored active runner, so --runner doesn't switch it for good.
+    private static async Task SaveKeepingRunnerAsync(ModManager manager, string originalRunner)
     {
-        var current = manager.ActiveProfile.Id;
-        manager.SwitchProfile(originalProfile);
+        var current = manager.ActiveRunner.Id;
+        manager.SwitchRunner(originalRunner);
         try { await manager.SaveAsync(); }
-        finally { manager.SwitchProfile(current); }
+        finally { manager.SwitchRunner(current); }
     }
 
     private static bool IsAll(List<string> names) => names.Count == 1 && names[0].Equals("all", StringComparison.OrdinalIgnoreCase);
@@ -247,7 +247,7 @@ internal static class CommandLine
         var result = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
-            if (args[i].Equals("--profile", StringComparison.OrdinalIgnoreCase))
+            if (args[i].Equals("--runner", StringComparison.OrdinalIgnoreCase))
                 i++;
             else if (!args[i].StartsWith('-') && args[i] != "/?")
                 result.Add(args[i]);
@@ -268,11 +268,11 @@ internal static class CommandLine
         """
         GTA 6 Mod Manager command line
 
-        Usage: gta6-mod-manager <command> [mods...] [--profile <name or id>]
+        Usage: gta6-mod-manager <command> [mods...] [--runner <name or id>]
 
         Commands
-          profiles                  List profiles (* marks the active one)
-          list                      List the profile's mods, their state and version
+          runners                  List runners (* marks the active one)
+          list                      List the runner's mods, their state and version
           enable <mod>...           Enable mods
           disable <mod>...          Disable mods
           pin <mod>...              Keep mods on their current version (skipped by update checks)
@@ -281,7 +281,7 @@ internal static class CommandLine
           help                      Show this text
 
         A <mod> is its id or its name (or part of the name, if only one mod matches). 'all' means every mod.
-        --profile applies to this command only and doesn't change the active profile.
+        --runner applies to this command only and doesn't change the active runner.
         Installing updates and adding mods are done in the app. Exit code: 0 ok, 1 an error, 2 bad usage.
         The app reads its settings at start, so close it first, or restart it to see changes made here.
         """);

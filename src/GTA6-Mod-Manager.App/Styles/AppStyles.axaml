@@ -1,5 +1,27 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Shared control defaults apply to XAML and code-created controls alike.
+       Classes identify the public styling contract; type selectors provide the fallback. -->
+  <Style Selector="Button, Button.button">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="CheckBox, CheckBox.checkbox, RadioButton, RadioButton.radio, ToggleSwitch, ToggleSwitch.switch">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox, ComboBox.dropdown, NumericUpDown, NumericUpDown.number-input">
+    <Setter Property="Background" Value="{DynamicResource InputBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+  <Style Selector="Slider, Slider.slider">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource WindowBg}" />
     <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter" />
@@ -107,13 +129,12 @@
   </Style>
   <Style Selector="Button.game-button TextBlock">
     <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+    <Setter Property="LetterSpacing" Value="1.2" />
   </Style>
   <Style Selector="Button.game-button PathIcon">
     <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
   </Style>
-  <Style Selector="Button.game-button TextBlock">
-    <Setter Property="LetterSpacing" Value="1.2" />
-  </Style>
+
   <Style Selector="Button.game-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Accent}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
@@ -171,6 +192,8 @@
   </Style>
   <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Background" Value="{DynamicResource PillBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
   <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
@@ -180,10 +203,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
   </Style>
-  <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource PillBg}" />
-    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-  </Style>
+
 
   <Style Selector="Button.danger">
     <Setter Property="Background" Value="{DynamicResource DangerBg}" />
@@ -234,7 +254,7 @@
     <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
   </Style>
 
-  <Style Selector="TextBox">
+  <Style Selector="TextBox, TextBox.input">
     <Setter Property="Background" Value="{DynamicResource InputBg}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}" />
@@ -244,7 +264,6 @@
       <Transitions>
         <BrushTransition Property="Background" Duration="0:0:0.2" />
         <BrushTransition Property="BorderBrush" Duration="0:0:0.18" />
-        <BrushTransition Property="Background" Duration="0:0:0.18" />
       </Transitions>
     </Setter>
   </Style>
@@ -277,7 +296,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
-  <Style Selector="DropDownButton">
+  <Style Selector="DropDownButton, DropDownButton.dropdown-button">
     <Setter Property="Background" Value="{DynamicResource SecondaryButtonBg}" />
     <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryButtonBorder}" />
@@ -285,7 +304,7 @@
     <Setter Property="Padding" Value="14,8" />
   </Style>
 
-  <!-- Square icon buttons (profile cog / delete). Content is a PathIcon, centered both ways. -->
+  <!-- Square icon buttons (runner cog / delete). Content is a PathIcon, centered both ways. -->
   <Style Selector="Button.icon">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
@@ -376,7 +395,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
-  <!-- Launcher chrome: top bar, section tabs, hero banner with profile chips, status bar. -->
+  <!-- Launcher chrome: top bar, section tabs, hero banner with runner chips, status bar. -->
   <Style Selector="Border.topbar">
     <Setter Property="Background" Value="{DynamicResource TopBarBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
@@ -426,8 +445,8 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
-  <!-- Profile switcher chips inside the hero. -->
-  <Style Selector="Button.profile-chip">
+  <!-- Runner switcher chips inside the hero. -->
+  <Style Selector="Button.runner-chip">
     <Setter Property="Background" Value="{DynamicResource ChipBg}" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryButtonBorder}" />
@@ -438,17 +457,17 @@
     <Setter Property="FontSize" Value="12" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.profile-chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.runner-chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ChipHoverBg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Button.profile-chip.selected">
+  <Style Selector="Button.runner-chip.selected">
     <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Button.profile-chip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.runner-chip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
   </Style>
 
@@ -573,8 +592,8 @@
     <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
 
-  <!-- The profile name's settings and delete buttons: invisible until the pointer is near the name or them. -->
-  <Style Selector="Border.profile-name Button.name-action">
+  <!-- The runner name's settings and delete buttons: invisible until the pointer is near the name or them. -->
+  <Style Selector="Border.runner-name Button.name-action">
     <Setter Property="Opacity" Value="0" />
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Transitions">
@@ -583,7 +602,7 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Border.profile-name:pointerover Button.name-action">
+  <Style Selector="Border.runner-name:pointerover Button.name-action">
     <Setter Property="Opacity" Value="1" />
     <Setter Property="IsHitTestVisible" Value="True" />
   </Style>
@@ -771,5 +790,18 @@
   </Style>
   <Style Selector="TabItem:selected">
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+
+  <Style Selector="Button.icon-20">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+  </Style>
+  <Style Selector="Button.icon-22">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+  </Style>
+  <Style Selector="Button.icon-30">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
   </Style>
 </Styles>

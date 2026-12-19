@@ -12,16 +12,16 @@ namespace Gta6ModManager.Core.Services;
 public static partial class RunnerLauncher
 {
     // Why the runner can't be started right now, or null when it can.
-    public static string? Problem(ModProfile profile)
+    public static string? Problem(ModRunner runnerEntry)
     {
-        if (RunnerRequirements.ErrorText(profile) is { } missing)
+        if (RunnerRequirements.ErrorText(runnerEntry) is { } missing)
             return missing;
-        if (!File.Exists(profile.RunnerExePath))
-            return $"The runner exe was not found: {profile.RunnerExePath}";
-        if (!OperatingSystem.IsWindows() && profile.Platform == RunnerPlatform.Windows)
+        if (!File.Exists(runnerEntry.RunnerExePath))
+            return $"The runner exe was not found: {runnerEntry.RunnerExePath}";
+        if (!OperatingSystem.IsWindows() && runnerEntry.Platform == RunnerPlatform.Windows)
             return "This runner is set to Windows. Set it to Linux (Proton) in its settings to play it here.";
-        if (!profile.UseLauncher && !profile.RunnerExeCustom && KnownRunners.Detect(profile) is { DirectProblem: { } direct } known
-            && string.Equals(profile.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase))
+        if (!runnerEntry.UseLauncher && !runnerEntry.RunnerExeCustom && KnownRunners.Detect(runnerEntry) is { DirectProblem: { } direct } known
+            && string.Equals(runnerEntry.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase))
             return direct;
         return null;
     }
@@ -34,10 +34,10 @@ public static partial class RunnerLauncher
     // through the shell, so they can be passed; it still keeps running after the manager closes.
     // arguments: added after the exe (a known runner's game exe started directly). Under Proton only while the command is
     // still the plain one for the exe: a command the user wrote is theirs.
-    public static ProcessStartInfo BuildStartInfo(ModProfile profile, string? outputPath = null, string? protonLogDir = null,
+    public static ProcessStartInfo BuildStartInfo(ModRunner runnerEntry, string? outputPath = null, string? protonLogDir = null,
         IReadOnlyDictionary<string, string>? extraEnvironment = null, IReadOnlyList<string>? arguments = null)
     {
-        var exe = profile.RunnerExePath!;
+        var exe = runnerEntry.RunnerExePath!;
         var folder = Path.GetDirectoryName(exe) ?? Environment.CurrentDirectory;
 
         if (OperatingSystem.IsWindows())
@@ -52,10 +52,10 @@ public static partial class RunnerLauncher
 
         var info = new ProcessStartInfo("/bin/sh") { WorkingDirectory = folder, UseShellExecute = false };
         info.ArgumentList.Add("-c");
-        var command = profile.ProtonCommand!;
+        var command = runnerEntry.ProtonCommand!;
         if (arguments is { Count: > 0 } && command.Trim() == DefaultProtonCommand(exe))
             command = command.Trim() + " " + string.Join(' ', arguments.Select(ShellQuote));
-        info.ArgumentList.Add(BuildScript(profile.ProtonEnvironment, command, outputPath, protonLogDir, extraEnvironment));
+        info.ArgumentList.Add(BuildScript(runnerEntry.ProtonEnvironment, command, outputPath, protonLogDir, extraEnvironment));
         return info;
     }
 

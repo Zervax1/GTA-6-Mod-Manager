@@ -6,7 +6,7 @@ using Gta6ModManager.Core.Models;
 
 namespace Gta6ModManager.Core.Services;
 
-// A backup is one .zip: backup.json (profiles, settings, each mod's details and repository link)
+// A backup is one .zip: backup.json (runners, settings, each mod's details and repository link)
 // plus a copy of every stored mod file under files/. Restoring needs no internet connection, and
 // covers mods added from local files as well as from repositories.
 public sealed class BackupService
@@ -20,16 +20,16 @@ public sealed class BackupService
 
     public BackupService(ModManager manager) => _manager = manager;
 
-    public sealed record ExportResult(int Profiles, int Mods, int Files, int SkippedInstallerMods, long Bytes);
+    public sealed record ExportResult(int Runners, int Mods, int Files, int SkippedInstallerMods, long Bytes);
 
     public sealed record ImportResult(
-        IReadOnlyList<string> Profiles,  // names of the profiles created
+        IReadOnlyList<string> Runners,  // names of the runners created
         int Mods,
         int Enabled,
-        IReadOnlyList<string> Problems); // one line per mod or profile that couldn't be fully restored
+        IReadOnlyList<string> Problems); // one line per mod or runner that couldn't be fully restored
 
     // What the backup holds, read without restoring anything (for the confirmation prompt).
-    public sealed record BackupSummary(DateTimeOffset ExportedAt, int Profiles, int Mods);
+    public sealed record BackupSummary(DateTimeOffset ExportedAt, int Runners, int Mods);
 
     public ExportResult Export(string zipPath)
     {
@@ -49,25 +49,25 @@ public sealed class BackupService
         {
             using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
             {
-                for (var p = 0; p < config.Profiles.Count; p++)
+                for (var p = 0; p < config.Runners.Count; p++)
                 {
-                    var profile = config.Profiles[p];
-                    var backupProfile = new BackupProfile
+                    var runnerEntry = config.Runners[p];
+                    var backupRunner = new BackupRunner
                     {
-                        Name = profile.Name,
-                        RunnerDirectory = profile.RunnerDirectory,
-                        Platform = profile.Platform,
-                        FileKind = profile.FileKind
+                        Name = runnerEntry.Name,
+                        RunnerDirectory = runnerEntry.RunnerDirectory,
+                        Platform = runnerEntry.Platform,
+                        FileKind = runnerEntry.FileKind
                     };
 
-                    for (var m = 0; m < profile.Mods.Count; m++)
+                    for (var m = 0; m < runnerEntry.Mods.Count; m++)
                     {
-                        var mod = profile.Mods[m];
+                        var mod = runnerEntry.Mods[m];
                         // Installer-run mods have no files of ours: their installer has to be run again.
                         if (mod.ManagedByInstaller || mod.Files.Count == 0)
                         {
                             skipped++;
-                            backupProfile.InstallerMods.Add(mod.Name);
+                            backupRunner.InstallerMods.Add(mod.Name);
                             continue;
                         }
 
@@ -101,11 +101,11 @@ public sealed class BackupService
                             files++;
                         }
 
-                        backupProfile.Mods.Add(backupMod);
+                        backupRunner.Mods.Add(backupMod);
                         mods++;
                     }
 
-                    manifest.Profiles.Add(backupProfile);
+                    manifest.Runners.Add(backupRunner);
                 }
 
                 var entry = zip.CreateEntry(ManifestName, CompressionLevel.Optimal);
@@ -122,20 +122,20 @@ public sealed class BackupService
         }
 
         var bytes = new FileInfo(zipPath).Length;
-        Log.Info($"Backup exported to {zipPath}: {manifest.Profiles.Count} profile(s), {mods} mod(s), {files} file(s), {AppCache.FormatSize(bytes)}.");
-        return new ExportResult(manifest.Profiles.Count, mods, files, skipped, bytes);
+        Log.Info($"Backup exported to {zipPath}: {manifest.Runners.Count} runner(s), {mods} mod(s), {files} file(s), {AppCache.FormatSize(bytes)}.");
+        return new ExportResult(manifest.Runners.Count, mods, files, skipped, bytes);
     }
 
     public static BackupSummary ReadSummary(string zipPath)
     {
         using var zip = ZipFile.OpenRead(zipPath);
         var manifest = ReadManifest(zip);
-        return new BackupSummary(manifest.ExportedAt, manifest.Profiles.Count, manifest.Profiles.Sum(p => p.Mods.Count));
+        return new BackupSummary(manifest.ExportedAt, manifest.Runners.Count, manifest.Runners.Sum(p => p.Mods.Count));
     }
 
-    // Each profile in the backup becomes a new profile (renamed if the name is taken), so nothing
+    // Each runner in the backup becomes a new runner (renamed if the name is taken), so nothing
     // already here is changed or overwritten. Mods are enabled again when their runner folder exists
-    // on this computer and no other profile already uses it.
+    // on this computer and no other runner already uses it.
     public ImportResult Import(string zipPath, bool restoreTheme)
     {
         using var zip = ZipFile.OpenRead(zipPath);
@@ -146,23 +146,23 @@ public sealed class BackupService
         var created = new List<string>();
         int mods = 0, enabled = 0;
         var config = _manager.Config;
-        var previousActive = _manager.ActiveProfile.Id;
+        var previousActive = _manager.ActiveRunner.Id;
         var staging = Path.Combine(AppCache.TempRoot, "restore", Guid.NewGuid().ToString("N"));
 
         try
         {
-            foreach (var backupProfile in manifest.Profiles)
+            foreach (var backupRunner in manifest.Runners)
             {
-                var existingRunners = config.Profiles
+                var existingRunners = config.Runners
                     .Where(p => !string.IsNullOrWhiteSpace(p.RunnerDirectory))
                     .Select(p => Path.GetFullPath(p.RunnerDirectory!))
                     .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-                var profile = _manager.CreateProfile(UniqueProfileName(backupProfile.Name), backupProfile.Platform, backupProfile.FileKind);
-                created.Add(profile.Name);
-                var profileMods = new List<(ModEntry Mod, bool WasEnabled)>();
+                var runnerEntry = _manager.CreateRunner(UniqueRunnerName(backupRunner.Name), backupRunner.Platform, backupRunner.FileKind);
+                created.Add(runnerEntry.Name);
+                var runnerMods = new List<(ModEntry Mod, bool WasEnabled)>();
 
-                foreach (var backupMod in backupProfile.Mods)
+                foreach (var backupMod in backupRunner.Mods)
                 {
                     try
                     {
@@ -198,7 +198,7 @@ public sealed class BackupService
                             mod.GithubHasAssets = backupMod.HasAssets;
                         }
 
-                        profileMods.Add((mod, backupMod.Enabled));
+                        runnerMods.Add((mod, backupMod.Enabled));
                         mods++;
                     }
                     catch (Exception ex) when (ex is not BackupTooLargeException)
@@ -207,28 +207,28 @@ public sealed class BackupService
                     }
                 }
 
-                foreach (var name in backupProfile.InstallerMods)
+                foreach (var name in backupRunner.InstallerMods)
                     problems.Add($"{name}: installed by its own installer, so run that installer again.");
 
                 // The runner folder is set directly (not through SetRunnerDirectory), so the folder scan
                 // doesn't list the restored mods' own files as extra mods.
-                var runner = backupProfile.RunnerDirectory;
+                var runner = backupRunner.RunnerDirectory;
                 if (string.IsNullOrWhiteSpace(runner) || !Directory.Exists(runner))
                 {
-                    if (profileMods.Count > 0)
-                        problems.Add($"Profile '{profile.Name}': its runner folder isn't on this computer, so its mods are disabled. Choose the folder in the profile's settings, then enable them.");
+                    if (runnerMods.Count > 0)
+                        problems.Add($"Runner '{runnerEntry.Name}': its runner folder isn't on this computer, so its mods are disabled. Choose the folder in the runner's settings, then enable them.");
                     continue;
                 }
 
-                profile.RunnerDirectory = Path.GetFullPath(runner);
-                if (existingRunners.Contains(profile.RunnerDirectory))
+                runnerEntry.RunnerDirectory = Path.GetFullPath(runner);
+                if (existingRunners.Contains(runnerEntry.RunnerDirectory))
                 {
-                    if (profileMods.Any(m => m.WasEnabled))
-                        problems.Add($"Profile '{profile.Name}': another profile already uses {profile.RunnerDirectory}, so its mods were left disabled.");
+                    if (runnerMods.Any(m => m.WasEnabled))
+                        problems.Add($"Runner '{runnerEntry.Name}': another runner already uses {runnerEntry.RunnerDirectory}, so its mods were left disabled.");
                     continue;
                 }
 
-                foreach (var (mod, wasEnabled) in profileMods.Where(m => m.WasEnabled))
+                foreach (var (mod, wasEnabled) in runnerMods.Where(m => m.WasEnabled))
                 {
                     try
                     {
@@ -253,20 +253,20 @@ public sealed class BackupService
         finally
         {
             AppCache.DeleteTemp(staging);
-            if (config.Profiles.Any(p => p.Id == previousActive))
-                _manager.SwitchProfile(previousActive);
+            if (config.Runners.Any(p => p.Id == previousActive))
+                _manager.SwitchRunner(previousActive);
         }
 
-        Log.Info($"Backup restored from {zipPath}: {created.Count} profile(s), {mods} mod(s), {enabled} enabled, {problems.Count} problem(s).");
+        Log.Info($"Backup restored from {zipPath}: {created.Count} runner(s), {mods} mod(s), {enabled} enabled, {problems.Count} problem(s).");
         foreach (var problem in problems)
             Log.Warn("Restore: " + problem);
         return new ImportResult(created, mods, enabled, problems);
     }
 
-    private string UniqueProfileName(string? name)
+    private string UniqueRunnerName(string? name)
     {
-        var baseName = string.IsNullOrWhiteSpace(name) ? "Restored profile" : name.Trim();
-        var taken = _manager.Config.Profiles.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var baseName = string.IsNullOrWhiteSpace(name) ? "Restored runner" : name.Trim();
+        var taken = _manager.Config.Runners.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!taken.Contains(baseName))
             return baseName;
         for (var i = 1; ; i++)
@@ -305,10 +305,11 @@ public sealed class BackupService
         public string? Theme { get; set; }
         public CustomThemeColors? CustomTheme { get; set; }
         public bool CloseToTray { get; set; } = true;
-        public List<BackupProfile> Profiles { get; set; } = new();
+        [System.Text.Json.Serialization.JsonPropertyName("profiles")]
+        public List<BackupRunner> Runners { get; set; } = new();
     }
 
-    internal sealed class BackupProfile
+    internal sealed class BackupRunner
     {
         public string Name { get; set; } = "";
         public string? RunnerDirectory { get; set; }

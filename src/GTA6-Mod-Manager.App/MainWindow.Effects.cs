@@ -161,7 +161,7 @@ public partial class MainWindow
     }
     private string? Zip(DragEventArgs e)
     {
-        if (_vm.IsBusy || !_glowReady || Palette.IsVisible || _vm.ActiveProfile == null) return null;
+        if (_vm.IsBusy || !_glowReady || Palette.IsVisible || _vm.ActiveRunner == null) return null;
         var files = e.DataTransfer.TryGetFiles()?.Take(2).ToArray();
         return files is [IStorageFile file] && file.TryGetLocalPath() is { } path &&
             path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? path : null;
@@ -199,18 +199,10 @@ public partial class MainWindow
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || e.Source is not Visual v) return;
         var button = v as Button ?? v.FindAncestorOfType<Button>();
         var box = v as CheckBox ?? v.FindAncestorOfType<CheckBox>();
-        if (button == null && box == null)
-        {
-            if (v.GetSelfAndVisualAncestors().OfType<Control>().Any(x => x.Classes.Contains("runner-card"))) UiAudio.Play(UiSound.Tick);
-            return;
-        }
-        UiAudio.Play(UiSound.Tick);
         if (box != null)
         {
             Bounce(box, 6);
             Fx.Play("check", At(e.GetPosition(this)), .28);
-            if (box != AllModsBox && box.DataContext is not ModItemViewModel)
-                Fx.Play("trail", At(e.GetPosition(this)), .28);
         }
         if (button?.Command == _vm.TogglePinCommand && button.Content is Control icon) Bounce(icon, -12);
         if (button == null) return;

@@ -23,8 +23,11 @@ public static class RunnerCatalog
         TypeInfoResolver = CoreJsonContext.Default
     };
 
-    public static string CustomRunnersPath =>
-        Path.Combine(ConfigStore.GetDefaultAppDataDir(), CustomFileName);
+    public static string CustomRunnersPath => Path.Combine(
+        OperatingSystem.IsWindows()
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share"),
+        "GTA6MM", CustomFileName);
 
     public static IReadOnlyList<RunnerDefinition> LoadAll()
     {
@@ -39,7 +42,16 @@ public static class RunnerCatalog
     }
 
     public static IReadOnlyList<RunnerDefinition> LoadAuthoritative() => LoadFrom(AuthoritativePath(), authoritative: true);
-    public static IReadOnlyList<RunnerDefinition> LoadCustom() => LoadFrom(CustomRunnersPath, authoritative: false);
+    public static IReadOnlyList<RunnerDefinition> LoadCustom()
+    {
+        var legacy = Path.Combine(ConfigStore.GetDefaultAppDataDir(), CustomFileName);
+        if (!File.Exists(CustomRunnersPath) && File.Exists(legacy))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CustomRunnersPath)!);
+            File.Copy(legacy, CustomRunnersPath, overwrite: false);
+        }
+        return LoadFrom(CustomRunnersPath, authoritative: false);
+    }
 
     public static RunnerDefinition? FindById(string? id)
     {
@@ -48,7 +60,7 @@ public static class RunnerCatalog
         return LoadAll().FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
     }
 
-    // Finds the catalog definition that matches a repo (used to detect if an installed profile is a known runner).
+    // Finds the catalog definition that matches a repo (used to detect if an installed runner is a known runner).
     public static RunnerDefinition? FindByRepo(string? host, string owner, string repo)
     {
         var key = RepoHosts.Key(host, owner, repo);
@@ -61,8 +73,6 @@ public static class RunnerCatalog
             throw new ArgumentException("Runner id cannot be empty.", nameof(definition));
         if (string.IsNullOrWhiteSpace(definition.Name))
             throw new ArgumentException("Runner name cannot be empty.", nameof(definition));
-        if (string.IsNullOrWhiteSpace(definition.GameExe))
-            throw new ArgumentException("Runner game exe cannot be empty.", nameof(definition));
 
         var list = LoadCustom().ToList();
         var existing = list.FindIndex(d => string.Equals(d.Id, definition.Id, StringComparison.OrdinalIgnoreCase));
@@ -85,26 +95,44 @@ public static class RunnerCatalog
         var path = CustomRunnersPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = JsonSerializer.Serialize(list.ToList(), CoreJsonContext.Default.ListRunnerDefinition);
-        File.WriteAllText(path, json);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 
     private static IReadOnlyList<RunnerDefinition> LoadFrom(string path, bool authoritative)
     {
         try
         {
-            if (!File.Exists(path))
+            string json;
+            if (File.Exists(path))
+                json = File.ReadAllText(path);
+            else if (authoritative)
+            {
+                using var stream = typeof(RunnerCatalog).Assembly.GetManifestResourceStream(AuthoritativeFileName);
+                if (stream is null) return [];
+                using var reader = new StreamReader(stream);
+                json = reader.ReadToEnd();
+            }
+            else
                 return [];
-            var json = File.ReadAllText(path);
             var list = JsonSerializer.Deserialize(json, CoreJsonContext.Default.ListRunnerDefinition) ?? [];
             var result = new List<RunnerDefinition>(list.Count);
             foreach (var item in list)
             {
-                if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.GameExe))
+                if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Name) || (authoritative && string.IsNullOrWhiteSpace(item.GameExe)))
                     continue;
                 item.IsAuthoritative = authoritative;
                 item.Id = item.Id.Trim();
                 item.Name = item.Name.Trim();
-                item.GameExe = item.GameExe.Trim();
+                item.GameExe = item.GameExe?.Trim() ?? string.Empty;
                 item.LauncherExe = string.IsNullOrWhiteSpace(item.LauncherExe) ? null : item.LauncherExe.Trim();
                 item.RepoHost = string.IsNullOrWhiteSpace(item.RepoHost) ? null : item.RepoHost.Trim();
                 item.RepoOwner = string.IsNullOrWhiteSpace(item.RepoOwner) ? null : item.RepoOwner.Trim();

@@ -7,27 +7,27 @@ namespace Gta6ModManager.Core.Services;
 // runners that predate a requirement. Add a line to MissingFields when a new field becomes required.
 public static class RunnerRequirements
 {
-    public static IReadOnlyList<string> MissingFields(ModProfile profile)
+    public static IReadOnlyList<string> MissingFields(ModRunner runnerEntry)
     {
         var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(profile.RunnerDirectory))
+        if (string.IsNullOrWhiteSpace(runnerEntry.RunnerDirectory))
             missing.Add("Runner directory");
-        if (string.IsNullOrWhiteSpace(profile.RunnerExePath))
+        if (string.IsNullOrWhiteSpace(runnerEntry.RunnerExePath))
             missing.Add("Path to runner exe");
-        if (profile.Platform == RunnerPlatform.LinuxProton)
+        if (runnerEntry.Platform == RunnerPlatform.LinuxProton)
         {
-            if (string.IsNullOrWhiteSpace(profile.ProtonPath))
+            if (string.IsNullOrWhiteSpace(runnerEntry.ProtonPath))
                 missing.Add("Proton version");
-            if (string.IsNullOrWhiteSpace(profile.ProtonCommand))
+            if (string.IsNullOrWhiteSpace(runnerEntry.ProtonCommand))
                 missing.Add("Proton command");
         }
         return missing;
     }
 
     // "Missing: Runner directory, Path to runner exe", or null when nothing is missing.
-    public static string? ErrorText(ModProfile profile)
+    public static string? ErrorText(ModRunner runnerEntry)
     {
-        var missing = MissingFields(profile);
+        var missing = MissingFields(runnerEntry);
         return missing.Count == 0 ? null : "Missing: " + string.Join(", ", missing);
     }
 }

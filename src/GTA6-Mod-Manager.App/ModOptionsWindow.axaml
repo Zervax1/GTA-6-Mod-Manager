@@ -33,25 +33,25 @@
 
     <!-- A linked repository: switch versions, check for an update, open its page. -->
     <StackPanel x:Name="LinkedPanel" Spacing="8">
-      <Button Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button Classes="button secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
               Content="Versions" Click="OnVersionsClick"
               ToolTip.Tip="Install a different release (older, newer or a pre-release)" />
-      <Button Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button Classes="button secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
               Content="Check for updates" Click="OnCheckClick" ToolTip.Tip="Check this mod for a newer release" />
-      <Button x:Name="OpenRepoButton" Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="OpenRepoButton" Classes="button secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
               Click="OnOpenRepoClick" />
     </StackPanel>
 
-    <Button x:Name="RollbackButton" Classes="secondary" Content="Roll back to previous version" Click="OnRollbackClick"/>
-    <Button x:Name="KeepButton" Classes="secondary" Content="Game ran successfully — keep this version" Click="OnKeepClick"/>
+    <Button x:Name="RollbackButton" Classes="button secondary" Content="Roll back to previous version" Click="OnRollbackClick"/>
+    <Button x:Name="KeepButton" Classes="button secondary" Content="Game ran successfully — keep this version" Click="OnKeepClick"/>
     <!-- No repository yet. -->
-    <Button x:Name="LinkButton" Classes="secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+    <Button x:Name="LinkButton" Classes="button secondary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
             Content="Link repository" Click="OnLinkClick"
             ToolTip.Tip="Link a GitHub, GitLab, Codeberg or git.gtahub.st repository to get updates" />
-    <CheckBox x:Name="NoRepositoryBox" Content="This mod has no repository"
+    <CheckBox Classes="checkbox" x:Name="NoRepositoryBox" Content="This mod has no repository"
               ToolTip.Tip="Stop flagging this mod in the library for not being linked to a repository" />
 
-    <Button Classes="secondary small" Content="Close" MinWidth="90" HorizontalAlignment="Right"
+    <Button Classes="button secondary small" Content="Close" MinWidth="90" HorizontalAlignment="Right"
             HorizontalContentAlignment="Center" Click="OnCloseClick" />
   </StackPanel>
 </Window>

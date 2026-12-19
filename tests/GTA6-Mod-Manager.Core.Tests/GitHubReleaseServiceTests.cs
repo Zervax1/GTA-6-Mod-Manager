@@ -6,6 +6,37 @@ namespace Gta6ModManager.Core.Tests;
 
 public sealed class GitHubReleaseServiceTests
 {
+    [Theory]
+    [InlineData(".tar.gz")]
+    [InlineData(".tgz")]
+    [InlineData(".gz")]
+    public void ExtractsGzipDownloads(string extension)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var archive = Path.Combine(root, "runner.exe" + extension);
+            using (var file = File.Create(archive))
+            using (var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Compress))
+            {
+                if (extension == ".gz")
+                    gzip.Write("runner payload"u8);
+                else
+                {
+                    using var writer = new System.Formats.Tar.TarWriter(gzip, leaveOpen: true);
+                    using var data = new MemoryStream("runner payload"u8.ToArray());
+                    writer.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "runner.exe") { DataStream = data });
+                }
+            }
+            Assert.True(GitHubReleaseService.IsArchive(archive));
+            var files = new GitHubReleaseService(new HttpClient()).ExtractAllFiles(archive, Path.Combine(root, "out"));
+            Assert.Equal("runner payload", File.ReadAllText(Assert.Single(files)));
+            Assert.Equal("runner.exe", Path.GetFileName(files[0]));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private const string Releases = """
         [{"tag_name":"v2.0-beta","prerelease":true,"draft":false,"assets":[]},
          {"tag_name":"v1.9-draft","prerelease":false,"draft":true,"assets":[]},

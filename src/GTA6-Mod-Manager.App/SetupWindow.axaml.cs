@@ -259,7 +259,7 @@ public partial class SetupWindow : Window
         }
 
         var deletion = new DataDeletion(
-            SettingsAndProfiles: SettingsBox.IsChecked == true,
+            SettingsAndRunners: SettingsBox.IsChecked == true,
             StoredModCopies: StoredModsBox.IsChecked == true,
             Cache: CacheBox.IsChecked == true,
             ModsInRunners: ModsBox.IsChecked == true);

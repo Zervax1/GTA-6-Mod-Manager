@@ -16,8 +16,8 @@
     </StackPanel>
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-      <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
-      <Button x:Name="ConfirmButton" Classes="primary" Content="Confirm" MinWidth="120" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
+      <Button x:Name="CancelButton" Classes="button secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick"/>
+      <Button x:Name="ConfirmButton" Classes="button primary" Content="Confirm" MinWidth="120" HorizontalContentAlignment="Center" Click="OnConfirmClick"/>
     </StackPanel>
   </Grid>
 </Window>

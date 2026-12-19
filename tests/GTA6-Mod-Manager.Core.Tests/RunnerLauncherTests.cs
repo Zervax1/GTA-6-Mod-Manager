@@ -29,7 +29,7 @@ public sealed class RunnerLauncherTests
     [Fact]
     public void Problem_names_a_missing_exe()
     {
-        var profile = new ModProfile
+        var runnerEntry = new ModRunner
         {
             Id = "a",
             Name = "Test",
@@ -40,7 +40,7 @@ public sealed class RunnerLauncherTests
             ProtonCommand = "umu-run /nowhere/larp.exe",
         };
 
-        Assert.Contains("not found", RunnerLauncher.Problem(profile));
+        Assert.Contains("not found", RunnerLauncher.Problem(runnerEntry));
     }
 
     [Fact]

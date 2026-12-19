@@ -27,13 +27,13 @@ public sealed class BackupServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Restore_on_a_new_computer_recreates_profiles_mods_links_and_enabled_state()
+    public async Task Restore_on_a_new_computer_recreates_runners_mods_links_and_enabled_state()
     {
         var runner = Path.Combine(_root, "runner");
         Directory.CreateDirectory(runner);
 
         var source = await NewManagerAsync("source");
-        var profile = source.CreateProfile("Main game", RunnerPlatform.LinuxProton);
+        var runnerEntry = source.CreateRunner("Main game", RunnerPlatform.LinuxProton);
         source.SetRunnerDirectory(runner);
         var radio = source.AddMod(new[]
         {
@@ -58,13 +58,13 @@ public sealed class BackupServiceTests : IDisposable
         var target = await NewManagerAsync("target");
         var result = new BackupService(target).Import(zip, restoreTheme: true);
 
-        Assert.Contains("Main game", result.Profiles);
+        Assert.Contains("Main game", result.Runners);
         Assert.Equal(2, result.Mods);
         Assert.Equal(1, result.Enabled);
         Assert.Contains(result.Problems, p => p.Contains("Big installer mod"));
         Assert.Equal("gta6", target.Config.Theme);
 
-        var restored = target.Config.Profiles.Single(p => p.Name == "Main game");
+        var restored = target.Config.Runners.Single(p => p.Name == "Main game");
         Assert.Equal(RunnerPlatform.LinuxProton, restored.Platform);
         var restoredRadio = restored.Mods.Single(m => m.Name == "Radio");
         Assert.True(restoredRadio.Enabled);
@@ -77,26 +77,26 @@ public sealed class BackupServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Restore_on_the_same_computer_adds_a_renamed_profile_and_leaves_mods_disabled()
+    public async Task Restore_on_the_same_computer_adds_a_renamed_runner_and_leaves_mods_disabled()
     {
         var runner = Path.Combine(_root, "runner");
         Directory.CreateDirectory(runner);
         var manager = await NewManagerAsync("same");
-        manager.CreateProfile("Main game");
+        manager.CreateRunner("Main game");
         manager.SetRunnerDirectory(runner);
         var mod = manager.AddMod(new[] { new ModFileSource(WriteSource("a.asi", "a"), "a.asi") }, "A");
         manager.EnableMod(mod.Id);
-        var activeBefore = manager.ActiveProfile.Id;
+        var activeBefore = manager.ActiveRunner.Id;
 
         var zip = Path.Combine(_root, "backup.zip");
         new BackupService(manager).Export(zip);
         var result = new BackupService(manager).Import(zip, restoreTheme: false);
 
-        Assert.Contains("Main game (restored)", result.Profiles);
+        Assert.Contains("Main game (restored)", result.Runners);
         Assert.Equal(0, result.Enabled);
-        Assert.Contains(result.Problems, p => p.Contains("another profile already uses"));
-        Assert.Equal(activeBefore, manager.ActiveProfile.Id);
-        Assert.True(manager.Config.Profiles.Single(p => p.Name == "Main game").Mods.Single().Enabled);
+        Assert.Contains(result.Problems, p => p.Contains("another runner already uses"));
+        Assert.Equal(activeBefore, manager.ActiveRunner.Id);
+        Assert.True(manager.Config.Runners.Single(p => p.Name == "Main game").Mods.Single().Enabled);
     }
 
     [Fact]

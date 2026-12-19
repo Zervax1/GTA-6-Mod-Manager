@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Gta6ModManager.App.LarpSettingsWindow"
+        Width="760" Height="720" MinWidth="620" MinHeight="480"
+        Title="larp-more-better settings"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="14">
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="TitleText" Text="larp-more-better settings" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+      <TextBlock x:Name="PathText" Classes="subtle" FontSize="12" TextWrapping="Wrap"/>
+      <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                 Text="Settings saved to options.ini / env.ini in the larp install. Unknown existing keys are preserved."/>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="14" Margin="0,0,8,0">
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="LAUNCH / DISPLAY"/>
+            <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+              <TextBlock VerticalAlignment="Center" Text="Console"/>
+              <ComboBox Classes="dropdown" x:Name="ConsoleBox" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="VSync"/>
+              <ComboBox Classes="dropdown" x:Name="VsyncBox" Grid.Row="1" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="No tearing"/>
+              <ComboBox Classes="dropdown" x:Name="NoTearingBox" Grid.Row="2" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="Display mode"/>
+              <ComboBox Classes="dropdown" x:Name="DisplayModeBox" Grid.Row="3" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="Frame rate cap (LARP_FRAME_RATE)"/>
+              <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Slider Classes="slider" x:Name="FrameRateSlider" Minimum="0" Maximum="240" TickFrequency="10" IsSnapToTickEnabled="False"/>
+                <TextBlock x:Name="FrameRateValueText" Grid.Column="1" Width="70" VerticalAlignment="Center" Classes="subtle"/>
+              </Grid>
+
+              <TextBlock Grid.Row="5" VerticalAlignment="Center" Text="Monitor (LARP_MONITOR)"/>
+              <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Slider Classes="slider" x:Name="MonitorSlider" Minimum="0" Maximum="9" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                <TextBlock x:Name="MonitorValueText" Grid.Column="1" Width="70" VerticalAlignment="Center" Classes="subtle"/>
+              </Grid>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="FEATURES"/>
+            <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+              <TextBlock VerticalAlignment="Center" Text="Streamline"/>
+              <CheckBox Classes="checkbox" x:Name="StreamlineBox" Grid.Column="1" Content="Enabled"/>
+
+              <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="Frame warp"/>
+              <CheckBox Classes="checkbox" x:Name="FrameWarpBox" Grid.Row="1" Grid.Column="1" Content="Enabled"/>
+
+              <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="MFG Unlocker"/>
+              <ComboBox Classes="dropdown" x:Name="MfgUnlockerBox" Grid.Row="2" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="Low memory mode"/>
+              <CheckBox Classes="checkbox" x:Name="LowMemoryBox" Grid.Row="3" Grid.Column="1" Content="Use low RAM settings"/>
+
+              <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="Shader prewarm tier"/>
+              <ComboBox Classes="dropdown" x:Name="PrewarmBox" Grid.Row="4" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="5" VerticalAlignment="Center" Text="Shader replace"/>
+              <ComboBox Classes="dropdown" x:Name="ShaderReplaceBox" Grid.Row="5" Grid.Column="1" MinWidth="220"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="SYSTEM / ADVANCED"/>
+            <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+              <TextBlock VerticalAlignment="Center" Text="CPU cores"/>
+              <ComboBox Classes="dropdown" x:Name="CpuCoresBox" Grid.Column="1" MinWidth="220"/>
+
+              <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="Shadow forms"/>
+              <CheckBox Classes="checkbox" x:Name="ShadowAltBox" Grid.Row="1" Grid.Column="1" Content="Use alt shadow forms (shader-replace-alt)"/>
+
+              <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="Audio buffer"/>
+              <ComboBox Classes="dropdown" x:Name="AudioBufferBox" Grid.Row="2" Grid.Column="1" MinWidth="220"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <TextBlock x:Name="StatusText" Classes="subtle" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <Button Grid.Column="1" Classes="button secondary" Content="Cancel" Click="OnCancelClick"/>
+      <Button Grid.Column="2" Classes="button primary" Content="Save" Click="OnSaveClick"/>
+    </Grid>
+  </Grid>
+</Window>

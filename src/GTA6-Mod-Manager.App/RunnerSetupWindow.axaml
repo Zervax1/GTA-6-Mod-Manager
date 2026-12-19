@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="Gta6ModManager.App.ProfileSetupWindow" KeyDown="OnSetupKeyDown"
+        x:Class="Gta6ModManager.App.RunnerSetupWindow" KeyDown="OnSetupKeyDown"
         Title="Runner Setup"
         Width="640"
         Height="760"

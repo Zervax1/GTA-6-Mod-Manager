@@ -101,7 +101,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:LogViewChoice">
-                <Button Classes="secondary small" Classes.selected="{Binding IsSelected}" Content="{Binding Label}"
+                <Button Classes="button secondary small" Classes.selected="{Binding IsSelected}" Content="{Binding Label}"
                         Tag="{Binding}" Click="OnViewClick" ToolTip.Tip="{Binding Path}" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -110,23 +110,23 @@
 
         <!-- Search, level, follow, and what can be done with the lines. -->
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-          <TextBox x:Name="LogSearchBox" Watermark="Type to search this log" Text="{Binding SearchText}" VerticalAlignment="Center" />
-          <ComboBox Grid.Column="1" MinWidth="170" VerticalAlignment="Stretch" ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}"
+          <TextBox Classes="input" x:Name="LogSearchBox" Watermark="Type to search this log" Text="{Binding SearchText}" VerticalAlignment="Center" />
+          <ComboBox Classes="dropdown" Grid.Column="1" MinWidth="170" VerticalAlignment="Stretch" ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}"
                     ToolTip.Tip="Which lines to show" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-            <Button Classes="secondary" Classes.selected="{Binding Follow}" Padding="10,0" VerticalAlignment="Stretch" Click="OnFollowClick"
+            <Button Classes="button secondary" Classes.selected="{Binding Follow}" Padding="10,0" VerticalAlignment="Stretch" Click="OnFollowClick"
                     ToolTip.Tip="Keep the newest line in view">
               <PathIcon Data="{StaticResource IconChevronDown}" Width="18" Height="18" />
             </Button>
-            <Button Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnCopyClick"
+            <Button Classes="button secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnCopyClick"
                     ToolTip.Tip="Copy the selected lines, or every line shown when none are selected (Ctrl+C)">
               <PathIcon Data="{StaticResource IconFile}" Width="16" Height="16" />
             </Button>
-            <Button Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnOpenFolderClick"
+            <Button Classes="button secondary" Padding="10,0" VerticalAlignment="Stretch" Click="OnOpenFolderClick"
                     ToolTip.Tip="Open the folder these logs are in">
               <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
             </Button>
-            <Button Classes="secondary" Content="Save for bug report" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnSaveReportClick"
+            <Button Classes="button secondary" Content="Save for bug report" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnSaveReportClick"
                     ToolTip.Tip="Save the manager's log and the selected (or newest) runner session in one file, with your home folder written as ~" />
           </StackPanel>
         </Grid>
@@ -153,7 +153,7 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
                                Classes.error="{Binding IsError}" Classes.warning="{Binding IsWarn}" Classes.muted="{Binding IsDebug}" />
-                    <Button Grid.Column="1" Classes="icon" Width="20" Height="18" Padding="0" VerticalAlignment="Top"
+                    <Button Grid.Column="1" Classes="button icon" Width="20" Height="18" Padding="0" VerticalAlignment="Top"
                             IsVisible="{Binding HasDetail}" Tag="{Binding}" Click="OnDetailClick" ToolTip.Tip="Show or hide the details">
                       <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" />
                     </Button>

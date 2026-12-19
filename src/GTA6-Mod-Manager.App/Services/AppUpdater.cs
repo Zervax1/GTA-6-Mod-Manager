@@ -10,7 +10,7 @@ public sealed record AppUpdateInfo(string Version, string Tag, string ReleaseUrl
 // Updates GTA 6 Mod Manager itself from the latest stable release of its GitHub repository.
 // A release carries the same Setup files build.sh/build.ps1 produce; updating downloads the one for
 // this system and runs it silently (--setup --silent --launch): it waits for this app to quit,
-// replaces the installed copy, and starts the new version. Profiles, mods and settings are untouched.
+// replaces the installed copy, and starts the new version. Runners, mods and settings are untouched.
 public sealed class AppUpdater
 {
     public const string Owner = "Zervax1";

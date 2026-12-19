@@ -283,46 +283,46 @@ public static class RunnerSessions
     }
 
     // Starts the runner and its session. Throws when the runner can't be started (for example umu-run isn't installed).
-    public static RunnerSession Start(ModProfile profile)
+    public static RunnerSession Start(ModRunner runnerEntry)
     {
-        if (RunnerLauncher.Problem(profile) is { } problem)
+        if (RunnerLauncher.Problem(runnerEntry) is { } problem)
             throw new InvalidOperationException(problem);
 
         var now = DateTime.Now;
-        var folder = Path.Combine(Root, $"{now:yyyyMMdd-HHmmss}-{Slug(profile.Name)}");
+        var folder = Path.Combine(Root, $"{now:yyyyMMdd-HHmmss}-{Slug(runnerEntry.Name)}");
         for (var n = 2; Directory.Exists(folder); n++)
-            folder = Path.Combine(Root, $"{now:yyyyMMdd-HHmmss}-{Slug(profile.Name)}-{n}");
+            folder = Path.Combine(Root, $"{now:yyyyMMdd-HHmmss}-{Slug(runnerEntry.Name)}-{n}");
         Directory.CreateDirectory(folder);
 
-        var proton = !OperatingSystem.IsWindows() && profile.Platform == RunnerPlatform.LinuxProton;
+        var proton = !OperatingSystem.IsWindows() && runnerEntry.Platform == RunnerPlatform.LinuxProton;
         var session = new RunnerSession(folder, new RunnerSessionInfo
         {
-            RunnerId = profile.Id,
-            RunnerName = profile.Name,
-            Platform = profile.Platform,
+            RunnerId = runnerEntry.Id,
+            RunnerName = runnerEntry.Name,
+            Platform = runnerEntry.Platform,
             StartedAt = now,
-            ProtonDebugLog = proton && profile.ProtonDebugLog
+            ProtonDebugLog = proton && runnerEntry.ProtonDebugLog
         });
 
         // larp-more-better mirrors its log to LARP_LOG_FILE (a Windows path under Proton), unless the runner sets it itself.
         var extra = new Dictionary<string, string>();
-        var larpFile = RunnerLogFiles.IsLarp(profile) && !RunnerLauncher.SetsVariable(proton ? profile.ProtonEnvironment : null, "LARP_LOG_FILE");
+        var larpFile = RunnerLogFiles.IsLarp(runnerEntry) && !RunnerLauncher.SetsVariable(proton ? runnerEntry.ProtonEnvironment : null, "LARP_LOG_FILE");
         if (larpFile)
         {
             var path = Path.Combine(folder, RunnerLogFiles.LarpLogName);
             extra["LARP_LOG_FILE"] = proton ? RunnerLogFiles.WinePath(path) : path;
         }
-        session.Info.Files = RunnerLogFiles.Find(profile, folder, larpFile);
+        session.Info.Files = RunnerLogFiles.Find(runnerEntry, folder, larpFile);
 
-        var info = RunnerLauncher.BuildStartInfo(profile,
+        var info = RunnerLauncher.BuildStartInfo(runnerEntry,
             outputPath: OperatingSystem.IsWindows() ? null : session.OutputPath,
             protonLogDir: session.Info.ProtonDebugLog ? folder : null,
             extraEnvironment: extra,
-            arguments: KnownRunners.LaunchArguments(profile));
+            arguments: KnownRunners.LaunchArguments(runnerEntry));
 
         var header = new StringBuilder()
-            .Append($"Starting {profile.Name} at {now:yyyy-MM-dd HH:mm:ss}\n")
-            .Append($"Platform: {(proton ? "Linux (Proton)" : profile.Platform.ToString())}\n")
+            .Append($"Starting {runnerEntry.Name} at {now:yyyy-MM-dd HH:mm:ss}\n")
+            .Append($"Platform: {(proton ? "Linux (Proton)" : runnerEntry.Platform.ToString())}\n")
             .Append($"Folder: {info.WorkingDirectory}\n");
         if (OperatingSystem.IsWindows())
             header.Append($"Exe: {info.FileName}\n").Append("Windows games print no output here; the start and the exit are recorded.\n");
@@ -346,7 +346,7 @@ public static class RunnerSessions
             session.Info.ExitCode = -1;
             Save(session);
             Add(session);
-            Log.Write(LogLevel.Error, "Runner", $"Could not start {profile.Name}.", ex);
+            Log.Write(LogLevel.Error, "Runner", $"Could not start {runnerEntry.Name}.", ex);
             throw;
         }
 
@@ -354,7 +354,7 @@ public static class RunnerSessions
         Save(session);
         Add(session);
         Log.Write(LogLevel.Info, "Runner",
-            $"Started {profile.Name} (process {process.Id}){(session.Info.ProtonDebugLog ? " with Proton's debug log on" : string.Empty)}. Session folder: {folder}");
+            $"Started {runnerEntry.Name} (process {process.Id}){(session.Info.ProtonDebugLog ? " with Proton's debug log on" : string.Empty)}. Session folder: {folder}");
         session.Track(process);
         Started?.Invoke(session);
         return session;

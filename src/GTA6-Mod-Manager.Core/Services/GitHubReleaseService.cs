@@ -423,7 +423,30 @@ public sealed class GitHubReleaseService
         {
             ExtractZip(archivePath, directory);
         }
-        else if (extension is ".tar.gz" or ".tgz" or ".tar")
+        else if (extension is ".tar.gz" or ".gz")
+        {
+            using var source = File.OpenRead(archivePath);
+            using var gzip = new GZipStream(source, CompressionMode.Decompress);
+            if (extension == ".tar.gz")
+                TarFile.ExtractToDirectory(gzip, directory, overwriteFiles: true);
+            else
+            {
+                var name = StripArchiveExtension(Path.GetFileName(archivePath));
+                var target = PathGuard.CombineRelative(directory, name);
+                using var output = File.Create(target);
+                var buffer = new byte[81920];
+                long total = 0;
+                int count;
+                while ((count = gzip.Read(buffer)) > 0)
+                {
+                    total += count;
+                    if (total > MaxExtractedFileBytes)
+                        throw new InvalidDataException("Gzip output exceeds the extraction size limit.");
+                    output.Write(buffer, 0, count);
+                }
+            }
+        }
+        else if (extension == ".tar")
         {
             TarFile.ExtractToDirectory(archivePath, directory, overwriteFiles: true);
         }
@@ -522,7 +545,7 @@ public sealed class GitHubReleaseService
     }
 
     // Archives the app can unpack.
-    public static readonly string[] ArchiveExtensions = { ".zip", ".7z", ".rar", ".tar.gz", ".tgz", ".tar" };
+    public static readonly string[] ArchiveExtensions = { ".zip", ".7z", ".rar", ".tar.gz", ".tgz", ".tar", ".gz" };
 
     public static bool IsArchive(string path) =>
         ArchiveExtensions.Any(ext => path.EndsWith(ext, StringComparison.OrdinalIgnoreCase));

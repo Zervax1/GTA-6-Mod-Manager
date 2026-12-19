@@ -30,7 +30,7 @@ public partial class MainWindow
         {
             Add("Add mod", () => OnAddModClick(null, new()));
             Add("Check all updates", () => OnCheckAllUpdatesClick(null, new()));
-            foreach (var p in _vm.Profiles) Add("Runner · " + p.Name, async () => await SelectRunnerAsync(p.Id));
+            foreach (var p in _vm.Runners) Add("Runner · " + p.Name, async () => await SelectRunnerAsync(p.Id));
         }
         foreach (var m in _vm.SearchableMods())
             Add("Mod · " + m.Name, () => _vm.FindMod(m.Name, m.Location));

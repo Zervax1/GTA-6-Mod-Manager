@@ -32,8 +32,8 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 - Choose Files: the README heading no longer has a second arrow beside it.
 - Settings measures the cache size again each time it's opened, so it shows what's there now.
 - The Add Mod button is a plus icon.
-- Profile banner: Add Mod and the profile's buttons sit on the right, level with the profile name,
-  and the profile chips use the full width. When there are more than fit, they scroll sideways
+- Runner banner: Add Mod and the runner's buttons sit on the right, level with the runner name,
+  and the runner chips use the full width. When there are more than fit, they scroll sideways
   (a slim scrollbar, or the mouse wheel).
 - The My Mods, Browse and Settings tabs sit on the right of the top bar.
 - Browse: the mod counter above the catalogue is gone (it now only shows while loading, on errors,
@@ -46,16 +46,16 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 - Uninstall: "Also delete" is a heading above the box, and the Select all button is now a
   "Select:" checkbox at the top of the box, separated from the items by a line (a dash when some
   are ticked).
-- Profile banner: "New profile" is a plus icon button, and the "Active profile" heading and the
+- Runner banner: "New runner" is a plus icon button, and the "Active runner" heading and the
   platform and file-type line under the name are gone.
-- Profile setup: the runner folder's Browse button is a folder icon.
+- Runner setup: the runner folder's Browse button is a folder icon.
 - Renaming a file (double-click or F2) selects its name but not its extension.
 - Lists in the release asset and version dialogs use the app's card background instead of gray.
 
 ### Removed
-- Unused code and resources: an old footer colour, an unused icon, catalogue reload command, profile
+- Unused code and resources: an old footer colour, an unused icon, catalogue reload command, runner
   labels and several unused helper methods. The tray icon's source drawing is no longer bundled.
-- Profile setup: the Proton mod files section. Proton runners use Windows mod files; only Linux
+- Runner setup: the Proton mod files section. Proton runners use Windows mod files; only Linux
   (native) runners use Linux files.
 
 ## [0.3.0] - 2026-12-17
@@ -65,14 +65,14 @@ Browse tab, a simpler Settings page, a choosable install folder, and fixes to fi
 release lookups.
 
 ### Added
-- Browse: a profile picker at the top left, and a dropdown beside Install with "Install latest" and "Install version..." (pick any release of the mod).
+- Browse: a runner picker at the top left, and a dropdown beside Install with "Install latest" and "Install version..." (pick any release of the mod).
 - Choose Install Folders: double-click a file or folder name (or press F2) to rename it; renaming a
   folder changes where everything inside it installs.
 - The installer can install to a folder of your choice (Browse, or type a path; Default goes back to
   the standard one). Updates keep that folder, and choosing another one moves the installation.
   Silent installs take `--install-dir <folder>`.
-- Backups: export profiles, settings and every mod's files to one `.zip`, and restore them as new
-  profiles (Settings, Installation, Backup).
+- Backups: export runners, settings and every mod's files to one `.zip`, and restore them as new
+  runners (Settings, Installation, Backup).
 
 ### Changed
 - Mod rows: the version sits next to the name, in place of the green dot and "Enabled" (the checkbox shows that).
@@ -93,14 +93,14 @@ release lookups.
 - The theme picker is an even 4 x 3 grid of larger previews that fills the card.
 - Disabling a mod moves its files into `<runner>/.disabled/` instead of deleting them; enabling moves
   them back, keeping any edits.
-- A launcher-style layout: a top bar with section tabs, and a banner for the active profile holding the
-  profile switcher, the profile's options and a large Add Mod button. Panels and buttons are flatter
-  and squarer, including the platform choices in the profile dialog.
+- A launcher-style layout: a top bar with section tabs, and a banner for the active runner holding the
+  runner switcher, the runner's options and a large Add Mod button. Panels and buttons are flatter
+  and squarer, including the platform choices in the runner dialog.
 - Choose Install Folders shows a folder tree, collapsed by default, and a folder's destination can be
   set for everything inside it at once.
-- The active profile's runner folder and Refresh are now icon buttons beside its settings, and Check
+- The active runner's runner folder and Refresh are now icon buttons beside its settings, and Check
   All Updates sits at the right of the Mods / Plugins / Scripts tabs.
-- Uninstall lets you choose what to delete, each on its own: settings and profiles, stored mod
+- Uninstall lets you choose what to delete, each on its own: settings and runners, stored mod
   copies, the cache, and the mods in your runner folders.
 - The new app icon is used in the top bar and the README.
 - New theme, Nightfall: deep navy with a bright blue accent. GTA VI stays the default.
@@ -179,7 +179,7 @@ release lookups.
 
 First release.
 
-- Profiles, one per runner folder, with a guided first-run setup.
+- Runners, one per runner folder, with a guided first-run setup.
 - Libraries for `mods/`, and for VISE's `plugins/` and `scripts/`.
 - Install from GitHub releases or from local files, folders and archives, with a file picker.
 - Update checks, version switching, enable, disable and uninstall per mod.

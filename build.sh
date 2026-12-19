@@ -12,6 +12,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Resolve the SDK without requiring a shell startup file to modify PATH.
+# DOTNET_ROOT supports custom SDK locations; ~/.dotnet is dotnet-install's default.
+dotnet_cmd=$(command -v dotnet || true)
+if [ -z "$dotnet_cmd" ]; then
+  for sdk_dir in "${DOTNET_ROOT:-}" "$HOME/.dotnet"; do
+    if [ -n "$sdk_dir" ] && [ -x "$sdk_dir/dotnet" ]; then
+      dotnet_cmd="$sdk_dir/dotnet"
+      break
+    fi
+  done
+fi
+if [ -z "$dotnet_cmd" ]; then
+  echo "The .NET 11 SDK is required to build. Install it in ~/.dotnet, add dotnet to PATH, or set DOTNET_ROOT to its installation directory." >&2
+  exit 1
+fi
+
 project=src/GTA6-Mod-Manager.App/GTA6-Mod-Manager.App.csproj
 staging=src/GTA6-Mod-Manager.App/bin/publish   # git-ignored
 targets=("$@")
@@ -23,7 +39,7 @@ build_installer() {
   local rid=$1 exe=$2 name=$3
   echo "==> $rid -> dist/$name"
   rm -rf "$staging/$rid"
-  dotnet publish "$project" -c Release -r "$rid" -o "$staging/$rid" --nologo
+  "$dotnet_cmd" publish "$project" -c Release -r "$rid" -o "$staging/$rid" --nologo
   mkdir -p dist
   cp "$staging/$rid/$exe" "dist/$name"
   chmod +x "dist/$name" 2>/dev/null || true   # no-op on Windows file systems

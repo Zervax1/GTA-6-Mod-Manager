@@ -2,11 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace Gta6ModManager.Core.Models;
 
-public sealed class ModProfile
+public sealed class ModRunner
 {
     public required string Id { get; init; }
     public required string Name { get; set; }
     public string? RunnerDirectory { get; set; }
+    public string? CatalogId { get; set; }
 
     // True for runners the user added themselves; only those can be deleted. The runner that was there from the start can't.
     public bool IsCustom { get; set; }
@@ -34,9 +35,11 @@ public sealed class ModProfile
 
 public sealed class ManagerConfig
 {
-    // Each profile is tied to one runner directory and holds its own mod list.
-    public List<ModProfile> Profiles { get; set; } = new();
-    public string? ActiveProfileId { get; set; }
+    // Each runner is tied to one runner directory and holds its own mod list.
+    [JsonPropertyName("profiles")]
+    public List<ModRunner> Runners { get; set; } = new();
+    [JsonPropertyName("activeProfileId")]
+    public string? ActiveRunnerId { get; set; }
 
 
     public string Theme { get; set; } = "gta6";
@@ -104,8 +107,6 @@ public sealed class VisualOptions
     public bool Cursor { get; set; } = true;
     public bool Parallax { get; set; } = true;
     public bool Clock { get; set; }
-    public bool Sound { get; set; }
-    public int Volume { get; set; } = 60;
     public int Density { get; set; } = 40;
     public int Speed { get; set; } = 100;
     public int Glow { get; set; } = 60;

@@ -10,6 +10,44 @@ public sealed class ModManagerTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "gta6-mod-manager-tests", Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public async Task Catalog_identity_is_preserved_independently_of_runner_name()
+    {
+        var store = new ConfigStore(Path.Combine(_root, "identity.json"));
+        var manager = new ModManager(store);
+        await manager.LoadAsync();
+        var custom = manager.CreateRunner("My runner");
+        custom.CatalogId = "custom-" + custom.Id;
+        var vodka = manager.CreateRunner("Vodka");
+        vodka.CatalogId = "vodka";
+        await manager.SaveAsync();
+        await manager.LoadAsync();
+        Assert.Equal("custom-" + custom.Id, manager.GetRunner(custom.Id).CatalogId);
+        Assert.Equal("vodka", manager.GetRunner(vodka.Id).CatalogId);
+    }
+
+    [Fact]
+    public async Task Removing_last_runner_stays_empty_after_reload_and_keeps_files()
+    {
+        var folder = Path.Combine(_root, "last-runner");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "runner.exe");
+        await File.WriteAllTextAsync(file, "runner");
+        var store = new ConfigStore(Path.Combine(_root, "config.json"));
+        var manager = new ModManager(store);
+        await manager.LoadAsync();
+        var runner = manager.CreateRunner("Last runner");
+        manager.SetRunnerDirectory(folder, runner.Id);
+        manager.DeleteRunner(runner.Id);
+        await manager.SaveAsync();
+        await manager.LoadAsync();
+        Assert.Empty(manager.ListRunners());
+        Assert.Null(manager.Config.ActiveRunnerId);
+        Assert.False(manager.IsRunnerConfigured);
+        Assert.Empty(manager.ListMods());
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
     public async Task Mixed_destination_files_enable_disable_and_remove_independently()
     {
         var appData = Path.Combine(_root, "appdata");
@@ -153,6 +191,7 @@ public sealed class ModManagerTests : IDisposable
         var configPath = Path.Combine(_root, "appdata", "config.json");
         var manager = new ModManager(new ConfigStore(configPath));
         await manager.LoadAsync();
+        manager.CreateRunner("Test runner");
         var pluginSource = Path.Combine(_root, "plugin.ini");
         var scriptSource = Path.Combine(_root, "script.ini");
         Directory.CreateDirectory(_root);

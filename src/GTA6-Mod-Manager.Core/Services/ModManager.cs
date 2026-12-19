@@ -25,39 +25,41 @@ public sealed partial class ModManager
     public ManagerConfig Config => _config;
     public string ConfigPath => _store.ConfigPath;
 
-    public ModProfile ActiveProfile =>
-        _config.Profiles.FirstOrDefault(p => string.Equals(p.Id, _config.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
-        ?? _config.Profiles.First();
+    private readonly ModRunner _emptyRunner = new() { Id = string.Empty, Name = "No runner installed" };
 
-    // Profile that profile-specific operations act on. Normally the active profile, but
-    // InProfile() can point it at another one (e.g. editing a non-active profile's runner).
-    private ModProfile? _scopedProfile;
-    private ModProfile Current => _scopedProfile ?? ActiveProfile;
+    public ModRunner ActiveRunner =>
+        _config.Runners.FirstOrDefault(p => string.Equals(p.Id, _config.ActiveRunnerId, StringComparison.OrdinalIgnoreCase))
+        ?? _config.Runners.FirstOrDefault() ?? _emptyRunner;
+
+    // Runner that runner-specific operations act on. Normally the active runner, but
+    // InRunner() can point it at another one (e.g. editing a non-active runner's runner).
+    private ModRunner? _scopedRunner;
+    private ModRunner Current => _scopedRunner ?? ActiveRunner;
 
     private List<ModEntry> Mods => Current.Mods;
 
-    private T InProfile<T>(string? profileId, Func<T> action)
+    private T InRunner<T>(string? runnerId, Func<T> action)
     {
-        if (string.IsNullOrWhiteSpace(profileId))
+        if (string.IsNullOrWhiteSpace(runnerId))
             return action();
 
-        var profile = GetProfile(profileId);
-        var previous = _scopedProfile;
-        _scopedProfile = profile;
+        var runnerEntry = GetRunner(runnerId);
+        var previous = _scopedRunner;
+        _scopedRunner = runnerEntry;
         try { return action(); }
-        finally { _scopedProfile = previous; }
+        finally { _scopedRunner = previous; }
     }
 
-    public ModProfile GetProfile(string id) =>
-        _config.Profiles.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))
-        ?? throw new KeyNotFoundException($"Profile not found: {id}");
+    public ModRunner GetRunner(string id) =>
+        _config.Runners.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))
+        ?? throw new KeyNotFoundException($"Runner not found: {id}");
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         _config = await _store.LoadAsync(cancellationToken);
         RecoverInstall();
-        foreach (var profile in _config.Profiles)
-            CheckDetectedExe(profile);
+        foreach (var runnerEntry in _config.Runners)
+            CheckDetectedExe(runnerEntry);
     }
 
     private readonly List<(string Root, List<ModFile> Files)> _obsoleteRevisions = new();
@@ -83,21 +85,21 @@ public sealed partial class ModManager
         finally { _saveLock.Release(); }
     }
 
-    // Profiles
-    public IReadOnlyList<ModProfile> ListProfiles() => _config.Profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    // Runners
+    public IReadOnlyList<ModRunner> ListRunners() => _config.Runners.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
-    public ModProfile CreateProfile(
+    public ModRunner CreateRunner(
         string name,
         RunnerPlatform platform = RunnerPlatform.Windows,
         ModFileKind fileKind = ModFileKind.Windows)
     {
         var trimmed = name?.Trim();
         if (string.IsNullOrWhiteSpace(trimmed))
-            throw new ArgumentException("Profile name cannot be empty.", nameof(name));
-        if (_config.Profiles.Any(p => string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException($"A profile named '{trimmed}' already exists.");
+            throw new ArgumentException("Runner name cannot be empty.", nameof(name));
+        if (_config.Runners.Any(p => string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"A runner named '{trimmed}' already exists.");
 
-        var profile = new ModProfile
+        var runnerEntry = new ModRunner
         {
             Id = Guid.NewGuid().ToString("N")[..8],
             Name = trimmed,
@@ -105,61 +107,59 @@ public sealed partial class ModManager
             FileKind = ResolveFileKind(platform, fileKind),
             IsCustom = true
         };
-        _config.Profiles.Add(profile);
-        _config.ActiveProfileId = profile.Id;
-        Log.Info($"Created runner '{profile.Name}' ({profile.Id}, {platform}).");
-        return profile;
+        _config.Runners.Add(runnerEntry);
+        _config.ActiveRunnerId = runnerEntry.Id;
+        Log.Info($"Created runner '{runnerEntry.Name}' ({runnerEntry.Id}, {platform}).");
+        return runnerEntry;
     }
 
-    public ModProfile UpdateProfile(
+    public ModRunner UpdateRunner(
         string id,
         string name,
         RunnerPlatform platform,
         ModFileKind fileKind)
     {
-        var profile = GetProfile(id);
+        var runnerEntry = GetRunner(id);
 
         var trimmed = name?.Trim();
         if (string.IsNullOrWhiteSpace(trimmed))
-            throw new ArgumentException("Profile name cannot be empty.", nameof(name));
-        if (_config.Profiles.Any(p => !ReferenceEquals(p, profile) && string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException($"A profile named '{trimmed}' already exists.");
+            throw new ArgumentException("Runner name cannot be empty.", nameof(name));
+        if (_config.Runners.Any(p => !ReferenceEquals(p, runnerEntry) && string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"A runner named '{trimmed}' already exists.");
 
-        if (profile.Name != trimmed || profile.Platform != platform)
-            Log.Info($"Updated runner '{profile.Name}' ({profile.Id}): name '{trimmed}', {platform}.");
-        profile.Name = trimmed;
-        profile.Platform = platform;
-        profile.FileKind = ResolveFileKind(platform, fileKind);
-        return profile;
+        if (runnerEntry.Name != trimmed || runnerEntry.Platform != platform)
+            Log.Info($"Updated runner '{runnerEntry.Name}' ({runnerEntry.Id}): name '{trimmed}', {platform}.");
+        runnerEntry.Name = trimmed;
+        runnerEntry.Platform = platform;
+        runnerEntry.FileKind = ResolveFileKind(platform, fileKind);
+        return runnerEntry;
     }
 
     // Windows and Proton runners both load Windows mod files.
     private static ModFileKind ResolveFileKind(RunnerPlatform platform, ModFileKind requested) => ModFileKind.Windows;
 
-    public void SwitchProfile(string id)
+    public void SwitchRunner(string id)
     {
-        if (_config.Profiles.All(p => !string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)))
-            throw new KeyNotFoundException($"Profile not found: {id}");
-        if (!string.Equals(_config.ActiveProfileId, id, StringComparison.OrdinalIgnoreCase))
-            Log.Info($"Selected runner '{GetProfile(id).Name}' ({id}).");
-        _config.ActiveProfileId = id;
+        if (_config.Runners.All(p => !string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)))
+            throw new KeyNotFoundException($"Runner not found: {id}");
+        if (!string.Equals(_config.ActiveRunnerId, id, StringComparison.OrdinalIgnoreCase))
+            Log.Info($"Selected runner '{GetRunner(id).Name}' ({id}).");
+        _config.ActiveRunnerId = id;
     }
 
-    public void DeleteProfile(string id)
+    public void DeleteRunner(string id)
     {
-        if (_config.Profiles.Count <= 1)
-            throw new InvalidOperationException("At least one profile must remain.");
 
-        var profile = GetProfile(id);
+        var runnerEntry = GetRunner(id);
 
-        _config.Profiles.Remove(profile);
-        Log.Info($"Deleted runner '{profile.Name}' ({id}) and its list of {profile.Mods.Count} mod(s).");
-        if (string.Equals(_config.ActiveProfileId, id, StringComparison.OrdinalIgnoreCase))
-            _config.ActiveProfileId = _config.Profiles[0].Id;
+        _config.Runners.Remove(runnerEntry);
+        Log.Info($"Deleted runner '{runnerEntry.Name}' ({id}) and its list of {runnerEntry.Mods.Count} mod(s).");
+        if (string.Equals(_config.ActiveRunnerId, id, StringComparison.OrdinalIgnoreCase))
+            _config.ActiveRunnerId = _config.Runners.FirstOrDefault()?.Id;
     }
 
     // Returns the number of existing mod files that were adopted from the runner's folders.
-    public int SetRunnerDirectory(string runnerDirectory, string? profileId = null)
+    public int SetRunnerDirectory(string runnerDirectory, string? runnerId = null)
     {
         if (string.IsNullOrWhiteSpace(runnerDirectory))
             throw new ArgumentException("Runner directory cannot be empty.", nameof(runnerDirectory));
@@ -168,7 +168,10 @@ public sealed partial class ModManager
         if (!Directory.Exists(full))
             throw new DirectoryNotFoundException($"Runner directory does not exist: {full}");
 
-        return InProfile(profileId, () =>
+        if (_config.Runners.Count == 0 && string.IsNullOrWhiteSpace(runnerId))
+            CreateRunner(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar)));
+
+        return InRunner(runnerId, () =>
         {
             Current.RunnerDirectory = full;
             Log.Info($"Game folder of '{Current.Name}' set to {full}.");
@@ -221,94 +224,94 @@ public sealed partial class ModManager
 
     public void SetProton(string id, string? protonPath, string? command, string? environment)
     {
-        var profile = GetProfile(id);
-        profile.ProtonPath = string.IsNullOrWhiteSpace(protonPath) ? null : protonPath.Trim();
-        profile.ProtonCommand = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
-        profile.ProtonEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
-        Log.Debug($"Proton settings of '{profile.Name}': {profile.ProtonPath ?? "no Proton"}; command {profile.ProtonCommand ?? "(none)"}.");
+        var runnerEntry = GetRunner(id);
+        runnerEntry.ProtonPath = string.IsNullOrWhiteSpace(protonPath) ? null : protonPath.Trim();
+        runnerEntry.ProtonCommand = string.IsNullOrWhiteSpace(command) ? null : command.Trim();
+        runnerEntry.ProtonEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
+        Log.Debug($"Proton settings of '{runnerEntry.Name}': {runnerEntry.ProtonPath ?? "no Proton"}; command {runnerEntry.ProtonCommand ?? "(none)"}.");
     }
 
     public void SetProtonDebugLog(string id, bool on)
     {
-        var profile = GetProfile(id);
-        if (profile.ProtonDebugLog == on)
+        var runnerEntry = GetRunner(id);
+        if (runnerEntry.ProtonDebugLog == on)
             return;
-        profile.ProtonDebugLog = on;
-        Log.Info($"Proton debug log for '{profile.Name}' turned {(on ? "on" : "off")}.");
+        runnerEntry.ProtonDebugLog = on;
+        Log.Info($"Proton debug log for '{runnerEntry.Name}' turned {(on ? "on" : "off")}.");
     }
 
     // A path the user typed or chose. For a known runner, one other than the detected exe is kept as theirs (switching the
     // game folder or the launcher no longer changes it); an empty one goes back to the detected exe.
     public void SetRunnerExePath(string id, string? path)
     {
-        var profile = GetProfile(id);
+        var runnerEntry = GetRunner(id);
         var value = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-        var detected = KnownRunners.Detect(profile)?.ExeFor(profile.UseLauncher);
+        var detected = KnownRunners.Detect(runnerEntry)?.ExeFor(runnerEntry.UseLauncher);
         if (detected is not null && (value is null || SamePath(value, detected)))
         {
-            profile.RunnerExeCustom = false;
-            ApplyDetectedExe(profile);
+            runnerEntry.RunnerExeCustom = false;
+            ApplyDetectedExe(runnerEntry);
             return;
         }
 
-        profile.RunnerExeCustom = detected is not null;
-        ChangeExe(profile, value);
+        runnerEntry.RunnerExeCustom = detected is not null;
+        ChangeExe(runnerEntry, value);
     }
 
     // Known runners: Play starts the launcher, or the game exe.
     public void SetUseLauncher(string id, bool useLauncher)
     {
-        var profile = GetProfile(id);
-        if (profile.UseLauncher == useLauncher)
+        var runnerEntry = GetRunner(id);
+        if (runnerEntry.UseLauncher == useLauncher)
             return;
-        profile.UseLauncher = useLauncher;
-        Log.Info($"'{profile.Name}' now starts {(useLauncher ? "its launcher" : "the game exe directly")}.");
-        ApplyDetectedExe(profile);
+        runnerEntry.UseLauncher = useLauncher;
+        Log.Info($"'{runnerEntry.Name}' now starts {(useLauncher ? "its launcher" : "the game exe directly")}.");
+        ApplyDetectedExe(runnerEntry);
     }
 
     // Fills in a known runner's exe from its game folder (the launcher or the game exe), unless the user set their own.
-    public void ApplyDetectedExe(ModProfile profile)
+    public void ApplyDetectedExe(ModRunner runnerEntry)
     {
-        if (profile.RunnerExeCustom || KnownRunners.Detect(profile) is not { } known)
+        if (runnerEntry.RunnerExeCustom || KnownRunners.Detect(runnerEntry) is not { } known)
             return;
-        var exe = known.ExeFor(profile.UseLauncher);
-        if (profile.RunnerExePath is null || !SamePath(profile.RunnerExePath, exe))
+        var exe = known.ExeFor(runnerEntry.UseLauncher);
+        if (runnerEntry.RunnerExePath is null || !SamePath(runnerEntry.RunnerExePath, exe))
         {
-            ChangeExe(profile, exe);
-            Log.Info($"Detected {known.Name}: '{profile.Name}' starts {exe}.");
+            ChangeExe(runnerEntry, exe);
+            Log.Info($"Detected {known.Name}: '{runnerEntry.Name}' starts {exe}.");
         }
     }
 
     // On load: a known runner with no exe gets the detected one; one whose exe is neither of the detected ones was set by
     // hand (before detection existed) and is kept.
-    private static void CheckDetectedExe(ModProfile profile)
+    private static void CheckDetectedExe(ModRunner runnerEntry)
     {
-        if (profile.RunnerExeCustom || KnownRunners.Detect(profile) is not { } known)
+        if (runnerEntry.RunnerExeCustom || KnownRunners.Detect(runnerEntry) is not { } known)
             return;
-        if (profile.RunnerExePath is null)
+        if (runnerEntry.RunnerExePath is null)
         {
-            profile.RunnerExePath = known.ExeFor(profile.UseLauncher);
+            runnerEntry.RunnerExePath = known.ExeFor(runnerEntry.UseLauncher);
             return;
         }
 
-        if (SamePath(profile.RunnerExePath, known.GameExe))
-            profile.UseLauncher = false;
-        else if (known.LauncherExe is not null && SamePath(profile.RunnerExePath, known.LauncherExe))
-            profile.UseLauncher = true;
+        if (SamePath(runnerEntry.RunnerExePath, known.GameExe))
+            runnerEntry.UseLauncher = false;
+        else if (known.LauncherExe is not null && SamePath(runnerEntry.RunnerExePath, known.LauncherExe))
+            runnerEntry.UseLauncher = true;
         else
-            profile.RunnerExeCustom = true;
+            runnerEntry.RunnerExeCustom = true;
     }
 
     // Sets the exe, and moves the Proton command along with it while it is still the one the form wrote for the old exe.
-    private static void ChangeExe(ModProfile profile, string? exe)
+    private static void ChangeExe(ModRunner runnerEntry, string? exe)
     {
-        var old = profile.RunnerExePath;
+        var old = runnerEntry.RunnerExePath;
         if (old == exe)
             return;
-        Log.Info($"Runner exe of '{profile.Name}' set to {exe ?? "(none)"}.");
-        profile.RunnerExePath = exe;
-        if (old is not null && exe is not null && profile.ProtonCommand == RunnerLauncher.DefaultProtonCommand(old))
-            profile.ProtonCommand = RunnerLauncher.DefaultProtonCommand(exe);
+        Log.Info($"Runner exe of '{runnerEntry.Name}' set to {exe ?? "(none)"}.");
+        runnerEntry.RunnerExePath = exe;
+        if (old is not null && exe is not null && runnerEntry.ProtonCommand == RunnerLauncher.DefaultProtonCommand(old))
+            runnerEntry.ProtonCommand = RunnerLauncher.DefaultProtonCommand(exe);
     }
 
     public void SetCatalogRefreshMinutes(int minutes) => _config.CatalogRefreshMinutes = Math.Clamp(minutes, 0, 24 * 60);
@@ -318,7 +321,7 @@ public sealed partial class ModManager
     public string GetManagedModsDir()
     {
         var appDir = Path.GetDirectoryName(_store.ConfigPath) ?? ConfigStore.GetDefaultAppDataDir();
-        var dir = Path.Combine(appDir, _config.ManagedFolderName, "profiles", Current.Id, "mods");
+        var dir = Path.Combine(appDir, _config.ManagedFolderName, "runners", Current.Id, "mods");
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -330,14 +333,14 @@ public sealed partial class ModManager
         return FindTargetDirectory(Current.RunnerDirectory!, location, create: true)!;
     }
 
-    // When uninstalling with data deletion: takes every mod of every profile out of its runner folders (as Remove does),
+    // When uninstalling with data deletion: takes every mod of every runner out of its runner folders (as Remove does),
     // then removes the manager's own folder from each runner. Returns how many mods were removed.
     public int RemoveAllModsFromRunners()
     {
         var removed = 0;
-        foreach (var profile in _config.Profiles.ToList())
+        foreach (var runnerEntry in _config.Runners.ToList())
         {
-            InProfile(profile.Id, () =>
+            InRunner(runnerEntry.Id, () =>
             {
                 foreach (var mod in Mods.ToList())
                 {
@@ -381,6 +384,8 @@ public sealed partial class ModManager
         bool markInstalled = false,
         bool skipDuplicateCheck = false)
     {
+        if (string.IsNullOrEmpty(Current.Id))
+            throw new InvalidOperationException("Add a runner before adding mods.");
         var sources = NormalizeSources(files, location);
 
         if (!skipDuplicateCheck && TryFindDuplicateMod(sources, location, out var duplicate, out var reason))
@@ -1026,14 +1031,14 @@ public sealed partial class ModManager
         }
     }
 
-    // Uninstalling with "mods" ticked but the mod list kept: every profile's mod files leave its runner
+    // Uninstalling with "mods" ticked but the mod list kept: every runner's mod files leave its runner
     // folder, and the mods stay listed (disabled) so they can be enabled again after a reinstall.
     public int DeleteAllModsFromRunners()
     {
         var removed = 0;
-        foreach (var profile in _config.Profiles.ToList())
+        foreach (var runnerEntry in _config.Runners.ToList())
         {
-            InProfile(profile.Id, () =>
+            InRunner(runnerEntry.Id, () =>
             {
                 foreach (var mod in Mods.ToList())
                 {
@@ -1054,8 +1059,8 @@ public sealed partial class ModManager
     public int ForgetStoredMods()
     {
         var forgotten = 0;
-        foreach (var profile in _config.Profiles)
-            forgotten += profile.Mods.RemoveAll(m => !m.ManagedByInstaller && m.Files.Count > 0);
+        foreach (var runnerEntry in _config.Runners)
+            forgotten += runnerEntry.Mods.RemoveAll(m => !m.ManagedByInstaller && m.Files.Count > 0);
         return forgotten;
     }
 
@@ -1350,7 +1355,7 @@ public sealed partial class ModManager
     private void EnsureRunnerDirectory()
     {
         if (string.IsNullOrWhiteSpace(Current.RunnerDirectory))
-            throw new InvalidOperationException("This profile has no runner directory. Use the cog button next to the profile to choose one.");
+            throw new InvalidOperationException("This runner has no runner directory. Use the cog button next to the runner to choose one.");
         if (!Directory.Exists(Current.RunnerDirectory))
             throw new DirectoryNotFoundException($"Configured runner directory does not exist: {Current.RunnerDirectory}");
     }

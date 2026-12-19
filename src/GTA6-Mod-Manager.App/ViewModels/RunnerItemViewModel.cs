@@ -3,10 +3,10 @@ using Gta6ModManager.Core.Models;
 
 namespace Gta6ModManager.App.ViewModels;
 
-public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKey
+public sealed partial class RunnerItemViewModel : ObservableObject, IEntranceKey
 {
-    string IEntranceKey.EntranceKey => "ProfileItem:" + Id;
-    public ProfileItemViewModel(
+    string IEntranceKey.EntranceKey => "RunnerItem:" + Id;
+    public RunnerItemViewModel(
         string id,
         string name,
         string? runnerDirectory,
@@ -56,7 +56,7 @@ public sealed partial class ProfileItemViewModel : ObservableObject, IEntranceKe
 
     public bool HasErrors => !string.IsNullOrEmpty(ErrorText);
 
-    // Shown on the profile's chip.
+    // Shown on the runner's chip.
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
 
     public string DisplayName

@@ -13,7 +13,7 @@ public static class RunnerProcesses
     // Ending gracefully gets this long before the processes are killed.
     public static readonly TimeSpan GraceTime = TimeSpan.FromSeconds(5);
 
-    public static IReadOnlyList<string> ExeNames(ModProfile profile)
+    public static IReadOnlyList<string> ExeNames(ModRunner runnerEntry)
     {
         var names = new List<string>();
         void Add(string? path)
@@ -22,8 +22,8 @@ public static class RunnerProcesses
                 names.Add(Path.GetFileName(path));
         }
 
-        Add(profile.RunnerExePath);
-        if (KnownRunners.Detect(profile) is { } known)
+        Add(runnerEntry.RunnerExePath);
+        if (KnownRunners.Detect(runnerEntry) is { } known)
         {
             Add(known.GameExe);
             Add(known.LauncherExe);
@@ -48,9 +48,9 @@ public static class RunnerProcesses
     }
 
     // Ids of the running processes of this runner's game, launcher or exe.
-    public static List<int> Find(ModProfile profile)
+    public static List<int> Find(ModRunner runnerEntry)
     {
-        var names = ExeNames(profile);
+        var names = ExeNames(runnerEntry);
         var found = new List<int>();
         if (names.Count == 0)
             return found;
@@ -75,22 +75,22 @@ public static class RunnerProcesses
         return found;
     }
 
-    public static bool IsRunning(ModProfile profile) =>
-        RunnerSessions.All.Any(s => s.Info.RunnerId == profile.Id && s.State == RunnerSessionState.Running) || Find(profile).Count > 0;
+    public static bool IsRunning(ModRunner runnerEntry) =>
+        RunnerSessions.All.Any(s => s.Info.RunnerId == runnerEntry.Id && s.State == RunnerSessionState.Running) || Find(runnerEntry).Count > 0;
 
     // Asks the game (and the session's process) to close, and kills whatever is still there after the grace time.
     // Returns how many processes had to be killed.
-    public static async Task<int> StopAsync(ModProfile profile)
+    public static async Task<int> StopAsync(ModRunner runnerEntry)
     {
-        var ids = new HashSet<int>(Find(profile));
-        foreach (var session in RunnerSessions.All.Where(s => s.Info.RunnerId == profile.Id && s.State == RunnerSessionState.Running))
+        var ids = new HashSet<int>(Find(runnerEntry));
+        foreach (var session in RunnerSessions.All.Where(s => s.Info.RunnerId == runnerEntry.Id && s.State == RunnerSessionState.Running))
             if (session.Info.Pid is { } pid)
                 ids.Add(pid);
         if (ids.Count == 0)
             return 0;
 
-        RunnerSessions.MarkStopping(profile.Id);
-        Log.Write(LogLevel.Info, "Runner", $"Stopping {profile.Name} (process {string.Join(", ", ids)}).");
+        RunnerSessions.MarkStopping(runnerEntry.Id);
+        Log.Write(LogLevel.Info, "Runner", $"Stopping {runnerEntry.Name} (process {string.Join(", ", ids)}).");
         foreach (var id in ids)
             AskToClose(id);
 
@@ -114,7 +114,7 @@ public static class RunnerProcesses
         }
 
         // Children that outlived their parent (Wine's helpers) are found by name again.
-        foreach (var id in Find(profile))
+        foreach (var id in Find(runnerEntry))
         {
             try
             {
@@ -128,7 +128,7 @@ public static class RunnerProcesses
         }
 
         Log.Write(killed > 0 ? LogLevel.Warn : LogLevel.Info, "Runner",
-            killed > 0 ? $"{profile.Name} didn't close within {GraceTime.TotalSeconds:0}s; killed {killed} process(es)." : $"{profile.Name} closed.");
+            killed > 0 ? $"{runnerEntry.Name} didn't close within {GraceTime.TotalSeconds:0}s; killed {killed} process(es)." : $"{runnerEntry.Name} closed.");
         return killed;
     }
 

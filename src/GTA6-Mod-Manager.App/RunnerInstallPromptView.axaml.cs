@@ -13,6 +13,9 @@ public partial class RunnerInstallPromptView : UserControl
     private readonly MainWindowViewModel _vm;
     private readonly RunnerDefinition _definition;
 
+    private bool _isCustom;
+    public event Action? ManualRequested;
+
     public event Action<bool>? Completed; // true = installed/saved
 
     public RunnerInstallPromptView() : this(null!, null!) { }
@@ -32,8 +35,47 @@ public partial class RunnerInstallPromptView : UserControl
         InstallButton.IsEnabled = definition.HasRepo;
     }
 
+    public RunnerInstallPromptView(MainWindowViewModel vm) : this(vm, new RunnerDefinition
+    {
+        Id = "custom-" + Guid.NewGuid().ToString("N"), Name = "Custom runner", GameExe = string.Empty
+    })
+    {
+        _isCustom = true;
+        HeadingText.Text = "Add custom runner";
+        BodyText.Text = "Install a runner from a release repository, or browse for an existing install on your computer.";
+        RepoText.IsVisible = false;
+        InstallButton.Content = "Install from a repo";
+        InstallButton.IsEnabled = true;
+    }
+
     private async void OnInstallClick(object? sender, RoutedEventArgs e)
     {
+        if (_isCustom)
+        {
+            if (!CustomRepoFields.IsVisible)
+            {
+                CustomRepoFields.IsVisible = true;
+                CustomRepoUrl.Focus();
+                return;
+            }
+            if (!GitHubReleaseParser.TryParseRepository(CustomRepoUrl.Text ?? string.Empty,
+                out var host, out var owner, out var repo, out _))
+            {
+                ShowError("Enter a valid release repository URL.");
+                return;
+            }
+            var exe = CustomExeName.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(exe) || exe.IndexOfAny(['/', '\\']) >= 0 || exe is "." or "..")
+            {
+                ShowError("Enter the runner executable's filename, such as runner.exe.");
+                return;
+            }
+            _definition.Name = repo;
+            _definition.GameExe = exe;
+            _definition.RepoHost = host;
+            _definition.RepoOwner = owner;
+            _definition.RepoName = repo;
+        }
         if (!_definition.HasRepo)
             return;
 
@@ -63,36 +105,36 @@ public partial class RunnerInstallPromptView : UserControl
             tag = picker.Result.Tag;
         }
 
-        // Pick destination folder; default to $HOME/GTA6MM/<repo> (Linux) or %LOCALAPPDATA%/GTA6MM/<repo> (Windows).
         var defaultDir = DefaultInstallDir(_definition);
-        var topLevel = TopLevel.GetTopLevel(this)!;
-        var picked = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = $"Choose where to install {_definition.Name}",
-            AllowMultiple = false,
-            SuggestedStartLocation = await TryGetFolderAsync(topLevel.StorageProvider, defaultDir)
-        });
+        if (TopLevel.GetTopLevel(this) is not Window topLevel)
+            return;
 
-        string? dest = null;
-        if (picked.Count > 0)
-            dest = picked[0].TryGetLocalPath();
+        var confirm = new ConfirmWindow(
+            "Use default install folder?",
+            $"Install {_definition.Name} to:\n{defaultDir}",
+            "Use default", "Choose...");
+        var useDefault = await confirm.ShowDialog<bool?>(topLevel);
+        if (useDefault is null)
+            return;
 
-        // If user cancelled the picker, offer the default path.
-        if (string.IsNullOrWhiteSpace(dest))
+        string? dest = defaultDir;
+        if (useDefault == false)
         {
-            var confirm = new ConfirmWindow(
-                "Use default install folder?",
-                $"Install {_definition.Name} to:\n{defaultDir}",
-                "Use default", "Cancel");
-            var topWin = topLevel as Window;
-            if (topWin is null || !await confirm.ShowDialog<bool?>(topWin) == true)
+            var picked = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = $"Choose where to install {_definition.Name}",
+                AllowMultiple = false,
+                SuggestedStartLocation = await TryGetFolderAsync(topLevel.StorageProvider, defaultDir)
+            });
+            dest = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+            if (string.IsNullOrWhiteSpace(dest))
                 return;
-            dest = defaultDir;
         }
 
         SetBusy(true, "Downloading and installing...");
         try
         {
+            if (_isCustom) RunnerCatalog.AddCustom(_definition);
             var ok = await _vm.InstallRunnerFromRepoAsync(_definition, dest!, tag);
             if (ok)
             {
@@ -114,7 +156,12 @@ public partial class RunnerInstallPromptView : UserControl
 
     private async void OnBrowseClick(object? sender, RoutedEventArgs e)
     {
-        // Manual locate: pick the folder containing the runner, then register it as a profile.
+        if (_isCustom)
+        {
+            ManualRequested?.Invoke();
+            return;
+        }
+        // Manual locate: pick the folder containing the runner, then register it as a runner.
         var topLevel = TopLevel.GetTopLevel(this)!;
         var picked = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -150,7 +197,7 @@ public partial class RunnerInstallPromptView : UserControl
 
     private void SetBusy(bool busy, string? status)
     {
-        InstallButton.IsEnabled = !busy && _definition.HasRepo;
+        InstallButton.IsEnabled = !busy && (_isCustom || _definition.HasRepo);
         BrowseButton.IsEnabled = !busy;
         StatusText.IsVisible = !string.IsNullOrWhiteSpace(status);
         StatusText.Text = status ?? string.Empty;

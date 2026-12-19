@@ -50,7 +50,7 @@
           <TextBlock Classes="wordmark" Text="GTA 6 MOD MANAGER" VerticalAlignment="Center" />
           <!-- Starts the selected runner (its exe on Windows, its Proton command on Linux); while its game runs, stops it. -->
           <!-- Greyed out, with the red exclamation saying why, while the runner can't start. -->
-          <Button x:Name="PlayButton" Classes="game-button" Classes.running="{Binding IsGameRunning}" Margin="8,0,0,0"
+          <Button x:Name="PlayButton" Classes="button game-button" Classes.running="{Binding IsGameRunning}" Margin="8,0,0,0"
                   AutomationProperties.AutomationId="PlayButton" Click="OnPlayClick" IsEnabled="{Binding CanPressPlay}"
                   ToolTip.Tip="{Binding PlayTip}" ToolTip.ShowOnDisabled="True">
             <StackPanel Orientation="Horizontal" Spacing="7">
@@ -66,13 +66,13 @@
                     ToolTip.Tip="{Binding PlayProblem}" Background="Transparent" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-          <Button Classes="nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsMyModsVisible}" Content="MY MODS" Click="OnMyModsTabClick" />
-          <Button Classes="nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsBrowsing}" Content="BROWSE" Click="OnBrowseTabClick" />
-          <Button Classes="nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsRunnersVisible}" Content="RUNNERS" Click="OnRunnersTabClick" />
-          <Button Classes="nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsLogsVisible}" Content="LOGS" Click="OnLogsTabClick" />
-          <Button Classes="nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsSettingsVisible}" Content="SETTINGS" Click="OnSettingsClick" />
+          <Button Classes="button nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsMyModsVisible}" Content="MY MODS" Click="OnMyModsTabClick" />
+          <Button Classes="button nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsBrowsing}" Content="BROWSE" Click="OnBrowseTabClick" />
+          <Button Classes="button nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsRunnersVisible}" Content="RUNNERS" Click="OnRunnersTabClick" />
+          <Button Classes="button nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsLogsVisible}" Content="LOGS" Click="OnLogsTabClick" />
+          <Button Classes="button nav-tab" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsSettingsVisible}" Content="SETTINGS" Click="OnSettingsClick" />
         </StackPanel>
-        <Button Grid.Column="2" Classes="primary small" Content="{Binding AppUpdateButtonText}" IsVisible="{Binding IsAppUpdateAvailable}"
+        <Button Grid.Column="2" Classes="button primary small" Content="{Binding AppUpdateButtonText}" IsVisible="{Binding IsAppUpdateAvailable}"
                 VerticalAlignment="Center" Click="OnAppUpdateClick" ToolTip.Tip="A new version of GTA 6 Mod Manager is available" />
       </Grid>
     </Border>
@@ -80,27 +80,27 @@
     <Grid x:Name="Pages" Grid.Row="1" ClipToBounds="True">
     <!-- Library -->
     <Grid Margin="20,20,20,0" RowDefinitions="Auto,*" RowSpacing="14">
-      <!-- Hero: the profiles to switch between, the active profile's name, and the Add Mod (+)
-           button beside the profile's options. -->
+      <!-- Hero: the runners to switch between, the active runner's name, and the Add Mod (+)
+           button beside the runner's options. -->
       <Border Classes="hero">
         <Grid x:Name="LibraryHeader" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="14" ColumnSpacing="16">
-          <!-- Profiles: one chip each; the highlighted one is active. They use the banner's full width and
+          <!-- Runners: one chip each; the highlighted one is active. They use the banner's full width and
                scroll sideways (scrollbar or mouse wheel) when there are more than fit. -->
-          <ScrollViewer x:Name="ProfilesScroller" Grid.ColumnSpan="2" HorizontalScrollBarVisibility="Auto"
-                        VerticalScrollBarVisibility="Disabled" PointerWheelChanged="OnProfilesWheel"
-                        ScrollChanged="OnProfilesScrollChanged">
+          <ScrollViewer x:Name="RunnersScroller" Grid.ColumnSpan="2" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled" PointerWheelChanged="OnRunnersWheel"
+                        ScrollChanged="OnRunnersScrollChanged">
             <!-- Gets room below it for the slim scrollbar only when the chips overflow. -->
-            <StackPanel x:Name="ProfileChips" Orientation="Horizontal" Spacing="6">
-              <ItemsControl ItemsSource="{Binding Profiles}">
+            <StackPanel x:Name="RunnerChips" Orientation="Horizontal" Spacing="6">
+              <ItemsControl ItemsSource="{Binding Runners}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="6" />
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ProfileItemViewModel">
-                    <Button Classes="profile-chip" ContextRequested="OnRunnerMenu" Classes.selected="{Binding IsActive}" Tag="{Binding Id}"
-                            Click="OnProfileSelectClick" ToolTip.Tip="{Binding DisplayName}">
+                  <DataTemplate x:DataType="vm:RunnerItemViewModel">
+                    <Button Classes="button runner-chip" ContextRequested="OnRunnerMenu" Classes.selected="{Binding IsActive}" Tag="{Binding Id}"
+                            Click="OnRunnerChipSelectClick" ToolTip.Tip="{Binding DisplayName}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <Border Width="22" Height="22" CornerRadius="3" Background="{DynamicResource AccentSoft}">
                           <TextBlock Text="{Binding Initial}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Accent}"
@@ -121,19 +121,19 @@
             <PathIcon Data="{StaticResource IconAlertCircle}" Width="34" Height="34" VerticalAlignment="Center"
                       Foreground="{DynamicResource ErrorText}" IsVisible="{Binding ActiveRunnerHasErrors}"
                       ToolTip.Tip="{Binding ActiveRunnerErrorText}" />
-            <TextBlock Text="{Binding ActiveProfileName}" ContextRequested="OnRunnerMenu" FontSize="44" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+            <TextBlock Text="{Binding ActiveRunnerName}" ContextRequested="OnRunnerMenu" FontSize="44" FontWeight="Bold" TextTrimming="CharacterEllipsis"
                        MaxWidth="620" VerticalAlignment="Center" />
           </StackPanel>
 
-          <!-- Add Mod and the profile's options, level with the profile name. -->
+          <!-- Add Mod and the runner's options, level with the runner name. -->
           <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="primary play-side" x:Name="AddModButton" AutomationProperties.AutomationId="AddModButton" HotKey="Ctrl+N" ToolTip.Tip="Add a mod (Ctrl+N)">
+            <Button Classes="button primary play-side" x:Name="AddModButton" AutomationProperties.AutomationId="AddModButton" HotKey="Ctrl+N" ToolTip.Tip="Add a mod (Ctrl+N)">
               <PathIcon Data="{StaticResource IconPlus}" Width="22" Height="22" />
             </Button>
-            <Button Classes="secondary play-side" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload runner folders">
+            <Button Classes="button secondary play-side" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload runner folders">
               <PathIcon Data="{StaticResource IconRefresh}" Width="18" Height="18" />
             </Button>
-            <Button Classes="secondary play-side" Click="OnOpenCurrentFolderClick" ToolTip.Tip="{Binding CurrentFolder, StringFormat='Open {0}'}">
+            <Button Classes="button secondary play-side" Click="OnOpenCurrentFolderClick" ToolTip.Tip="{Binding CurrentFolder, StringFormat='Open {0}'}">
               <PathIcon Data="{StaticResource IconFolderOpen}" Width="18" Height="18" />
             </Button>
           </StackPanel>
@@ -146,7 +146,7 @@
         <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,0,0,1" Padding="10,0">
           <Grid x:Name="LibraryTabs" ColumnDefinitions="*,560,*">
           <StackPanel Orientation="Horizontal" Spacing="2" Margin="2,0,0,0">
-            <Button Classes="tab" ContextRequested="OnLocationMenu" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsModsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Mods">
+            <Button Classes="button tab" ContextRequested="OnLocationMenu" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsModsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Mods">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="Mods"/>
                 <Grid x:Name="ModsRoll" ClipToBounds="True">
@@ -155,7 +155,7 @@
                 </Grid>
               </StackPanel>
             </Button>
-            <Button Classes="tab" ContextRequested="OnLocationMenu" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsPluginsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Plugins"
+            <Button Classes="button tab" ContextRequested="OnLocationMenu" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsPluginsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Plugins"
                     IsVisible="{Binding ShowViseTabs}" ToolTip.Tip="VISE plugins folder">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="Plugins"/>
@@ -165,7 +165,7 @@
                 </Grid>
               </StackPanel>
             </Button>
-            <Button Classes="tab" ContextRequested="OnLocationMenu" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsScriptsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Scripts"
+            <Button Classes="button tab" ContextRequested="OnLocationMenu" PointerEntered="OnTabEntered" PointerExited="OnTabExited" Classes.selected="{Binding IsScriptsTab}" Command="{Binding SelectTabCommand}" CommandParameter="Scripts"
                     IsVisible="{Binding ShowViseTabs}" ToolTip.Tip="VISE Luau scripts folder">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="Scripts"/>
@@ -176,11 +176,11 @@
               </StackPanel>
             </Button>
           </StackPanel>
-          <TextBox Grid.Column="1" x:Name="LibrarySearchBox" Width="520" HorizontalAlignment="Center"
+          <TextBox Classes="input" Grid.Column="1" x:Name="LibrarySearchBox" Width="520" HorizontalAlignment="Center"
                    VerticalAlignment="Center" Watermark="Type to search" Text="{Binding LibrarySearchText}" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
                       VerticalAlignment="Center" Margin="0,0,4,0">
-            <Button Classes="secondary small" Height="30" VerticalContentAlignment="Center" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
+            <Button Classes="button secondary small" Height="30" VerticalContentAlignment="Center" Content="Check All Updates" Click="OnCheckAllUpdatesClick"
                     IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Check every repository-linked mod in this runner for a newer release" />
           </StackPanel>
           </Grid>
@@ -198,22 +198,22 @@
                  checkboxes. Its arrow sorts by enabled, and shows while either is hovered. -->
             <StackPanel Grid.Column="0" Classes="sort-cell" Classes.sorted="{Binding IsSortEnabled}" Background="Transparent"
                         Orientation="Horizontal" Spacing="2" HorizontalAlignment="Left" VerticalAlignment="Center">
-              <CheckBox x:Name="AllModsBox" Classes="table-check" VerticalAlignment="Center"
+              <CheckBox x:Name="AllModsBox" Classes="checkbox table-check" VerticalAlignment="Center"
                         IsChecked="{Binding AllModsEnabled, Mode=OneWay}" IsEnabled="{Binding CanToggleAll}"
                         Click="OnAllModsClick" ToolTip.Tip="{Binding AllModsTip}" />
-              <Button Classes="sort-header" Padding="6,4" Command="{Binding SortByCommand}" CommandParameter="Enabled"
+              <Button Classes="button sort-header" Padding="6,4" Command="{Binding SortByCommand}" CommandParameter="Enabled"
                       ToolTip.Tip="Sort by enabled">
                 <PathIcon Classes="sort-arrow" Classes.reversed="{Binding SortReversed}" Data="{StaticResource IconChevronDown}"/>
               </Button>
             </StackPanel>
-            <Button Grid.Column="1" HorizontalAlignment="Left" Classes="sort-header sort-cell" Classes.sorted="{Binding IsSortName}" Command="{Binding SortByCommand}" CommandParameter="Name"
+            <Button Grid.Column="1" HorizontalAlignment="Left" Classes="button sort-header sort-cell" Classes.sorted="{Binding IsSortName}" Command="{Binding SortByCommand}" CommandParameter="Name"
                     ToolTip.Tip="Sort by name">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <TextBlock Text="Name"/>
                 <PathIcon Classes="sort-arrow" Classes.reversed="{Binding SortReversed}" Data="{StaticResource IconChevronDown}"/>
               </StackPanel>
             </Button>
-            <Button Grid.Column="2" Classes="sort-header sort-cell" Classes.sorted="{Binding IsSortVersion}" Command="{Binding SortByCommand}" CommandParameter="Version"
+            <Button Grid.Column="2" Classes="button sort-header sort-cell" Classes.sorted="{Binding IsSortVersion}" Command="{Binding SortByCommand}" CommandParameter="Version"
                     ToolTip.Tip="Sort by version">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Panel Width="12"/>
@@ -221,7 +221,7 @@
                 <PathIcon Classes="sort-arrow" Classes.reversed="{Binding SortReversed}" Data="{StaticResource IconChevronDown}"/>
               </StackPanel>
             </Button>
-            <Button Grid.Column="3" Classes="sort-header sort-cell" Classes.sorted="{Binding IsSortStatus}" Command="{Binding SortByCommand}" CommandParameter="Status"
+            <Button Grid.Column="3" Classes="button sort-header sort-cell" Classes.sorted="{Binding IsSortStatus}" Command="{Binding SortByCommand}" CommandParameter="Status"
                     ToolTip.Tip="Sort by whether the mod is up to date">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Panel Width="12"/>
@@ -229,7 +229,7 @@
                 <PathIcon Classes="sort-arrow" Classes.reversed="{Binding SortReversed}" Data="{StaticResource IconChevronDown}"/>
               </StackPanel>
             </Button>
-            <Button Grid.Column="4" Classes="sort-header sort-cell" Classes.sorted="{Binding IsSortUpdated}" Command="{Binding SortByCommand}" CommandParameter="Updated"
+            <Button Grid.Column="4" Classes="button sort-header sort-cell" Classes.sorted="{Binding IsSortUpdated}" Command="{Binding SortByCommand}" CommandParameter="Updated"
                     ToolTip.Tip="Sort by when the mod was last updated">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <Panel Width="12"/>
@@ -246,7 +246,7 @@
             <TextBlock Classes="subtle" FontSize="13" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460"
                        Text="{Binding EmptyText}"/>
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,8,0,0">
-              <Button Classes="secondary" Content="Browse Mods" Command="{Binding ToggleBrowseCommand}" />
+              <Button Classes="button secondary" Content="Browse Mods" Command="{Binding ToggleBrowseCommand}" />
             </StackPanel>
           </StackPanel>
 
@@ -287,7 +287,7 @@
                         <Border Grid.Column="1" Grid.ColumnSpan="4" Classes="row-toggle" ToolTip.Tip="Show the files installed with this mod"/>
 
                         <!-- Ticked = enabled. Mods run by their own installer can't be switched off here. -->
-                        <CheckBox Grid.Column="0" Classes="table-check" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        <CheckBox Grid.Column="0" Classes="checkbox table-check" HorizontalAlignment="Left" VerticalAlignment="Center"
                                   IsChecked="{Binding Enabled, Mode=OneWay}" IsEnabled="{Binding CanToggle}"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleModCommand}"
                                   CommandParameter="{Binding}" ToolTip.Tip="{Binding ToggleTip}" />
@@ -303,7 +303,7 @@
                                      Foreground="{DynamicResource Accent}" VerticalAlignment="Center" IsHitTestVisible="False" />
                           <TextBlock Grid.Column="1" Text="—" IsVisible="{Binding HasNoVersion}" Classes="muted" FontSize="12" VerticalAlignment="Center" IsHitTestVisible="False" />
                           <!-- Pin: keeps this version. Always shown when pinned, otherwise only while the row is hovered. -->
-                          <Button Grid.Column="2" HorizontalAlignment="Left" Classes="icon" Classes.row-action="{Binding !IsPinned}" Width="22" Height="22" Padding="0"
+                          <Button Grid.Column="2" HorizontalAlignment="Left" Classes="icon-22 button icon" Classes.row-action="{Binding !IsPinned}" Padding="0"
                                   VerticalAlignment="Center" IsVisible="{Binding CanPin}" ToolTip.Tip="{Binding PinTip}"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).TogglePinCommand}"
                                   CommandParameter="{Binding}">
@@ -318,7 +318,7 @@
                         <Grid Grid.Column="3" ColumnDefinitions="*,Auto,*" ColumnSpacing="4" VerticalAlignment="Center">
                           <TextBlock Grid.Column="1" Text="{Binding StatusCellText}" FontSize="12" VerticalAlignment="Center" IsHitTestVisible="False"
                                      Classes.muted="{Binding IsStatusNeutral}" Classes.warning="{Binding HasUpdate}" Classes.success="{Binding IsUpToDate}" Classes.error="{Binding HasCheckError}" />
-                          <Button Grid.Column="2" HorizontalAlignment="Left" Classes="icon" Width="20" Height="20" Padding="0" IsVisible="{Binding ShowUnlinkedIcon}"
+                          <Button Grid.Column="2" HorizontalAlignment="Left" Classes="icon-20 button icon" Padding="0" IsVisible="{Binding ShowUnlinkedIcon}"
                                   Tag="{Binding}" Click="OnUnlinkedIconClick"
                                   ToolTip.Tip="Not linked to a repository, so it can't be checked for updates. Click to link one, or turn this off in the mod's options">
                             <PathIcon Data="{StaticResource IconHelpCircle}" Width="14" Height="14" Foreground="{DynamicResource WarningText}" />
@@ -331,22 +331,22 @@
                         <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
                           <!-- Check is only for mods linked to a repository; once a newer release is found,
                                the update arrow takes its place. -->
-                          <Button Classes="icon update-icon" Width="30" Height="30" IsVisible="{Binding HasUpdate}"
+                          <Button Classes="icon-30 button icon update-icon" IsVisible="{Binding HasUpdate}"
                                   Tag="{Binding}" Click="OnUpdateClick" ToolTip.Tip="{Binding UpdateTip}">
                             <PathIcon Data="{StaticResource IconArrowUp}" Width="16" Height="16" Foreground="{DynamicResource Accent}" />
                           </Button>
-                          <Button Classes="icon" Width="30" Height="30" ToolTip.Tip="Check for updates"
+                          <Button Classes="icon-30 button icon" ToolTip.Tip="Check for updates"
                                   IsVisible="{Binding ShowCheckButton}"
                                   IsEnabled="{Binding !$parent[Window].((vm:MainWindowViewModel)DataContext).IsBusy}"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CheckModUpdateCommand}"
                                   CommandParameter="{Binding}">
                             <PathIcon Data="{StaticResource IconRefresh}" Width="15" Height="15" />
                           </Button>
-                          <Button Classes="icon" Width="30" Height="30" ToolTip.Tip="Mod options: details, versions, updates, repository"
+                          <Button Classes="icon-30 button icon" ToolTip.Tip="Mod options: details, versions, updates, repository"
                                   Tag="{Binding}" Click="OnModOptionsClick">
                             <PathIcon Data="{StaticResource IconCog}" Width="15" Height="15" />
                           </Button>
-                          <Button Classes="icon danger-icon" Width="30" Height="30" ToolTip.Tip="Remove this mod"
+                          <Button Classes="icon-30 button icon danger-icon" ToolTip.Tip="Remove this mod"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveModCommand}"
                                   CommandParameter="{Binding}">
                             <PathIcon Data="{StaticResource IconDelete}" Width="15" Height="15" Foreground="{DynamicResource ErrorText}" />
@@ -366,7 +366,7 @@
                               <TextBlock Grid.Column="2" Text="{Binding InstalledPath}" Classes="muted" FontSize="11" VerticalAlignment="Center"
                                          TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding InstalledPath}" />
                               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-                                <Button Classes="secondary small" Content="Edit" Padding="8,0" MinHeight="22" Tag="{Binding}"
+                                <Button Classes="button secondary small" Content="Edit" Padding="8,0" MinHeight="22" Tag="{Binding}"
                                         IsVisible="{Binding CanEdit}" Click="OnEditConfigClick" ToolTip.Tip="Edit this configuration file" />
                                 <TextBlock Text="not installed" Classes="muted" FontSize="11" FontStyle="Italic" IsVisible="{Binding IsNotInstalled}" />
                                 <TextBlock Text="{Binding SizeText}" Classes="muted" FontSize="11" Classes.error="{Binding IsMissing}" />
@@ -392,23 +392,23 @@
     <Border Classes="card" Margin="20,20,20,0" Padding="0" IsVisible="False">
       <Grid RowDefinitions="Auto,*">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" local:Entrance.Stagger="True" Margin="16,14,16,12">
-          <ComboBox x:Name="BrowseProfileBox" MinWidth="160" MaxWidth="240" VerticalAlignment="Stretch"
-                    ItemsSource="{Binding Profiles}" SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
-                    SelectionChanged="OnBrowseProfileChanged" ToolTip.Tip="Runner to install into">
+          <ComboBox Classes="dropdown" x:Name="BrowseRunnerBox" MinWidth="160" MaxWidth="240" VerticalAlignment="Stretch"
+                    ItemsSource="{Binding Runners}" SelectedItem="{Binding ActiveRunner, Mode=OneWay}"
+                    SelectionChanged="OnBrowseRunnerChanged" ToolTip.Tip="Runner to install into">
             <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:ProfileItemViewModel">
+              <DataTemplate x:DataType="vm:RunnerItemViewModel">
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <TextBox Grid.Column="1" x:Name="BrowseSearchBox" MaxWidth="640" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+          <TextBox Classes="input" Grid.Column="1" x:Name="BrowseSearchBox" MaxWidth="640" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                    Watermark="Type to search" Text="{Binding Browse.SearchText}" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <ComboBox MinWidth="140" VerticalAlignment="Stretch"
+            <ComboBox Classes="dropdown" MinWidth="140" VerticalAlignment="Stretch"
                     ItemsSource="{Binding Browse.Categories}" SelectedItem="{Binding Browse.SelectedCategory}" />
-            <ComboBox MinWidth="120" VerticalAlignment="Stretch"
+            <ComboBox Classes="dropdown" MinWidth="120" VerticalAlignment="Stretch"
                     ItemsSource="{Binding Browse.Sorts}" SelectedItem="{Binding Browse.SelectedSort}" />
-            <Button Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" ToolTip.Tip="Open PortWatch"
+            <Button Classes="button secondary" Padding="10,0" VerticalAlignment="Stretch" ToolTip.Tip="Open PortWatch"
                     Command="{Binding OpenUrlCommand}" CommandParameter="https://portwatch-vi.xyz/mods/">
               <PathIcon Data="{StaticResource IconWeb}" Width="18" Height="18" />
             </Button>
@@ -429,7 +429,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:CatalogModViewModel">
-                    <Button Classes="catalog-card" Width="270" Height="282" Margin="4"
+                    <Button Classes="button catalog-card" Width="270" Height="282" Margin="4"
                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Browse.SelectCommand}"
                             CommandParameter="{Binding}">
                       <Button.ContextMenu>
@@ -489,7 +489,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Button Classes="secondary" Content="Show more" HorizontalAlignment="Center" IsVisible="{Binding Browse.HasMore}"
+              <Button Classes="button secondary" Content="Show more" HorizontalAlignment="Center" IsVisible="{Binding Browse.HasMore}"
                       Command="{Binding Browse.ShowMoreCommand}" />
             </StackPanel>
           </ScrollViewer>
@@ -509,7 +509,7 @@
                           </Border>
                           <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="300" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Close"
+                        <Button Grid.Column="1" Classes="button icon" ToolTip.Tip="Close"
                                 Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Browse.CloseDetailsCommand}">
                           <PathIcon Data="{StaticResource IconClose}" />
                         </Button>
@@ -521,9 +521,9 @@
 
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="1" IsVisible="{Binding ShowInstall}">
-                          <Button Classes="primary" Content="Install" Tag="{Binding}" Click="OnCatalogInstallClick"
+                          <Button Classes="button primary" Content="Install" Tag="{Binding}" Click="OnCatalogInstallClick"
                                   CornerRadius="4,0,0,4" ToolTip.Tip="Install the latest release" />
-                          <Button Classes="primary" Padding="8,0" CornerRadius="0,4,4,0" VerticalAlignment="Stretch"
+                          <Button Classes="button primary" Padding="8,0" CornerRadius="0,4,4,0" VerticalAlignment="Stretch"
                                   ToolTip.Tip="More install options">
                             <PathIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
                             <Button.Flyout>
@@ -537,7 +537,7 @@
                         <Border Classes="pill" IsVisible="{Binding IsInstalled}" VerticalAlignment="Center">
                           <TextBlock Text="Installed in this runner" FontSize="12" Classes="success" />
                         </Border>
-                        <Button Classes="secondary" Padding="10,0" VerticalAlignment="Stretch" IsVisible="{Binding HasRepo}"
+                        <Button Classes="button secondary" Padding="10,0" VerticalAlignment="Stretch" IsVisible="{Binding HasRepo}"
                                 ToolTip.Tip="{Binding OpenRepoText}"
                                 Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenUrlCommand}"
                                 CommandParameter="{Binding RepoUrl}">
@@ -593,7 +593,7 @@
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.DataTemplates>
-                <DataTemplate x:DataType="vm:ProfileItemViewModel">
+                <DataTemplate x:DataType="vm:RunnerItemViewModel">
                   <Border Classes="runner-card" ContextRequested="OnRunnerMenu" Width="270" Height="282" Margin="4" CornerRadius="6" ClipToBounds="True"
                           Background="{DynamicResource ItemBg}" Tag="{Binding Id}" Tapped="OnRunnerCardTapped" DoubleTapped="OnRunnerCardDoubleTapped"
                           AttachedToVisualTree="OnRunnerCardAttached">
@@ -619,7 +619,7 @@
                           <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextAlignment="Center"
                                      HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" />
                           <!-- Only visible while the card is hovered, and not on the selected runner (see Border.runner-card in AppStyles). -->
-                          <Button Grid.Row="1" Classes="primary small runner-select" Content="Select" IsVisible="{Binding ShowSelect}"
+                          <Button Grid.Row="1" Classes="button primary small runner-select" Content="Select" IsVisible="{Binding ShowSelect}"
                                   Tag="{Binding Id}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                                   HorizontalContentAlignment="Center" Click="OnRunnerSelectClick" />
                           <TextBlock Grid.Row="1" Text="Not installed" Classes="muted" FontSize="12" HorizontalAlignment="Center"
@@ -635,7 +635,7 @@
                 </DataTemplate>
                 <DataTemplate x:DataType="vm:AddRunnerCardItem">
                   <!-- Add a new runner. It slides over when a runner is added before it. -->
-                  <Button Classes="catalog-card" Width="270" Height="282" Margin="4" Click="OnAddRunnerCardClick"
+                  <Button Classes="button catalog-card" Width="270" Height="282" Margin="4" Click="OnAddRunnerCardClick"
                           HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Add a new runner">
                     <PathIcon Data="{StaticResource IconPlus}" Width="64" Height="64" Foreground="{DynamicResource Accent}" />
                   </Button>
@@ -648,7 +648,7 @@
           <Border x:Name="RunnerOptionsPanel" Grid.Column="1" Width="520" IsVisible="False"
                   BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="1,0,0,0">
             <Panel>
-              <!-- The runner's name (with a pencil to rename it), game folder, exe path, platform and VISE: a ProfileSetupView,
+              <!-- The runner's name (with a pencil to rename it), game folder, exe path, platform and VISE: a RunnerSetupView,
                    built when the panel opens. -->
               <ContentControl x:Name="RunnerSettingsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                 <!-- No boxes around the individual settings in the side panel. -->
@@ -661,11 +661,15 @@
                 </ContentControl.Styles>
               </ContentControl>
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0">
-                <Button x:Name="RunnerSettingsButton" Classes="icon" IsVisible="False"
+                <Button x:Name="RunnerDeleteButton" Classes="button icon danger-icon" IsVisible="False"
+                        Click="OnRunnerDeleteClick" ToolTip.Tip="Remove runner">
+                  <PathIcon Data="{StaticResource IconDelete}" />
+                </Button>
+                <Button x:Name="RunnerSettingsButton" Classes="button icon" IsVisible="False"
                         Click="OnRunnerLarpSettingsClick" ToolTip.Tip="larp-launcher settings">
                   <PathIcon Data="{StaticResource IconCog}" />
                 </Button>
-                <Button Classes="icon" Click="OnRunnerOptionsCloseClick" ToolTip.Tip="Close">
+                <Button Classes="button icon" Click="OnRunnerOptionsCloseClick" ToolTip.Tip="Close">
                   <PathIcon Data="{StaticResource IconClose}" />
                 </Button>
               </StackPanel>
@@ -700,7 +704,7 @@
     <Border x:Name="Palette" IsVisible="False" Background="#88000000">
       <Border Width="430" VerticalAlignment="Top" Margin="0,90,0,0" Background="{DynamicResource FlyoutBg}" CornerRadius="12" Padding="16">
         <StackPanel Spacing="8">
-          <TextBox x:Name="Query" Watermark="Search actions, runners and mods · Esc to close"/>
+          <TextBox Classes="input" x:Name="Query" Watermark="Search actions, runners and mods · Esc to close"/>
           <ListBox x:Name="Choices" MaxHeight="320"/>
         </StackPanel>
       </Border>

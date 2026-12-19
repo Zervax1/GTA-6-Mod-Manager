@@ -28,13 +28,13 @@
         <StackPanel Spacing="6">
           <TextBlock Classes="section" Text="INSTALL LOCATION" />
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <TextBox x:Name="LocationBox" FontSize="13" VerticalContentAlignment="Center"
+            <TextBox Classes="input" x:Name="LocationBox" FontSize="13" VerticalContentAlignment="Center"
                      TextChanged="OnLocationChanged" />
-            <Button x:Name="BrowseLocationButton" Grid.Column="1" Classes="secondary" Padding="10,0"
+            <Button x:Name="BrowseLocationButton" Grid.Column="1" Classes="button secondary" Padding="10,0"
                     VerticalAlignment="Stretch" Click="OnBrowseLocationClick" ToolTip.Tip="Choose a folder">
               <PathIcon Data="{StaticResource IconFolderOpen}" Width="17" Height="17" />
             </Button>
-            <Button x:Name="DefaultLocationButton" Grid.Column="2" Classes="secondary" Content="Default"
+            <Button x:Name="DefaultLocationButton" Grid.Column="2" Classes="button secondary" Content="Default"
                     VerticalAlignment="Stretch" Click="OnDefaultLocationClick"
                     ToolTip.Tip="Go back to the standard install folder" />
           </Grid>
@@ -48,9 +48,9 @@
       </Border>
 
       <StackPanel Spacing="6">
-        <CheckBox x:Name="DesktopBox" Content="Create a desktop shortcut" />
-        <CheckBox x:Name="CommandBox" Content="Add the gta6-mod-manager command (~/.local/bin)" IsChecked="True" />
-        <CheckBox x:Name="LaunchBox" Content="Open GTA 6 Mod Manager when setup finishes" IsChecked="True" />
+        <CheckBox Classes="checkbox" x:Name="DesktopBox" Content="Create a desktop shortcut" />
+        <CheckBox Classes="checkbox" x:Name="CommandBox" Content="Add the gta6-mod-manager command (~/.local/bin)" IsChecked="True" />
+        <CheckBox Classes="checkbox" x:Name="LaunchBox" Content="Open GTA 6 Mod Manager when setup finishes" IsChecked="True" />
       </StackPanel>
     </StackPanel>
 
@@ -63,31 +63,31 @@
       <Border Classes="card" Padding="14,12">
         <StackPanel Spacing="10">
           <!-- Ticks or clears every box below; a dash when only some are ticked. -->
-          <CheckBox x:Name="SelectAllBox" Click="OnSelectAllClick" ToolTip.Tip="Select all">
+          <CheckBox Classes="checkbox" x:Name="SelectAllBox" Click="OnSelectAllClick" ToolTip.Tip="Select all">
             <TextBlock Text="Select:" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
           </CheckBox>
           <Border Height="1" Background="{DynamicResource BorderBrushColor}" />
-          <CheckBox x:Name="SettingsBox">
+          <CheckBox Classes="checkbox" x:Name="SettingsBox">
             <StackPanel Spacing="1">
               <TextBlock Text="Settings and runners" FontSize="13" FontWeight="SemiBold" />
               <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap" Text="Your runners, mod lists, theme and logs." />
             </StackPanel>
           </CheckBox>
-          <CheckBox x:Name="StoredModsBox">
+          <CheckBox Classes="checkbox" x:Name="StoredModsBox">
             <StackPanel Spacing="1">
               <TextBlock Text="Stored mod copies" FontSize="13" FontWeight="SemiBold" />
               <TextBlock x:Name="StoredModsText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
                          Text="The manager's copy of each mod, used to enable it again." />
             </StackPanel>
           </CheckBox>
-          <CheckBox x:Name="CacheBox">
+          <CheckBox Classes="checkbox" x:Name="CacheBox">
             <StackPanel Spacing="1">
               <TextBlock Text="Cache" FontSize="13" FontWeight="SemiBold" />
               <TextBlock x:Name="CacheText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
                          Text="Downloaded releases, images and temporary files." />
             </StackPanel>
           </CheckBox>
-          <CheckBox x:Name="ModsBox">
+          <CheckBox Classes="checkbox" x:Name="ModsBox">
             <StackPanel Spacing="1">
               <TextBlock Text="Mods" FontSize="13" FontWeight="SemiBold" />
               <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
@@ -103,8 +103,8 @@
     <TextBlock x:Name="ErrorText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource ErrorText}" IsVisible="False" />
 
     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-      <Button x:Name="CancelButton" Classes="secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
-      <Button x:Name="ActionButton" Classes="primary" Content="Install" MinWidth="130" HorizontalContentAlignment="Center" Click="OnActionClick" />
+      <Button x:Name="CancelButton" Classes="button secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
+      <Button x:Name="ActionButton" Classes="button primary" Content="Install" MinWidth="130" HorizontalContentAlignment="Center" Click="OnActionClick" />
     </StackPanel>
   </StackPanel>
 </Window>

@@ -55,6 +55,7 @@ public sealed class KnownRunnersTests : IDisposable
     {
         var manager = new ModManager(new ConfigStore(Dir("appdata", "config.json")));
         await manager.LoadAsync();
+        if (manager.ListRunners().Count == 0) manager.CreateRunner("Test runner");
         return manager;
     }
 
@@ -64,19 +65,19 @@ public sealed class KnownRunnersTests : IDisposable
         var game = Make("larpmb", "bin", "larp.exe");
         var launcher = Make("larpmb", "larp-launcher.exe");
         var manager = await NewManager();
-        var id = manager.ActiveProfile.Id;
+        var id = manager.ActiveRunner.Id;
 
         manager.SetRunnerDirectory(Dir("larpmb", "bin"));
-        Assert.Equal(game, manager.ActiveProfile.RunnerExePath);
+        Assert.Equal(game, manager.ActiveRunner.RunnerExePath);
 
         manager.SetProton(id, "/opt/proton", RunnerLauncher.DefaultProtonCommand(game), "GAMEID=0");
         manager.SetUseLauncher(id, true);
-        Assert.Equal(launcher, manager.ActiveProfile.RunnerExePath);
+        Assert.Equal(launcher, manager.ActiveRunner.RunnerExePath);
         // The command the form wrote moves with the exe.
-        Assert.Equal(RunnerLauncher.DefaultProtonCommand(launcher), manager.ActiveProfile.ProtonCommand);
+        Assert.Equal(RunnerLauncher.DefaultProtonCommand(launcher), manager.ActiveRunner.ProtonCommand);
 
         manager.SetUseLauncher(id, false);
-        Assert.Equal(game, manager.ActiveProfile.RunnerExePath);
+        Assert.Equal(game, manager.ActiveRunner.RunnerExePath);
     }
 
     [Fact]
@@ -86,21 +87,21 @@ public sealed class KnownRunnersTests : IDisposable
         Make("larpmb", "larp-launcher.exe");
         var mine = Make("larpmb", "bin", "larp-znver5.exe");
         var manager = await NewManager();
-        var id = manager.ActiveProfile.Id;
+        var id = manager.ActiveRunner.Id;
         manager.SetRunnerDirectory(Dir("larpmb", "bin"));
 
         manager.SetProton(id, "/opt/proton", "umu-run --my-flags larp.exe", null);
         manager.SetRunnerExePath(id, mine);
-        Assert.True(manager.ActiveProfile.RunnerExeCustom);
+        Assert.True(manager.ActiveRunner.RunnerExeCustom);
 
         manager.SetUseLauncher(id, true);
-        Assert.Equal(mine, manager.ActiveProfile.RunnerExePath);
-        Assert.Equal("umu-run --my-flags larp.exe", manager.ActiveProfile.ProtonCommand);
+        Assert.Equal(mine, manager.ActiveRunner.RunnerExePath);
+        Assert.Equal("umu-run --my-flags larp.exe", manager.ActiveRunner.ProtonCommand);
 
         manager.SetUseLauncher(id, false);
         manager.SetRunnerExePath(id, "");
-        Assert.False(manager.ActiveProfile.RunnerExeCustom);
-        Assert.Equal(game, manager.ActiveProfile.RunnerExePath);
+        Assert.False(manager.ActiveRunner.RunnerExeCustom);
+        Assert.Equal(game, manager.ActiveRunner.RunnerExePath);
     }
 
     [Fact]
@@ -110,13 +111,13 @@ public sealed class KnownRunnersTests : IDisposable
         var launcher = Make("larpmb", "larp-launcher.exe");
         var manager = await NewManager();
         manager.SetRunnerDirectory(Dir("larpmb", "bin"));
-        manager.ActiveProfile.RunnerExePath = launcher;
+        manager.ActiveRunner.RunnerExePath = launcher;
         await manager.SaveAsync();
 
         var reloaded = await NewManager();
-        Assert.True(reloaded.ActiveProfile.UseLauncher);
-        Assert.False(reloaded.ActiveProfile.RunnerExeCustom);
-        Assert.Equal(launcher, reloaded.ActiveProfile.RunnerExePath);
+        Assert.True(reloaded.ActiveRunner.UseLauncher);
+        Assert.False(reloaded.ActiveRunner.RunnerExeCustom);
+        Assert.Equal(launcher, reloaded.ActiveRunner.RunnerExePath);
     }
 
     [Fact]
@@ -125,25 +126,25 @@ public sealed class KnownRunnersTests : IDisposable
         var game = Make("larpmb", "bin", "larp.exe");
         Make("larpmb", "larp-launcher.exe");
         var manager = await NewManager();
-        var id = manager.ActiveProfile.Id;
+        var id = manager.ActiveRunner.Id;
         manager.SetRunnerDirectory(Dir("larpmb", "bin"));
-        var profile = manager.ActiveProfile;
+        var runnerEntry = manager.ActiveRunner;
 
-        Assert.Null(KnownRunners.LaunchArguments(profile));
-        Assert.Contains("no game folder", KnownRunners.Detect(profile)!.DirectProblem);
+        Assert.Null(KnownRunners.LaunchArguments(runnerEntry));
+        Assert.Contains("no game folder", KnownRunners.Detect(runnerEntry)!.DirectProblem);
 
         File.WriteAllText(Dir("larpmb", "game-dir.txt"), "X:\\games\\GTA VI\\game\r\n");
         File.WriteAllText(Dir("larpmb", "options.ini"), "[x]\n_console = s\n");
-        Assert.Equal(["run", "X:\\games\\GTA VI\\game", "--execute", "--console", "series-s"], KnownRunners.LaunchArguments(profile));
+        Assert.Equal(["run", "X:\\games\\GTA VI\\game", "--execute", "--console", "series-s"], KnownRunners.LaunchArguments(runnerEntry));
 
         // Under Proton the arguments follow the plain command; the launcher gets none.
         manager.SetProton(id, "/opt/proton", RunnerLauncher.DefaultProtonCommand(game), null);
-        profile.Platform = Gta6ModManager.Core.Models.RunnerPlatform.LinuxProton;
-        var script = RunnerLauncher.BuildStartInfo(profile, arguments: KnownRunners.LaunchArguments(profile)).ArgumentList[^1];
+        runnerEntry.Platform = Gta6ModManager.Core.Models.RunnerPlatform.LinuxProton;
+        var script = RunnerLauncher.BuildStartInfo(runnerEntry, arguments: KnownRunners.LaunchArguments(runnerEntry)).ArgumentList[^1];
         if (!OperatingSystem.IsWindows())
             Assert.EndsWith("larp.exe\" 'run' 'X:\\games\\GTA VI\\game' '--execute' '--console' 'series-s'", script);
 
         manager.SetUseLauncher(id, true);
-        Assert.Null(KnownRunners.LaunchArguments(profile));
+        Assert.Null(KnownRunners.LaunchArguments(runnerEntry));
     }
 }

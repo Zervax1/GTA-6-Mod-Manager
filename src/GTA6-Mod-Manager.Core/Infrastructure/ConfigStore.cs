@@ -26,7 +26,7 @@ public sealed class ConfigStore
     }
 
     // Other accounts on the machine have no business reading the config, logs or temp files (Linux/macOS;
-    // on Windows the profile folder is already private).
+    // on Windows the runner folder is already private).
     private static void MakePrivate(string dir)
     {
         if (OperatingSystem.IsWindows())
@@ -78,7 +78,7 @@ public sealed class ConfigStore
         var legacyStore = Path.Combine(root, LegacyManagedFolderName);
         var store = Path.Combine(root, ManagedFolderName);
 
-        foreach (var file in config.Profiles.SelectMany(p => p.Mods).SelectMany(m => m.Files))
+        foreach (var file in config.Runners.SelectMany(p => p.Mods).SelectMany(m => m.Files))
         {
             var path = file.StoredPath;
             if (path.StartsWith(legacyRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -93,7 +93,7 @@ public sealed class ConfigStore
 
         config.ManagedFolderName = ManagedFolderName;
         MoveDirectory(legacyStore, store);
-        foreach (var runner in config.Profiles.Select(p => p.RunnerDirectory).Where(d => !string.IsNullOrWhiteSpace(d)))
+        foreach (var runner in config.Runners.Select(p => p.RunnerDirectory).Where(d => !string.IsNullOrWhiteSpace(d)))
             MoveDirectory(Path.Combine(runner!, LegacyManagedFolderName), Path.Combine(runner!, ManagedFolderName));
     }
 
@@ -154,7 +154,7 @@ public sealed class ConfigStore
     private static ManagerConfig CreateEmptyConfig()
     {
         var config = new ManagerConfig();
-        EnsureProfiles(config);
+        EnsureRunners(config);
         return config;
     }
 
@@ -164,21 +164,21 @@ public sealed class ConfigStore
                               config.LegacyMods is { Count: > 0 } ||
                               config.LegacyGitHubReleases is { Count: > 0 };
 
-        if (config.Profiles.Count == 0)
+        if (config.Runners.Count == 0 && hadLegacyFields)
         {
-            var profile = new ModProfile
+            var runnerEntry = new ModRunner
             {
                 Id = Guid.NewGuid().ToString("N")[..8],
                 Name = "Default",
                 RunnerDirectory = string.IsNullOrWhiteSpace(config.LegacyGameDirectory) ? null : Path.GetFullPath(config.LegacyGameDirectory),
                 Mods = config.LegacyMods ?? new List<ModEntry>()
             };
-            config.Profiles.Add(profile);
-            config.ActiveProfileId = profile.Id;
+            config.Runners.Add(runnerEntry);
+            config.ActiveRunnerId = runnerEntry.Id;
         }
 
-        var targetMods = config.Profiles.FirstOrDefault(p => string.Equals(p.Id, config.ActiveProfileId, StringComparison.OrdinalIgnoreCase))?.Mods
-                         ?? config.Profiles[0].Mods;
+        var targetMods = config.Runners.FirstOrDefault(p => string.Equals(p.Id, config.ActiveRunnerId, StringComparison.OrdinalIgnoreCase))?.Mods
+                         ?? config.Runners.FirstOrDefault()?.Mods ?? new List<ModEntry>();
 
         if (hadLegacyFields && config.LegacyGitHubReleases is { Count: > 0 })
         {
@@ -209,9 +209,9 @@ public sealed class ConfigStore
         config.LegacyGameDirectory = null;
         config.LegacyMods = null;
         config.LegacyGitHubReleases = null;
-        EnsureProfiles(config);
+        EnsureRunners(config);
 
-        foreach (var mod in config.Profiles.SelectMany(p => p.Mods))
+        foreach (var mod in config.Runners.SelectMany(p => p.Mods))
             MigrateSingleFileMod(mod);
     }
 
@@ -235,22 +235,12 @@ public sealed class ConfigStore
         mod.LegacyInstalledFileName = null;
     }
 
-    private static void EnsureProfiles(ManagerConfig config)
+    private static void EnsureRunners(ManagerConfig config)
     {
-        if (config.Profiles.Count == 0)
+        if (string.IsNullOrWhiteSpace(config.ActiveRunnerId) ||
+            config.Runners.All(p => !string.Equals(p.Id, config.ActiveRunnerId, StringComparison.OrdinalIgnoreCase)))
         {
-            var profile = new ModProfile
-            {
-                Id = Guid.NewGuid().ToString("N")[..8],
-                Name = "Default"
-            };
-            config.Profiles.Add(profile);
-        }
-
-        if (string.IsNullOrWhiteSpace(config.ActiveProfileId) ||
-            config.Profiles.All(p => !string.Equals(p.Id, config.ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
-        {
-            config.ActiveProfileId = config.Profiles[0].Id;
+            config.ActiveRunnerId = config.Runners.FirstOrDefault()?.Id;
         }
     }
 }
