@@ -55,6 +55,7 @@ public partial class SettingsWindow
         };
         void Changed()
         {
+            Host?.UpdateFrames(); // the background may have just been switched back on
             if (sync) return;
             Preset.SelectedIndex = 3;
             save.Stop();
@@ -115,6 +116,7 @@ public partial class SettingsWindow
             o.Density = new[] { 0, 40, 100 }[i];
             o.Glow = new[] { 0, 60, 100 }[i];
             foreach (var update in refresh) update();
+            Host?.UpdateFrames();
             sync = false;
             save.Stop();
             save.Start();

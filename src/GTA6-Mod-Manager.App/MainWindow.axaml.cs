@@ -579,7 +579,10 @@ public partial class MainWindow : Window
                 or nameof(MainWindowViewModel.SelectedLocation) or nameof(MainWindowViewModel.ActiveRunnerId))
                 QueueNavigation();
             if (e.PropertyName == nameof(MainWindowViewModel.AnimationsEnabled))
+            {
                 UpdateTabGlow();
+                UpdateFrames();
+            }
             if (e.PropertyName == nameof(MainWindowViewModel.IsLogsVisible))
                 _vm.Logs.IsActive = _vm.IsLogsVisible;
         };

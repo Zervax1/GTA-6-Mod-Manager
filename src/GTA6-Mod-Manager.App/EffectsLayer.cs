@@ -40,27 +40,24 @@ public sealed class EffectsLayer : Control
         var w = Bounds.Width;
         var h = Bounds.Height;
         if (w < 1 || h < 1) return;
-        var theme = ThemeService.Current;
-        var a = new SolidColorBrush(Color.Parse(theme.AccentColor));
-        var b = new SolidColorBrush(Color.Parse(theme.AccentAltColor));
-        var ink = new SolidColorBrush(Color.Parse(theme.TextColor));
-        var bg = new SolidColorBrush(Color.Parse(theme.BackgroundColor));
+        var paints = EffectPaints.For(ThemeService.Current);
+        var a = paints.Accent;
+        var b = paints.AccentAlt;
+        var ink = paints.Ink;
+        var bg = paints.Background;
         var glow = Clamp(o.Glow, 0, 100) / 100d;
         var n = Clamp(o.Density, 0, 100);
         void Box(IBrush brush, double x, double y, double width, double height) =>
             d.DrawRectangle(brush, null, new Rect(x, y, width, height));
         void Line(IBrush brush, double x, double y, double u, double v, double size = 1) =>
-            d.DrawLine(new Pen(brush, size), new(x, y), new(u, v));
+            d.DrawLine(paints.Pen(brush, size), new(x, y), new(u, v));
         void Label(string text, double x, double y, IBrush brush, double size = 14) =>
             d.DrawText(new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, Typeface.Default, size, brush), new(x, y));
         void Halo(Point at, double radius, double alpha)
         {
             using var opacity = d.PushOpacity(alpha * glow);
-            d.DrawEllipse(new RadialGradientBrush
-            {
-                GradientStops = new GradientStops { new(a.Color, 0), new(Color.FromArgb(0, a.Color.R, a.Color.G, a.Color.B), 1) }
-            }, null, at, radius, radius);
+            d.DrawEllipse(paints.Halo, null, at, radius, radius);
         }
         if (BackgroundLayer)
         {
@@ -135,7 +132,7 @@ public sealed class EffectsLayer : Control
                 var y = Max(WaveOrigin.Y, h - WaveOrigin.Y);
                 var radius = t * (1.45 - .45 * t) * Sqrt(x * x + y * y);
                 using var opacity = d.PushOpacity(.12 * (1 - t * t));
-                d.DrawEllipse(a, new Pen(b, 7), WaveOrigin, radius, radius);
+                d.DrawEllipse(a, paints.Pen(b, 7), WaveOrigin, radius, radius);
             }
             foreach (var pulse in _pulses)
             {
@@ -188,7 +185,7 @@ public sealed class EffectsLayer : Control
                         break;
                     case "download": DrawDownload(); break;
                     case "ring":
-                        d.DrawEllipse(null, new Pen(a, 2), c, 4 + 32 * t, 4 + 32 * t);
+                        d.DrawEllipse(null, paints.Pen(a, 2), c, 4 + 32 * t, 4 + 32 * t);
                         break;
                 }
             }
@@ -204,7 +201,7 @@ public sealed class EffectsLayer : Control
         {
             var center = new Point(w / 2, h / 2);
             using (d.PushOpacity(.86)) Box(bg, 0, 0, w, h);
-            d.DrawRectangle(null, new Pen(a, 3), new Rect(18, 18, w - 36, h - 36), 12, 12);
+            d.DrawRectangle(null, paints.Pen(a, 3), new Rect(18, 18, w - 36, h - 36), 12, 12);
             Label("Drop ZIP to review files", center.X - 112, center.Y - 15, ink, 20);
             if (Motion.Particles) for (int i = 0; i < n; i++)
             {
@@ -216,7 +213,7 @@ public sealed class EffectsLayer : Control
         {
             var left = w - 360 + (Motion.Enabled ? Max(0, ToastEnd - Time - 2.75) * 1450 : 0);
             IBrush color = Error ? Brushes.OrangeRed : a;
-            d.DrawRectangle(bg, new Pen(color), new Rect(left, h - 98, 340, 52), 9, 9);
+            d.DrawRectangle(bg, paints.Pen(color, 1), new Rect(left, h - 98, 340, 52), 9, 9);
             using var clip = d.PushClip(new Rect(left, h - 98, 334, 50));
             Label(Error ? "!" : "✓", left + 14, h - 85, color, 19);
             Label(message.Length > 38 ? message[..37] + "…" : message, left + 40, h - 81, ink);

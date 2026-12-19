@@ -12,7 +12,11 @@ namespace Gta6ModManager.App;
 
 public partial class MainWindow
 {
+    // Pulses, toasts and the cursor glow: 30 frames a second, but a frame only redraws while one of them is showing.
     private readonly DispatcherTimer _frames = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    // The ambient background (sky, particles, palm sway) moves slowly, so 20 frames a second is plenty. Each of its
+    // frames redraws the whole window, so it also pauses while the window is in the background.
+    private readonly DispatcherTimer _ambient = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly TranslateTransform _drift = new();
     private readonly RotateTransform _sway = new();
     private Control? _hover;
@@ -28,29 +32,36 @@ public partial class MainWindow
         Palm.RenderTransform = new TransformGroup { Children = { _sway, _drift } };
         _frames.Tick += (_, _) =>
         {
-            if (!IsVisible || WindowState == WindowState.Minimized) return;
-            var dt = .033 * Motion.Rate;
-            Fx.Tick(dt);
+            Fx.Tick(_frames.Interval.TotalSeconds * Motion.Rate);
+            if (_hover != null && (!_hover.IsPointerOver || !Motion.Enabled || !Motion.Options.Cursor)) ResetHover();
+        };
+        _ambient.Tick += (_, _) =>
+        {
             var ambient = Motion.Enabled && Motion.Options.Background;
             if (ambient || _sway.Angle != 0 || _drift.X != 0)
             {
-                Sky.Tick(dt);
+                Sky.Tick(_ambient.Interval.TotalSeconds * Motion.Rate);
                 _sway.Angle = ambient ? 1.8 * Math.Sin(Sky.Time * .8) : 0;
                 _drift.X = ambient && Motion.Options.Parallax && Sky.Mouse.X >= 0 ? (Sky.Mouse.X / Math.Max(1, Bounds.Width) - .5) * 26 : 0;
             }
-            if (_hover != null && (!_hover.IsPointerOver || !Motion.Enabled || !Motion.Options.Cursor)) ResetHover();
+            else _ambient.Stop();
         };
-        void UpdateFrames()
-        {
-            if (IsVisible && WindowState != WindowState.Minimized) _frames.Start();
-            else _frames.Stop();
-        }
         PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty) UpdateFrames();
+            if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty || e.Property == IsActiveProperty) UpdateFrames();
         };
         UpdateFrames();
-        Closed += (_, _) => _frames.Stop();
+        Closed += (_, _) => { _frames.Stop(); _ambient.Stop(); };
+    }
+
+    // Called again when the window is shown, hidden, focused or the background setting changes.
+    internal void UpdateFrames()
+    {
+        var shown = IsVisible && WindowState != WindowState.Minimized;
+        if (shown) _frames.Start();
+        else _frames.Stop();
+        if (shown && IsActive) _ambient.Start();
+        else _ambient.Stop();
     }
 
     private void Trail(Control card)
@@ -231,11 +242,27 @@ public partial class MainWindow
         Fx.Highlight = default;
         Fx.InvalidateVisual();
     }
+    // Pointer moves can arrive a thousand times a second: keep only the latest and handle it once per screen frame.
+    private Visual? _hoverSource;
+    private bool _hoverPending;
+
     private void HoverEffects(object? sender, PointerEventArgs e)
     {
         if (!Motion.Enabled || e.Source is not Visual v) return;
         Sky.Mouse = Fx.Mouse = e.GetPosition(this);
         if (!Motion.Options.Cursor) return;
+        _hoverSource = v;
+        if (_hoverPending) return;
+        _hoverPending = true;
+        RequestAnimationFrame(_ =>
+        {
+            _hoverPending = false;
+            if (_hoverSource is { } source && Motion.Enabled && Motion.Options.Cursor) UpdateHover(source);
+        });
+    }
+
+    private void UpdateHover(Visual v)
+    {
         var c = v.GetSelfAndVisualAncestors().OfType<Control>().FirstOrDefault(x => x is Button || x.Classes.Contains("runner-card") || x.Classes.Contains("mod-row"));
         if (c != _hover) ResetHover();
         // The Fluent checkbox highlights its own square. Its hit area also includes padding and the label.
@@ -249,8 +276,18 @@ public partial class MainWindow
         var x = (Fx.Mouse.X - Fx.Highlight.Center.X) / c.Bounds.Width;
         var y = (Fx.Mouse.Y - Fx.Highlight.Center.Y) / c.Bounds.Height;
         var card = c.Classes.Contains("runner-card") || c.Classes.Contains("catalog-card");
-        c.RenderTransform = card
-            ? new Rotate3DTransform { AngleX = -y * 9, AngleY = x * 9, Depth = 900 }
-            : new TranslateTransform(x * 4, y * 4);
+        // Move the control's existing transform rather than giving it a new one on every frame.
+        if (card)
+        {
+            if (c.RenderTransform is not Rotate3DTransform tilt) c.RenderTransform = tilt = new Rotate3DTransform { Depth = 900 };
+            tilt.AngleX = -y * 9;
+            tilt.AngleY = x * 9;
+        }
+        else
+        {
+            if (c.RenderTransform is not TranslateTransform move) c.RenderTransform = move = new TranslateTransform();
+            move.X = x * 4;
+            move.Y = y * 4;
+        }
     }
 }
