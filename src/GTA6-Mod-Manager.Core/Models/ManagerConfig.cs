@@ -68,9 +68,6 @@ public sealed class ManagerConfig
     // How often (minutes) the PortWatch catalogue is checked for changes while the app runs. 0 = only when the app starts.
     public int CatalogRefreshMinutes { get; set; } = 30;
 
-    // False until the first-start setup chat has been finished or skipped.
-    public bool SetupCompleted { get; set; }
-
     // Install app updates from GitHub without asking (otherwise the app only says one is available).
     public bool AutoUpdate { get; set; }
 

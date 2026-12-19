@@ -544,13 +544,6 @@ public partial class MainWindowViewModel : ObservableObject
         await _manager.LoadAsync();
         RunCacheAutoClear(); // after the load: the age comes from the saved settings
 
-        // Configs from before the setup chat existed: anyone with a runner folder is already set up.
-        if (!_manager.Config.SetupCompleted && _manager.ListRunners().Any(p => !string.IsNullOrWhiteSpace(p.RunnerDirectory)))
-        {
-            _manager.Config.SetupCompleted = true;
-            await _manager.SaveAsync();
-        }
-
         ThemeCatalog.SetCustom(_manager.Config.CustomTheme);
         RefreshCustomThemeOption();
         Theme = ThemeCatalog.Normalize(_manager.Config.Theme);
@@ -595,14 +588,6 @@ public partial class MainWindowViewModel : ObservableObject
         if (installed && SafeScan() > 0)
             await _manager.SaveAsync();
         Refresh();
-    }
-
-    public bool NeedsFirstRunSetup => !_manager.Config.SetupCompleted;
-
-    public async Task MarkSetupCompletedAsync()
-    {
-        _manager.Config.SetupCompleted = true;
-        await _manager.SaveAsync();
     }
 
     public async Task SetThemeAsync(string theme)
@@ -700,7 +685,7 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
 
             var quietRestart = atStartup || CanRestartQuietly?.Invoke() == true;
-            if (AutoUpdate && quietRestart && !IsBusy && !NeedsFirstRunSetup)
+            if (AutoUpdate && quietRestart && !IsBusy)
                 await UpdateAppAsync();
             else
                 SetStatus($"GTA 6 Mod Manager {update.Version} is available. Use the Update button at the top to install it.", "info");

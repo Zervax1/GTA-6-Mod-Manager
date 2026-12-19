@@ -95,7 +95,7 @@ public static class ScriptRunner
                 ".exe" or ".msi" => new ProcessStartInfo(installer) { UseShellExecute = true },
                 ".ps1" => new ProcessStartInfo("powershell.exe")
                 {
-                    Arguments = $"-NoRunner -ExecutionPolicy Bypass -NoExit -File {CmdQuote(installer)}",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -NoExit -File {CmdQuote(installer)}",
                     UseShellExecute = true
                 },
                 _ => new ProcessStartInfo("cmd.exe") { Arguments = $"/k \"{CmdQuote(installer)}\"", UseShellExecute = true }

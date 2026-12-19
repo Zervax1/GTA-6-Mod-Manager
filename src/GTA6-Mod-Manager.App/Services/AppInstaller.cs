@@ -332,7 +332,7 @@ public static class AppInstaller
             "$s.Description = " + Ps(AppName) + "; $s.Save()";
 
         var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var arg in new[] { "-NoRunner", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script })
+        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script })
             psi.ArgumentList.Add(arg);
 
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell to create a shortcut.");

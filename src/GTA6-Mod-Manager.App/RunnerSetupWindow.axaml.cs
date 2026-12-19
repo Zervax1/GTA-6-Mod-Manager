@@ -3,7 +3,7 @@ using Gta6ModManager.App.ViewModels;
 
 namespace Gta6ModManager.App;
 
-// The Add Runner dialogue (and first-start setup): a window around RunnerSetupView.
+// The Add Runner dialogue: a window around RunnerSetupView.
 public partial class RunnerSetupWindow : Window
 {
     private readonly RunnerSetupView _view;
@@ -12,12 +12,10 @@ public partial class RunnerSetupWindow : Window
     {
     }
 
-    public RunnerSetupWindow(MainWindowViewModel vm, RunnerItemViewModel? existing = null, bool guided = false)
+    public RunnerSetupWindow(MainWindowViewModel vm, RunnerItemViewModel? existing = null)
     {
         InitializeComponent();
-        _view = new RunnerSetupView(vm, existing, guided);
-        if (_view.SuggestedTitle is { } title)
-            Title = title;
+        _view = new RunnerSetupView(vm, existing);
         _view.Completed += saved => Close(saved);
         Content = _view;
 

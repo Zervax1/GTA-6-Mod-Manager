@@ -7,7 +7,7 @@ if ((Test-Path $exe) -or (Get-Process GTA6-Mod-Manager -ErrorAction SilentlyCont
     (Test-Path (Join-Path $env:APPDATA 'GTA6-Mod-Manager/config.json'))) {
     throw 'This installation test needs a clean desktop account.'
 }
-function Wait-AppControl($property, $value) {
+function Wait-AppControl($property, $value, [switch]$AllowDisabled) {
     $condition = [Windows.Automation.AndCondition]::new(
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id),
         [Windows.Automation.PropertyCondition]::new($property, $value))
@@ -15,7 +15,7 @@ function Wait-AppControl($property, $value) {
     do {
         if ($app.HasExited) { throw "Manager exited while waiting for $value" }
         $control = [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
-        if ($control -and $control.Current.IsEnabled) { return $control }
+        if ($control -and ($AllowDisabled -or $control.Current.IsEnabled)) { return $control }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
     throw "Timed out waiting for $value"
@@ -23,11 +23,9 @@ function Wait-AppControl($property, $value) {
 try {
     if ((Start-Process $setup -ArgumentList '--setup','--silent' -PassThru -Wait).ExitCode) { throw 'Setup failed' }
     $app = Start-Process $exe -PassThru
-    $name = [Windows.Automation.AutomationElement]::NameProperty
-    $invoke = [Windows.Automation.InvokePattern]::Pattern
-    (Wait-AppControl $name 'Skip for now').GetCurrentPattern($invoke).Invoke()
-    (Wait-AppControl ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'AddModButton').GetCurrentPattern($invoke).Invoke()
-    Wait-AppControl $name 'Add a Mod' | Out-Null
+    # No welcome window: the library opens straight away. Without a runner, Add Mod is there but disabled.
+    $add = Wait-AppControl ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'AddModButton' -AllowDisabled
+    if ($add.Current.IsEnabled) { throw 'Add Mod should be disabled without a runner' }
 } finally {
     if ((Start-Process $setup -ArgumentList '--uninstall','--silent' -PassThru -Wait).ExitCode) { throw 'Uninstall failed' }
 }

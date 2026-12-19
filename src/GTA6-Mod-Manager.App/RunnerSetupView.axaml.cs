@@ -562,17 +562,11 @@ public partial class RunnerSetupView : UserControl
     // Shows the Proton section for a Proton runner and hides it otherwise.
     private void UpdateProtonSection() => ProtonSection.IsVisible = _platform == RunnerPlatform.LinuxProton;
 
-    public string? SuggestedTitle { get; private set; }
-
     public RunnerSetupView() : this(new MainWindowViewModel())
     {
     }
 
-    // Guided mode (first start): speech bubbles beside each field explain what to do, step by step.
-    private readonly bool _guided;
-    private bool _platformConfirmed;
-
-    public RunnerSetupView(MainWindowViewModel vm, RunnerItemViewModel? existing = null, bool guided = false)
+    public RunnerSetupView(MainWindowViewModel vm, RunnerItemViewModel? existing = null)
     {
         InitializeComponent();
         Required.SetIndicator(PlatformButtons, PlatformAlert);
@@ -584,7 +578,6 @@ public partial class RunnerSetupView : UserControl
         if (existing is null)
             foreach (var field in new Control[] { RunnerPathBox, RunnerExeBox, PlatformButtons, ProtonCombo, ProtonCommandBox })
                 Required.SetIsQuiet(field, true);
-        _guided = guided;
 
         if (existing is not null)
         {
@@ -609,9 +602,6 @@ public partial class RunnerSetupView : UserControl
             {
                 _autoName = existing.Name;
                 HeadingText.Text = "Set up your runner";
-
-                if (guided)
-                    _platform = OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton;
             }
         }
         else
@@ -620,12 +610,8 @@ public partial class RunnerSetupView : UserControl
             RunnerNameBox.Text = UniqueName("New runner");
         }
 
-        if (guided)
-            SetUpGuide();
-
         RefreshRunnerUi();
         RefreshSelectionUi();
-        RunnerNameBox.TextChanged += (_, _) => RefreshGuide();
 
         // Required fields are checked once the form is on screen (hidden ones don't count), then live as they change.
         ProtonEnvBox.Committed += OnProtonEnvCommit;
@@ -740,7 +726,7 @@ public partial class RunnerSetupView : UserControl
         InstallViseButton.IsVisible = hasRunner && !installed;
         InstallViseButton.IsEnabled = !_vm.IsBusy;
         UninstallViseButton.IsVisible = hasRunner && installed;
-        UninstallViseButton.IsEnabled = !_vm.IsBusy;        RefreshGuide();
+        UninstallViseButton.IsEnabled = !_vm.IsBusy;
     }
 
     private void OnPlatformClick(object? sender, RoutedEventArgs e)
@@ -749,7 +735,6 @@ public partial class RunnerSetupView : UserControl
             ? RunnerPlatform.Windows
             : RunnerPlatform.LinuxProton;
 
-        _platformConfirmed = true;
         UpdateProtonSection();
         HideError();
         RefreshSelectionUi();
@@ -761,73 +746,6 @@ public partial class RunnerSetupView : UserControl
         MarkSelected(WindowsButton, _platform == RunnerPlatform.Windows);
         MarkSelected(ProtonButton, _platform == RunnerPlatform.LinuxProton);
         Required.RefreshAll(this);
-        RefreshGuide();
-    }
-
-    // ---- Guided setup ----
-
-    private void SetUpGuide()
-    {
-        SuggestedTitle = "Welcome to GTA 6 Mod Manager";
-        Width = 960;
-        Height = 800;
-        MinWidth = 900;
-        HeadingText.Text = "Welcome! Let's set up your first runner";
-        IntroText.Text = "A runner is one game folder with its own platform and list of mods. Follow the bubbles on the right; it takes about a minute.";
-        CancelButton.Content = "Skip for now";
-        SaveButton.Content = "Save and start";
-
-        RunnerBubble.Step = "Step 1";
-        RunnerBubble.Title = "Pick your runner folder";
-        RunnerBubble.Body = "Click the folder button and choose the folder the game's runner lives in.";
-
-        NameBubble.Step = "Step 2";
-        NameBubble.Title = "Name this runner";
-        NameBubble.Body = "Filled in from the folder name. Change it if you like.";
-
-        PlatformBubble.Step = "Step 3";
-        PlatformBubble.Title = "Which system runs it?";
-        PlatformBubble.Body = OperatingSystem.IsWindows()
-            ? "Click Windows to confirm."
-            : "Click Linux (Proton) if you play the Windows version through Steam Proton or Wine.";
-
-        ViseBubble.Step = "Optional";
-        ViseBubble.Title = "Install VISE";
-        ViseBubble.Body = "A plugin loader that adds plugins and Luau scripts. Many mods need it.";
-
-        foreach (var bubble in new[] { RunnerBubble, NameBubble, PlatformBubble, ViseBubble })
-            bubble.IsVisible = true;
-
-        // Same bubble column width in every row, so the cards line up.
-        foreach (var bubble in new[] { RunnerBubble, NameBubble, PlatformBubble, ViseBubble })
-        {
-            if (bubble.Parent is Grid row && row.ColumnDefinitions.Count > 1)
-                row.ColumnDefinitions[1].Width = new GridLength(282);
-        }
-        FinishBubble.IsVisible = true;
-    }
-
-    private void RefreshGuide()
-    {
-        if (!_guided)
-            return;
-
-        var runnerDone = !string.IsNullOrWhiteSpace(_runnerDirectory) && Directory.Exists(_runnerDirectory);
-        var nameDone = runnerDone && !string.IsNullOrWhiteSpace(RunnerNameBox.Text);
-        var platformDone = nameDone && _platformConfirmed;
-        var viseInstalled = runnerDone && ModManager.HasViseCoreIn(_runnerDirectory);
-
-        RunnerBubble.SetState(current: !runnerDone, done: runnerDone);
-        NameBubble.SetState(current: runnerDone && !nameDone, done: nameDone);
-        PlatformBubble.SetState(current: nameDone && !platformDone, done: platformDone);
-        ViseBubble.SetState(current: platformDone && !viseInstalled, done: viseInstalled);
-        ViseBubble.Title = viseInstalled ? "VISE is installed" : "Install VISE";
-
-        var ready = platformDone;
-        FinishBubble.BorderBrush = ready ? this.FindResource("Accent") as Avalonia.Media.IBrush : this.FindResource("BorderBrushColor") as Avalonia.Media.IBrush;
-        FinishText.Text = ready
-            ? "All set! Save to open your library, then use the + button or Browse at the top to install your first mod."
-            : "Fill in the steps above, then save here. Skip if you'd rather set it up later with the cog button next to the runner.";
     }
 
     private static void MarkSelected(Button button, bool selected)

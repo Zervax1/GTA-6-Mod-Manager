@@ -45,7 +45,6 @@
                          Text="The manager looks for a mods folder inside it (any casing) and creates one if missing. Existing mod files are tracked automatically."/>
             </StackPanel>
           </Border>
-          <local:GuideBubble x:Name="RunnerBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
         <Grid ColumnDefinitions="*,Auto">
@@ -62,7 +61,6 @@
               </StackPanel>
             </Grid>
           </Border>
-          <local:GuideBubble x:Name="ViseBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
         <!-- Side panel only: what Play starts for this runner. A known runner (larp-more-better, vodka) is found in its game
@@ -117,7 +115,6 @@
                          Text="Filled in from the runner folder's name. You can change it."/>
             </StackPanel>
           </Border>
-          <local:GuideBubble x:Name="NameBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
         <Grid ColumnDefinitions="*,Auto">
@@ -136,7 +133,6 @@
               </Grid>
             </StackPanel>
           </Border>
-          <local:GuideBubble x:Name="PlatformBubble" Grid.Column="1" VerticalAlignment="Top" IsVisible="False" />
         </Grid>
 
         <!-- Only for a Linux (Proton) runner. -->
@@ -187,10 +183,6 @@
               Click="OnDeleteRunnerClick" ToolTip.Tip="Delete this runner">
         <PathIcon Data="{StaticResource IconDelete}" Width="18" Height="18" Foreground="{DynamicResource ErrorText}" />
       </Button>
-      <Border x:Name="FinishBubble" Grid.Column="1" CornerRadius="6" Padding="14,9" BorderThickness="1.5" IsVisible="False" HorizontalAlignment="Right"
-              Background="{DynamicResource FlyoutBg}" BorderBrush="{DynamicResource BorderBrushColor}">
-        <TextBlock x:Name="FinishText" FontSize="12" TextWrapping="Wrap" />
-      </Border>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button x:Name="CancelButton" Classes="button secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
         <Button x:Name="SaveButton" Classes="button primary" Content="Save Runner" MinWidth="130" HorizontalContentAlignment="Center" Click="OnSaveClick" />

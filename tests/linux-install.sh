@@ -29,12 +29,8 @@ test -x "$app/GTA6-Mod-Manager"
 test -s "$app/icon.png"
 grep -Fx "Icon=$app/icon.png" "$launcher"
 "$HOME/.local/bin/gta6-mod-manager" &
-welcome=$(timeout 60 xdotool search --sync --onlyvisible --name '^Welcome to GTA 6 Mod Manager$' | head -1)
-xdotool windowfocus --sync "$welcome" key Escape
-timeout 15 bash -c 'while xdotool search --onlyvisible --name "^Welcome to GTA 6 Mod Manager$" >/dev/null; do sleep .1; done'
-main=$(xdotool search --onlyvisible --name '^GTA 6 Mod Manager$' | head -1)
-xdotool windowfocus --sync "$main" key ctrl+n
-timeout 30 xdotool search --sync --onlyvisible --name '^Add a Mod$'
+# No welcome window: the library opens straight away. Without a runner, adding mods stays locked.
+timeout 60 xdotool search --sync --onlyvisible --name '^GTA 6 Mod Manager$' | head -1
 "$setup" --uninstall --silent
 test ! -e "$app/GTA6-Mod-Manager"
 test ! -e "$launcher"
