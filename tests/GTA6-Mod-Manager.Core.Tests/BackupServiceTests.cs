@@ -65,7 +65,7 @@ public sealed class BackupServiceTests : IDisposable
         Assert.Equal("gta6", target.Config.Theme);
 
         var restored = target.Config.Runners.Single(p => p.Name == "Main game");
-        Assert.Equal(RunnerPlatform.LinuxProton, restored.Platform);
+        Assert.Equal(RunnerPlatforms.ForThisComputer, restored.Platform);
         var restoredRadio = restored.Mods.Single(m => m.Name == "Radio");
         Assert.True(restoredRadio.Enabled);
         Assert.Equal("codeberg.org", restoredRadio.RepoHost);
