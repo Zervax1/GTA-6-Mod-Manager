@@ -194,7 +194,7 @@ public partial class MainWindow : Window
     // other cards. A new card pops in; a deleted one swells, pops and throws particles. The cards' layout never changes
     // while this runs: only their render transform and opacity, so the next layout is always right.
 
-    private static readonly TimeSpan SlideTime = TimeSpan.FromMilliseconds(1800);
+    private static readonly TimeSpan SlideTime = TimeSpan.FromMilliseconds(260);
     private static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(320);
     private static readonly TimeSpan PopInTime = TimeSpan.FromMilliseconds(380);
     // The new card begins to pop in this long after Save was pressed (or at once, if saving already took that long).
@@ -241,8 +241,10 @@ public partial class MainWindow : Window
             var move = new Avalonia.Media.TranslateTransform(dx, 0);
             container.Opacity = 1;
             container.RenderTransform = move;
-            _tweener.Run((container, "move"), SlideTime, Tweener.EaseOf(new Avalonia.Animation.Easings.SineEaseInOut()),
-                t => { move.X = dx * (1 - t); Trail(container); },
+            // The add-runner (+) card slides without a particle trail; runner cards keep theirs.
+            var trail = container.DataContext is not ViewModels.AddRunnerCardItem;
+            _tweener.Run((container, "move"), SlideTime, Tweener.EaseOf(new Avalonia.Animation.Easings.CubicEaseOut()),
+                t => { move.X = dx * (1 - t); if (trail) Trail(container); },
                 () => container.RenderTransform = null);
         }
         else

@@ -432,19 +432,30 @@ public partial class MainWindowViewModel : ObservableObject
             RememberCustomRunnerDefinition(runner.Id);
         var definitions = RunnerCatalog.LoadAll();
         var wanted = new List<RunnerItemViewModel>();
+        RunnerItemViewModel Card(ModRunner runnerEntry, RunnerDefinition? definition) =>
+            new(runnerEntry.Id, runnerEntry.Name, runnerEntry.RunnerDirectory,
+                runnerEntry.Platform, runnerEntry.FileKind,
+                string.Equals(runnerEntry.Id, _manager.ActiveRunner.Id, StringComparison.OrdinalIgnoreCase),
+                runnerEntry.IsCustom, RunnerRequirements.ErrorText(runnerEntry), isInstalled: true, definition: definition);
+
+        // One card per runner: two installs of the same runner (two VODKA folders) are two cards. A catalog runner
+        // that isn't installed yet gets one "Not installed" card.
         foreach (var definition in definitions)
         {
-            var runnerEntry = _manager.Config.Runners.FirstOrDefault(r =>
-                string.Equals(r.CatalogId, definition.Id, StringComparison.OrdinalIgnoreCase));
-            wanted.Add(runnerEntry is null
-                ? new RunnerItemViewModel("catalog:" + definition.Id, definition.Name, null,
+            var installed = _manager.Config.Runners
+                .Where(r => string.Equals(r.CatalogId, definition.Id, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (installed.Count == 0)
+                wanted.Add(new RunnerItemViewModel("catalog:" + definition.Id, definition.Name, null,
                     RunnerPlatform.Windows, ModFileKind.Windows, isActive: false,
-                    isCustom: false, errorText: null, isInstalled: false, definition: definition)
-                : new RunnerItemViewModel(runnerEntry.Id, definition.Name, runnerEntry.RunnerDirectory,
-                    runnerEntry.Platform, runnerEntry.FileKind,
-                    string.Equals(runnerEntry.Id, _manager.ActiveRunner.Id, StringComparison.OrdinalIgnoreCase),
-                    runnerEntry.IsCustom, RunnerRequirements.ErrorText(runnerEntry), isInstalled: true, definition: definition));
+                    isCustom: false, errorText: null, isInstalled: false, definition: definition));
+            else
+                wanted.AddRange(installed.Select(r => Card(r, definition)));
         }
+
+        // A runner with no definition (none could be made, e.g. no exe yet) still gets its card.
+        foreach (var runnerEntry in _manager.Config.Runners.Where(r => wanted.All(w => w.Id != r.Id)))
+            wanted.Add(Card(runnerEntry, null));
 
         for (var i = RunnerCards.Count - 1; i >= 0; i--)
             if (RunnerCards[i] is RunnerItemViewModel card && wanted.All(w => w.Id != card.Id))
@@ -1150,11 +1161,15 @@ public partial class MainWindowViewModel : ObservableObject
                     throw new InvalidOperationException("This folder is shared or is a protected root. Remove tracking instead.");
                 Directory.Delete(full, recursive: true);
             }
-            if (definition is { IsAuthoritative: false })
+            // Other runners of the same type (two VODKA folders) keep its definition and its card stays as theirs.
+            var sharesDefinition = definition is not null && _manager.Config.Runners.Any(r =>
+                r.Id != id && string.Equals(r.CatalogId, definition.Id, StringComparison.OrdinalIgnoreCase));
+            if (definition is { IsAuthoritative: false } && !sharesDefinition)
                 RunnerCatalog.RemoveCustom(definition.Id);
             RunnerCatalog.RemoveCustom("custom-" + id);
             var name = target.Name;
-            if (definition?.IsAuthoritative != true && RunnerRemoving is { } removing)
+            // The card goes away (and pops) unless it is the last install of a bundled runner, which turns into "Not installed".
+            if ((definition?.IsAuthoritative != true || sharesDefinition) && RunnerRemoving is { } removing)
                 await removing(id);   // the card plays its pop before it goes
             _manager.DeleteRunner(id);
             Refresh();   // the cards slide over while the config is written
@@ -2323,8 +2338,13 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsRunnerConfigured));
         OnPropertyChanged(nameof(ActiveFileKind));
 
+        // The My Mods runner buttons follow the Runners tab's card order, so both tabs list the runners the same way.
+        SyncRunnerCards();
+        var cardOrder = RunnerCards.OfType<RunnerItemViewModel>().Select(c => c.Id).ToList();
+        int CardIndex(string id) => cardOrder.IndexOf(id) is var at and >= 0 ? at : int.MaxValue;
+
         Runners.Clear();
-        foreach (var p in _manager.ListRunners())
+        foreach (var p in _manager.ListRunners().OrderBy(r => CardIndex(r.Id)))
         {
             Runners.Add(new RunnerItemViewModel(
                 p.Id,
@@ -2338,7 +2358,6 @@ public partial class MainWindowViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(ActiveRunner));
         NotifyActiveRunnerErrors();
-        SyncRunnerCards();
 
         ModsWithUpdates = all.Count(m => !m.VersionPinned && m.UpdateStatus == GitHubUpdateStatus.UpdateAvailable);
         RebuildModList(all);
