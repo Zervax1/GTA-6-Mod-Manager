@@ -5,6 +5,26 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-18
+
+### Changed
+- Your settings (theme, custom theme colours, effects, tray and cache options) are now kept in
+  `settings.json` in the local data folder (`~/.local/share/GTA6MM` on Linux,
+  `%LOCALAPPDATA%\GTA6MM` on Windows), so installing a new version keeps them. They're moved over
+  from the old settings on the first start.
+- A runner's operating system is no longer a choice in the runner form: it follows the computer.
+  Runners play through Proton on Linux and directly on Windows, and runners saved with the other
+  platform are switched when the app starts.
+- Deleting a runner with its files now moves the runner's folder to the Trash (the Recycle Bin on
+  Windows) instead of deleting it permanently, so it can be restored from the file manager. If the
+  folder can't be moved to the trash, nothing is deleted and the runner is kept.
+
+### Fixed
+- VODKA starts from its executable on Windows. Play now asks VODKA's launcher for the game folder
+  and settings it would use, instead of starting vodka.exe with none.
+- Saving a runner no longer asks for Proton settings while they're hidden.
+- The runner side panel had two delete buttons; only the one in the panel's header is left.
+
 ## [0.4.1] - 2026-12-18
 
 ### Fixed

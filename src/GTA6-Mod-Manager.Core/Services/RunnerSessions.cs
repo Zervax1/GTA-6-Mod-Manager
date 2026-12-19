@@ -314,18 +314,43 @@ public static class RunnerSessions
         }
         session.Info.Files = RunnerLogFiles.Find(runnerEntry, folder, larpFile);
 
-        var info = RunnerLauncher.BuildStartInfo(runnerEntry,
-            outputPath: OperatingSystem.IsWindows() ? null : session.OutputPath,
-            protonLogDir: session.Info.ProtonDebugLog ? folder : null,
-            extraEnvironment: extra,
-            arguments: KnownRunners.LaunchArguments(runnerEntry));
+        // Recorded in the session (shown on the Logs tab) before the error goes to the caller.
+        void Fail(Exception ex)
+        {
+            AppendNote(session, $"Could not start: {ex.Message}");
+            session.Info.EndedAt = DateTime.Now;
+            session.Info.ExitCode = -1;
+            Save(session);
+            Add(session);
+            Log.Write(LogLevel.Error, "Runner", $"Could not start {runnerEntry.Name}.", ex);
+        }
+
+        ProcessStartInfo info;
+        try
+        {
+            info = RunnerLauncher.BuildStartInfo(runnerEntry,
+                outputPath: OperatingSystem.IsWindows() ? null : session.OutputPath,
+                protonLogDir: session.Info.ProtonDebugLog ? folder : null,
+                extraEnvironment: extra,
+                arguments: KnownRunners.LaunchArguments(runnerEntry));
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);   // e.g. VODKA's launcher couldn't prepare the Play command
+            throw;
+        }
 
         var header = new StringBuilder()
             .Append($"Starting {runnerEntry.Name} at {now:yyyy-MM-dd HH:mm:ss}\n")
             .Append($"Platform: {(proton ? "Linux (Proton)" : runnerEntry.Platform.ToString())}\n")
             .Append($"Folder: {info.WorkingDirectory}\n");
         if (OperatingSystem.IsWindows())
-            header.Append($"Exe: {info.FileName}\n").Append("Windows games print no output here; the start and the exit are recorded.\n");
+        {
+            header.Append($"Exe: {info.FileName}\n");
+            if (info.ArgumentList.Count > 0)
+                header.Append($"Arguments: {string.Join(' ', info.ArgumentList)}\n");
+            header.Append("Windows games print no output here; the start and the exit are recorded.\n");
+        }
         else
             header.Append("Script:\n").Append("    ").Append(info.ArgumentList[^1].Replace("\n", "\n    ")).Append('\n');
         if (session.Info.ProtonDebugLog)
@@ -341,12 +366,7 @@ public static class RunnerSessions
         }
         catch (Exception ex)
         {
-            AppendNote(session, $"Could not start: {ex.Message}");
-            session.Info.EndedAt = DateTime.Now;
-            session.Info.ExitCode = -1;
-            Save(session);
-            Add(session);
-            Log.Write(LogLevel.Error, "Runner", $"Could not start {runnerEntry.Name}.", ex);
+            Fail(ex);
             throw;
         }
 

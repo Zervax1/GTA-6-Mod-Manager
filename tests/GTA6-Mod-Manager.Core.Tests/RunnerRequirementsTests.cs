@@ -6,8 +6,9 @@ namespace Gta6ModManager.Core.Tests;
 
 public sealed class RunnerRequirementsTests
 {
+    // A Windows runner: only the folder and exe are required (the Proton fields are tested separately).
     private static ModRunner Runner(string? dir, string? exe) =>
-        new() { Id = "a", Name = "A", RunnerDirectory = dir, RunnerExePath = exe };
+        new() { Id = "a", Name = "A", RunnerDirectory = dir, RunnerExePath = exe, Platform = RunnerPlatform.Windows };
 
     [Fact]
     public void A_complete_runner_has_no_missing_fields()

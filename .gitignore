@@ -45,3 +45,6 @@ Thumbs.db
 
 # Standalone builds (build.sh / build.ps1)
 dist/
+
+# Personal notes
+TODO.md

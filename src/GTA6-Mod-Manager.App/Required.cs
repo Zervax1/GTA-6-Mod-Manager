@@ -20,7 +20,7 @@ namespace Gta6ModManager.App;
 // An error is shown live: the control gets the "invalid" class (red outline, see AppStyles), a TextBox also gets a red
 // alert icon at its right end, and Required.HasError is true so anything can bind to it. Call Validate() before saving: it
 // re-checks every required control under a root, shakes the ones in error and says whether all are fine.
-// Hidden controls (IsEffectivelyVisible false) are never an error.
+// Hidden controls are never an error: hidden themselves or inside something hidden (see IsShown).
 // Required.IsQuiet hides the error display (not the error itself) until the user has been in the field and left it, or
 // Validate() runs. The runner form uses it only while a brand new runner is being made, so a blank form isn't all red.
 public static class Required
@@ -134,7 +134,13 @@ public static class Required
 
     // Re-checks one control and updates its error state.
     public static void Refresh(Control c) =>
-        c.SetValue(HasErrorProperty, GetIsRequired(c) && c.IsEffectivelyVisible && IsEmpty(c));
+        c.SetValue(HasErrorProperty, GetIsRequired(c) && IsShown(c) && IsEmpty(c));
+
+    // IsEffectivelyVisible only knows about the visual tree, and a section that starts hidden (the runner form's Proton
+    // settings) is never laid out, so its fields aren't in it and count as visible. The logical tree has them from the
+    // start, so a hidden logical ancestor hides them too.
+    private static bool IsShown(Control c) =>
+        c.IsEffectivelyVisible && c.GetSelfAndLogicalAncestors().OfType<Visual>().All(v => v.IsVisible);
 
     // Re-checks every required control under a root (after selections or visibility changed).
     public static void RefreshAll(Visual root)

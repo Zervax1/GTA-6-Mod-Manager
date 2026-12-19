@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Gta6ModManager.App.ViewModels;
+using Gta6ModManager.Core.Infrastructure;
 using Gta6ModManager.Core.Models;
 using Gta6ModManager.Core.Services;
 
@@ -740,10 +741,11 @@ public partial class MainWindow : Window
 
     private async Task DeleteRunnerAsync(RunnerItemViewModel runnerEntry)
     {
+        var bin = RecycleBin.Current.DisplayName;
         var confirm = new ConfirmWindow(
             "Remove runner",
-            $"Remove '{runnerEntry.Name}'?\n\nDelete all files permanently deletes this folder and everything inside it, including mods:\n{runnerEntry.RunnerDirectory}\n\nRemove tracking keeps all files on disk. Close this dialog to cancel.",
-            "Delete all files", "Remove tracking");
+            $"Remove '{runnerEntry.Name}'?\n\nMove to {bin} moves this folder and everything inside it, including mods, to the {bin}, where you can restore it:\n{runnerEntry.RunnerDirectory}\n\nRemove tracking keeps all files where they are. Close this dialog to cancel.",
+            $"Move to {bin}", "Remove tracking");
         var deleteFiles = await confirm.ShowDialog<bool?>(this);
         if (deleteFiles is null) return;
         if (await _vm.DeleteRunnerAsync(runnerEntry.Id, deleteFiles.Value) && _panelRunnerId == runnerEntry.Id)

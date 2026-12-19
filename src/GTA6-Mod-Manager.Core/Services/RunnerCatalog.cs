@@ -23,11 +23,7 @@ public static class RunnerCatalog
         TypeInfoResolver = CoreJsonContext.Default
     };
 
-    public static string CustomRunnersPath => Path.Combine(
-        OperatingSystem.IsWindows()
-            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share"),
-        "GTA6MM", CustomFileName);
+    public static string CustomRunnersPath => Path.Combine(AppData.LocalRoot, CustomFileName);
 
     public static IReadOnlyList<RunnerDefinition> LoadAll()
     {

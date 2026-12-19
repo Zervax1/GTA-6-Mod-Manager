@@ -5,7 +5,7 @@ namespace Gta6ModManager.App.Services;
 
 // What the uninstaller deletes besides the app itself. Each part is independent.
 public sealed record DataDeletion(
-    bool SettingsAndRunners, // config.json, logs and other small files in the app data folder
+    bool SettingsAndRunners, // config.json, settings.json, logs and other small files in the app data folder
     bool StoredModCopies,     // the manager's own copy of every mod's files
     bool Cache,               // downloads, images and temporary folders
     bool ModsInRunners)       // the mod files the manager put in each runner's runner folder
@@ -84,6 +84,10 @@ public static class DataReset
                 foreach (var dir in Directory.EnumerateDirectories(root).Where(d => !keep.Contains(Path.GetFileName(d))))
                     failed += DeleteFolder(dir);
             }
+
+            // settings.json lives in the local data folder, next to the user's runner installs, which stay.
+            var settings = new UserSettingsStore().SettingsPath;
+            try { File.Delete(settings); } catch { failed++; }
 
             done.Add("deleted your settings and runners");
         }

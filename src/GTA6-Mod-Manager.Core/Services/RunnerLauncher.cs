@@ -18,10 +18,10 @@ public static partial class RunnerLauncher
             return missing;
         if (!File.Exists(runnerEntry.RunnerExePath))
             return $"The runner exe was not found: {runnerEntry.RunnerExePath}";
-        if (!OperatingSystem.IsWindows() && runnerEntry.Platform == RunnerPlatform.Windows && !IsNativeExecutable(runnerEntry.RunnerExePath))
-            return "This runner is set to Windows. Set it to Linux (Proton) in its settings to play it here.";
         if (UsesVodkaScript(runnerEntry) && VodkaLaunch.Build(runnerEntry, out var vodkaProblem) is null)
             return vodkaProblem;
+        if (VodkaWindowsLaunch.Applies(runnerEntry) && VodkaWindowsLaunch.Problem(runnerEntry) is { } vodkaWindowsProblem)
+            return vodkaWindowsProblem;
         if (!runnerEntry.UseLauncher && !runnerEntry.RunnerExeCustom && KnownRunners.Detect(runnerEntry) is { DirectProblem: { } direct } known
             && string.Equals(runnerEntry.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase))
             return direct;
@@ -44,6 +44,10 @@ public static partial class RunnerLauncher
 
         if (OperatingSystem.IsWindows())
         {
+            // VODKA's executable started directly: the command its launcher would run (see VodkaWindowsLaunch).
+            if (VodkaWindowsLaunch.Applies(runnerEntry))
+                return FromVodkaPlan(VodkaWindowsLaunch.Build(runnerEntry), extraEnvironment);
+
             var direct = new ProcessStartInfo(exe) { WorkingDirectory = folder, UseShellExecute = false };
             foreach (var argument in arguments ?? [])
                 direct.ArgumentList.Add(argument);
@@ -81,6 +85,23 @@ public static partial class RunnerLauncher
 
     // A VODKA runner in Executable mode whose command is still the one the manager wrote: Play uses VODKA's run.sh.
     // A command the user wrote themselves is theirs and runs as it is.
+    private static ProcessStartInfo FromVodkaPlan(VodkaWindowsLaunch.Plan plan, IReadOnlyDictionary<string, string>? extraEnvironment)
+    {
+        var info = new ProcessStartInfo(plan.Program) { WorkingDirectory = plan.WorkingDirectory, UseShellExecute = false };
+        foreach (var argument in plan.Arguments)
+            info.ArgumentList.Add(argument);
+        foreach (var (key, value) in plan.Environment)
+        {
+            if (value is null)
+                info.Environment.Remove(key);
+            else
+                info.Environment[key] = value;
+        }
+        foreach (var (key, value) in extraEnvironment ?? new Dictionary<string, string>())
+            info.Environment[key] = value;
+        return info;
+    }
+
     public static bool UsesVodkaScript(ModRunner runnerEntry) =>
         VodkaLaunch.Applies(runnerEntry)
         && (string.IsNullOrWhiteSpace(runnerEntry.ProtonCommand) || runnerEntry.ProtonCommand.Trim() == DefaultProtonCommand(runnerEntry.RunnerExePath!));

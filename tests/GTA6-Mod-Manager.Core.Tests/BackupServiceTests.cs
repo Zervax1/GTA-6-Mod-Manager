@@ -33,7 +33,7 @@ public sealed class BackupServiceTests : IDisposable
         Directory.CreateDirectory(runner);
 
         var source = await NewManagerAsync("source");
-        var runnerEntry = source.CreateRunner("Main game", RunnerPlatform.LinuxProton);
+        var runnerEntry = source.CreateRunner("Main game");
         source.SetRunnerDirectory(runner);
         var radio = source.AddMod(new[]
         {

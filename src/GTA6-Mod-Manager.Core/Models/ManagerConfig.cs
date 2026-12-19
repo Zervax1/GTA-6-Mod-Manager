@@ -29,7 +29,8 @@ public sealed class ModRunner
     public bool ProtonDebugLog { get; set; }
 
     // What the runner is, and which mod binary format it loads.
-    public RunnerPlatform Platform { get; set; } = RunnerPlatform.Windows;
+    // Always this computer's platform (set on load, see ConfigStore): a Windows runner can't be played on Linux and back.
+    public RunnerPlatform Platform { get; set; } = RunnerPlatforms.ForThisComputer;
     public ModFileKind FileKind { get; set; } = ModFileKind.Windows;
 
     public List<ModEntry> Mods { get; set; } = new();
@@ -44,35 +45,25 @@ public sealed class ManagerConfig
     public string? ActiveRunnerId { get; set; }
 
 
-    public string Theme { get; set; } = "gta6";
     public string ManagedFolderName { get; set; } = "_GTA6-Mod-Manager";
 
-    // When true, closing the main window keeps the app running in the system tray.
-    public bool CloseToTray { get; set; } = true;
+    // The user's preferences, stored in settings.json (UserSettingsStore). The properties below pass through to it and
+    // are still written to config.json, so a config from before settings.json moves its values over on the first load.
+    [JsonIgnore]
+    public UserSettings Settings { get; set; } = new();
 
-    // The library table's sort: Enabled, Name, Status or Updated, and its direction.
-    public string LibrarySort { get; set; } = "Name";
-    public bool LibrarySortDescending { get; set; }
-
-    // When true, a downloaded release file is kept in the cache after it's extracted (and reused next time);
-    // when false it is deleted as soon as it has been extracted.
-    public bool KeepDownloads { get; set; } = true;
-
-    // Cache files and stored downloads not used for this many days are deleted automatically (0 = never).
-    public int CacheClearDays { get; set; } = 14;
-    // Slide, pop and shake animations. Off: things appear and disappear at once.
-    public bool AnimationsEnabled { get; set; } = true;
-    // Particles on those animations (speed lines, pop bursts). Needs animations on.
-    public VisualOptions Effects { get; set; } = new();
-    public bool ParticlesEnabled { get; set; } = true;
-    // How often (minutes) the PortWatch catalogue is checked for changes while the app runs. 0 = only when the app starts.
-    public int CatalogRefreshMinutes { get; set; } = 30;
-
-    // Install app updates from GitHub without asking (otherwise the app only says one is available).
-    public bool AutoUpdate { get; set; }
-
-    // Colours of the "custom" theme, as #RRGGBB. Null until the user first edits it.
-    public CustomThemeColors? CustomTheme { get; set; }
+    public string Theme { get => Settings.Theme; set => Settings.Theme = value; }
+    public bool CloseToTray { get => Settings.CloseToTray; set => Settings.CloseToTray = value; }
+    public string LibrarySort { get => Settings.LibrarySort; set => Settings.LibrarySort = value; }
+    public bool LibrarySortDescending { get => Settings.LibrarySortDescending; set => Settings.LibrarySortDescending = value; }
+    public bool KeepDownloads { get => Settings.KeepDownloads; set => Settings.KeepDownloads = value; }
+    public int CacheClearDays { get => Settings.CacheClearDays; set => Settings.CacheClearDays = value; }
+    public bool AnimationsEnabled { get => Settings.AnimationsEnabled; set => Settings.AnimationsEnabled = value; }
+    public VisualOptions Effects { get => Settings.Effects; set => Settings.Effects = value; }
+    public bool ParticlesEnabled { get => Settings.ParticlesEnabled; set => Settings.ParticlesEnabled = value; }
+    public int CatalogRefreshMinutes { get => Settings.CatalogRefreshMinutes; set => Settings.CatalogRefreshMinutes = value; }
+    public bool AutoUpdate { get => Settings.AutoUpdate; set => Settings.AutoUpdate = value; }
+    public CustomThemeColors? CustomTheme { get => Settings.CustomTheme; set => Settings.CustomTheme = value; }
 
     // Legacy fields, only read to migrate older config files.
     [JsonPropertyName("gameDirectory")]

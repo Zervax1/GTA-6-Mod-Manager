@@ -447,7 +447,7 @@ public partial class MainWindowViewModel : ObservableObject
                 .ToList();
             if (installed.Count == 0)
                 wanted.Add(new RunnerItemViewModel("catalog:" + definition.Id, definition.Name, null,
-                    RunnerPlatform.Windows, ModFileKind.Windows, isActive: false,
+                    RunnerPlatforms.ForThisComputer, ModFileKind.Windows, isActive: false,
                     isCustom: false, errorText: null, isInstalled: false, definition: definition));
             else
                 wanted.AddRange(installed.Select(r => Card(r, definition)));
@@ -842,15 +842,11 @@ public partial class MainWindowViewModel : ObservableObject
         GitHubLimitWarning?.Invoke(callsInLastHour);
     }
 
-    public async Task<bool> CreateRunnerAsync(
-        string name,
-        RunnerPlatform platform,
-        ModFileKind fileKind,
-        string runnerDirectory)
+    public async Task<bool> CreateRunnerAsync(string name, string runnerDirectory)
     {
         try
         {
-            var runnerEntry = _manager.CreateRunner(name, platform, fileKind);
+            var runnerEntry = _manager.CreateRunner(name);
             int adopted;
             try
             {
@@ -871,7 +867,7 @@ public partial class MainWindowViewModel : ObservableObject
             RefreshRunnerCardsPublic();
             SetStatus(adopted > 0
                 ? $"Created runner '{runnerEntry.Name}' and tracked {adopted} existing mod(s)."
-                : $"Created runner '{runnerEntry.Name}' ({RunnerPlatformLabel(runnerEntry.Platform)}).", "success");
+                : $"Created runner '{runnerEntry.Name}'.", "success");
             return true;
         }
         catch (Exception ex)
@@ -887,7 +883,7 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             var runnerEntry = _manager.GetRunner(id);
-            _manager.UpdateRunner(id, name, runnerEntry.Platform, runnerEntry.FileKind);
+            _manager.UpdateRunner(id, name);
             RememberCustomRunnerDefinition(id);
             await _manager.SaveAsync();
             Refresh();
@@ -901,16 +897,11 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public async Task<bool> UpdateRunnerAsync(
-        string id,
-        string name,
-        RunnerPlatform platform,
-        ModFileKind fileKind,
-        string runnerDirectory)
+    public async Task<bool> UpdateRunnerAsync(string id, string name, string runnerDirectory)
     {
         try
         {
-            var runnerEntry = _manager.UpdateRunner(id, name, platform, fileKind);
+            var runnerEntry = _manager.UpdateRunner(id, name);
             var adopted = 0;
             if (!string.Equals(runnerEntry.RunnerDirectory, Path.GetFullPath(runnerDirectory), StringComparison.Ordinal))
                 adopted = _manager.SetRunnerDirectory(runnerDirectory, id);
@@ -1046,12 +1037,6 @@ public partial class MainWindowViewModel : ObservableObject
         GitHubReleaseParser.TryParseRepository(url ?? string.Empty, out var host, out var owner, out var repo, out _) &&
         RepoHosts.IsGitHub(host) && ViseInstaller.IsViseRepository(owner, repo);
 
-    private static string RunnerPlatformLabel(RunnerPlatform platform) => platform switch
-    {
-        RunnerPlatform.LinuxProton => "Linux (Proton)",
-        _ => "Windows"
-    };
-
     // Settings → Backup: everything in one .zip (see BackupService).
     public async Task<BackupService.ExportResult?> ExportBackupAsync(string path)
     {
@@ -1136,6 +1121,7 @@ public partial class MainWindowViewModel : ObservableObject
             var definition = RunnerCards.OfType<RunnerItemViewModel>().FirstOrDefault(c => c.Id == id)?.Definition;
             if (RunnerProcesses.IsRunning(target))
                 throw new InvalidOperationException("Stop the runner before removing it.");
+            var trashed = false;
             if (deleteFiles && target.RunnerDirectory is { } folder && Directory.Exists(folder))
             {
                 var full = Path.GetFullPath(folder);
@@ -1144,7 +1130,8 @@ public partial class MainWindowViewModel : ObservableObject
                     || _manager.Config.Runners.Any(r => r.Id != id && r.RunnerDirectory is { } other &&
                         (Path.GetFullPath(other) == full || Path.GetFullPath(other).StartsWith(full + Path.DirectorySeparatorChar, StringComparison.Ordinal))))
                     throw new InvalidOperationException("This folder is shared or is a protected root. Remove tracking instead.");
-                Directory.Delete(full, recursive: true);
+                RecycleBin.Current.MoveToTrash(full);   // undoable from the file manager; throws rather than deleting for good
+                trashed = true;
             }
             // Other runners of the same type (two VODKA folders) keep its definition and its card stays as theirs.
             var sharesDefinition = definition is not null && _manager.Config.Runners.Any(r =>
@@ -1159,7 +1146,7 @@ public partial class MainWindowViewModel : ObservableObject
             _manager.DeleteRunner(id);
             Refresh();   // the cards slide over while the config is written
             await _manager.SaveAsync();
-            SetStatus($"Deleted runner '{name}'.", "success");
+            SetStatus(trashed ? $"Deleted runner '{name}' and moved its folder to the {RecycleBin.Current.DisplayName}." : $"Deleted runner '{name}'.", "success");
             return true;
         }
         catch (Exception ex)
@@ -2158,7 +2145,7 @@ public partial class MainWindowViewModel : ObservableObject
             }
 
             // Create a new runner with the def's name, then set its directory.
-            var runnerEntry = _manager.CreateRunner(def.Name, RunnerPlatform.Windows, ModFileKind.Windows);
+            var runnerEntry = _manager.CreateRunner(def.Name);
             runnerEntry.CatalogId = def.Id;
             var adopted = _manager.SetRunnerDirectory(full, runnerEntry.Id);
             if (adopted > 0)

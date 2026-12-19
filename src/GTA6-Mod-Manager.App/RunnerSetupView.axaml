@@ -117,25 +117,7 @@
           </Border>
         </Grid>
 
-        <Grid ColumnDefinitions="*,Auto">
-          <Border Classes="card" VerticalAlignment="Top">
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Classes="section" Text="RUNNER OPERATING SYSTEM"/>
-                <PathIcon x:Name="PlatformAlert" Data="{StaticResource IconAlertCircle}" Width="14" Height="14" VerticalAlignment="Center"
-                          Foreground="{DynamicResource ErrorText}" IsVisible="False" />
-              </StackPanel>
-              <TextBlock x:Name="PlatformHelpText" Classes="subtle" FontSize="12" TextWrapping="Wrap"
-                         Text="This decides which VISE installer is downloaded and which mod files are recommended."/>
-              <Grid x:Name="PlatformButtons" local:Required.IsRequired="True" ColumnDefinitions="*,*" ColumnSpacing="10">
-                <Button x:Name="WindowsButton" Grid.Column="0" Classes="button platform-toggle" Content="Windows" Click="OnPlatformClick" />
-                <Button x:Name="ProtonButton" Grid.Column="1" Classes="button platform-toggle" Content="Linux (Proton)" Click="OnPlatformClick" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </Grid>
-
-        <!-- Only for a Linux (Proton) runner. -->
+        <!-- Only on Linux, where runners play through Proton. The platform follows the computer (RunnerPlatforms). -->
         <local:CollapsibleBox x:Name="ProtonSection" Header="PROTON SETTINGS" IsVisible="False">
             <StackPanel Spacing="10">
               <TextBlock Classes="section" Text="PROTON VERSION"/>
@@ -178,11 +160,7 @@
 
     <Border Grid.Row="1" Margin="0,14,0,0" Padding="0,12,0,0" BorderBrush="{DynamicResource BorderBrushColor}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
-      <!-- Side panel only, and only for a runner the user added: deletes it after asking. -->
-      <Button x:Name="DeleteButton" Classes="button icon danger-icon" Width="36" Height="36" IsVisible="False" VerticalAlignment="Center"
-              Click="OnDeleteRunnerClick" ToolTip.Tip="Delete this runner">
-        <PathIcon Data="{StaticResource IconDelete}" Width="18" Height="18" Foreground="{DynamicResource ErrorText}" />
-      </Button>
+      <!-- Deleting a runner is the side panel's own header button (MainWindow), not part of this form. -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button x:Name="CancelButton" Classes="button secondary" Content="Cancel" MinWidth="100" HorizontalContentAlignment="Center" Click="OnCancelClick" />
         <Button x:Name="SaveButton" Classes="button primary" Content="Save Runner" MinWidth="130" HorizontalContentAlignment="Center" Click="OnSaveClick" />

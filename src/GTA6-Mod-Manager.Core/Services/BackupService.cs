@@ -158,7 +158,7 @@ public sealed class BackupService
                     .Select(p => Path.GetFullPath(p.RunnerDirectory!))
                     .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-                var runnerEntry = _manager.CreateRunner(UniqueRunnerName(backupRunner.Name), backupRunner.Platform, backupRunner.FileKind);
+                var runnerEntry = _manager.CreateRunner(UniqueRunnerName(backupRunner.Name));
                 created.Add(runnerEntry.Name);
                 var runnerMods = new List<(ModEntry Mod, bool WasEnabled)>();
 

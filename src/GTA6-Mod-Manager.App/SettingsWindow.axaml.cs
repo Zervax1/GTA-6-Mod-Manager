@@ -72,7 +72,7 @@ public partial class SettingsWindow : UserControl
             return;
         }
 
-        var ok = await _vm.UpdateRunnerAsync(runner.Id, runner.Name, runner.Platform, runner.FileKind, path);
+        var ok = await _vm.UpdateRunnerAsync(runner.Id, runner.Name, path);
         RefreshGameLocation();
         GameLocationStatus.Classes.Set("success", ok);
         GameLocationStatus.Classes.Set("error", !ok);

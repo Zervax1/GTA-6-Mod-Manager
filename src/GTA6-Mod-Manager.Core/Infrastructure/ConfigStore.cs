@@ -15,6 +15,9 @@ public sealed class ConfigStore
     private const string LegacyAppFolderName = "Gta6ModManager";
     private const string LegacyManagedFolderName = "_gta6_mod_manager";
 
+    // The user's preferences, in settings.json. A config path given for tests keeps its settings.json next to it.
+    public UserSettingsStore Settings { get; }
+
     public ConfigStore(string? configPath = null)
     {
         if (configPath is null)
@@ -23,6 +26,9 @@ public sealed class ConfigStore
             MakePrivate(GetDefaultAppDataDir());
         }
         ConfigPath = configPath ?? Path.Combine(GetDefaultAppDataDir(), "config.json");
+        Settings = new UserSettingsStore(configPath is null
+            ? null
+            : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath))!, UserSettingsStore.FileName));
     }
 
     // Other accounts on the machine have no business reading the config, logs or temp files (Linux/macOS;
@@ -111,6 +117,25 @@ public sealed class ConfigStore
 
     public ManagerConfig Load()
     {
+        var config = LoadRunners();
+        if (Settings.Load() is { } settings)
+        {
+            config.Settings = settings;
+        }
+        else if (File.Exists(ConfigPath))
+        {
+            // First start with settings.json: the preferences read from config.json move over.
+            try { Settings.Save(config.Settings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"Could not write {Settings.SettingsPath}: {ex.Message}");
+            }
+        }
+        return config;
+    }
+
+    private ManagerConfig LoadRunners()
+    {
         if (!File.Exists(ConfigPath))
             return CreateEmptyConfig();
 
@@ -118,6 +143,10 @@ public sealed class ConfigStore
         var config = JsonSerializer.Deserialize(json, CoreJsonContext.Default.ManagerConfig) ?? CreateEmptyConfig();
         MigrateLegacyConfig(config);
         MigrateRenamedFolders(config);
+
+        // The platform isn't a choice: it follows the computer, also for a config copied from another system.
+        foreach (var runner in config.Runners)
+            runner.Platform = RunnerPlatforms.ForThisComputer;
 
         // The folder is deleted recursively on reset/uninstall, so it must be a plain name inside the runner.
         if (!PathGuard.IsPlainName(config.ManagedFolderName))
@@ -149,6 +178,8 @@ public sealed class ConfigStore
             File.Move(temp, ConfigPath, overwrite: true);
         }
         finally { File.Delete(temp); }
+
+        await Settings.SaveAsync(config.Settings, cancellationToken);
     }
 
     private static ManagerConfig CreateEmptyConfig()

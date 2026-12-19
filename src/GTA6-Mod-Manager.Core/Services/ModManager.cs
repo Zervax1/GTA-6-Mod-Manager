@@ -88,10 +88,8 @@ public sealed partial class ModManager
     // Runners
     public IReadOnlyList<ModRunner> ListRunners() => _config.Runners.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
-    public ModRunner CreateRunner(
-        string name,
-        RunnerPlatform platform = RunnerPlatform.Windows,
-        ModFileKind fileKind = ModFileKind.Windows)
+    // A runner always plays through this computer's platform (RunnerPlatforms.ForThisComputer): Windows here, Proton on Linux.
+    public ModRunner CreateRunner(string name)
     {
         var trimmed = name?.Trim();
         if (string.IsNullOrWhiteSpace(trimmed))
@@ -103,21 +101,17 @@ public sealed partial class ModManager
         {
             Id = Guid.NewGuid().ToString("N")[..8],
             Name = trimmed,
-            Platform = platform,
-            FileKind = ResolveFileKind(platform, fileKind),
+            Platform = RunnerPlatforms.ForThisComputer,
+            FileKind = ModFileKind.Windows,   // Windows and Proton runners both load Windows mod files
             IsCustom = true
         };
         _config.Runners.Add(runnerEntry);
         _config.ActiveRunnerId = runnerEntry.Id;
-        Log.Info($"Created runner '{runnerEntry.Name}' ({runnerEntry.Id}, {platform}).");
+        Log.Info($"Created runner '{runnerEntry.Name}' ({runnerEntry.Id}, {runnerEntry.Platform}).");
         return runnerEntry;
     }
 
-    public ModRunner UpdateRunner(
-        string id,
-        string name,
-        RunnerPlatform platform,
-        ModFileKind fileKind)
+    public ModRunner UpdateRunner(string id, string name)
     {
         var runnerEntry = GetRunner(id);
 
@@ -127,16 +121,11 @@ public sealed partial class ModManager
         if (_config.Runners.Any(p => !ReferenceEquals(p, runnerEntry) && string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"A runner named '{trimmed}' already exists.");
 
-        if (runnerEntry.Name != trimmed || runnerEntry.Platform != platform)
-            Log.Info($"Updated runner '{runnerEntry.Name}' ({runnerEntry.Id}): name '{trimmed}', {platform}.");
+        if (runnerEntry.Name != trimmed)
+            Log.Info($"Renamed runner '{runnerEntry.Name}' ({runnerEntry.Id}) to '{trimmed}'.");
         runnerEntry.Name = trimmed;
-        runnerEntry.Platform = platform;
-        runnerEntry.FileKind = ResolveFileKind(platform, fileKind);
         return runnerEntry;
     }
-
-    // Windows and Proton runners both load Windows mod files.
-    private static ModFileKind ResolveFileKind(RunnerPlatform platform, ModFileKind requested) => ModFileKind.Windows;
 
     public void SwitchRunner(string id)
     {

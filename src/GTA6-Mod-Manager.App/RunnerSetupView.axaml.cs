@@ -15,11 +15,8 @@ public partial class RunnerSetupView : UserControl
 {
     private readonly MainWindowViewModel _vm;
     private readonly RunnerItemViewModel? _existing;
-    // Null until the user picks one: a new runner doesn't start with Windows selected, and saving needs a choice.
-    private RunnerPlatform? _platform;
-    private RunnerPlatform PlatformOrDefault => _platform ?? (OperatingSystem.IsWindows() ? RunnerPlatform.Windows : RunnerPlatform.LinuxProton);
-    // Windows and Proton runners load Windows mods; only native Linux runners load Linux files.
-    private ModFileKind FileKind => ModFileKind.Windows;
+    // Not a choice: Windows on Windows, Proton on Linux.
+    private static RunnerPlatform Platform => RunnerPlatforms.ForThisComputer;
     private string? _runnerDirectory;
 
     // The last name we filled in from the runner folder. While the name box still holds it,
@@ -35,10 +32,8 @@ public partial class RunnerSetupView : UserControl
     {
         IntroText.IsVisible = false;
         NameRow.IsVisible = false;
-        PlatformHelpText.IsVisible = false;
         HeadingText.FontSize = 30;
         RenameButton.IsVisible = true;
-        DeleteButton.IsVisible = _existing is { IsCustom: true };
 
         void ShowName() => HeadingText.Text = string.IsNullOrWhiteSpace(RunnerNameBox.Text) ? "New runner" : RunnerNameBox.Text.Trim();
         ShowName();
@@ -58,22 +53,6 @@ public partial class RunnerSetupView : UserControl
         }
 
         Required.RefreshAll(this);
-    }
-
-    private async void OnDeleteRunnerClick(object? sender, RoutedEventArgs e)
-    {
-        if (_existing is not { IsCustom: true })
-            return;
-
-        var confirm = new ConfirmWindow(
-            "Delete runner",
-            $"Delete '{RunnerNameBox.Text?.Trim() ?? _existing.Name}' and its tracked mod list? Files in the runner's game folder will not be deleted.",
-            "Delete Runner");
-        if (!await confirm.ShowDialog<bool>((Window)TopLevel.GetTopLevel(this)!))
-            return;
-
-        if (await _vm.DeleteRunnerAsync(_existing.Id))
-            Completed?.Invoke(false);
     }
 
     private void OnRenameClick(object? sender, RoutedEventArgs e) => StartRename();
@@ -305,7 +284,7 @@ public partial class RunnerSetupView : UserControl
         MarkSelected(DirectButton, !_useLauncher || known?.HasLauncher != true);
         MarkSelected(LauncherButton, _useLauncher && known?.HasLauncher == true);
 
-        CompilerPanel.IsVisible = known?.Id == "vodka" && !_useLauncher && _platform == RunnerPlatform.LinuxProton
+        CompilerPanel.IsVisible = known?.Id == "vodka" && !_useLauncher && Platform == RunnerPlatform.LinuxProton
                                   && VodkaLaunch.NeedsCompiler(known.GameExe);
 
         if (known is not null)
@@ -313,9 +292,11 @@ public partial class RunnerSetupView : UserControl
             var exe = RunnerExeBox.Text?.Trim() ?? string.Empty;
             DetectedText.Text = _exeCustom
                 ? $"Detected {known.Name}, but Play starts the exe you set: {Path.GetFileName(exe)}."
-                : known.Id == "vodka" && !_useLauncher && !OperatingSystem.IsWindows() && _platform == RunnerPlatform.LinuxProton
+                : known.Id == "vodka" && !_useLauncher && Platform == RunnerPlatform.LinuxProton
                     && File.Exists(Path.Combine(Path.GetDirectoryName(known.GameExe)!, "linux", "run.sh"))
                     ? $"Detected {known.Name}. Play runs VODKA's linux/run.sh on {Path.GetFileName(known.GameExe)} with the game folder and settings from VODKA's launcher, without opening it."
+                : known.Id == "vodka" && !_useLauncher && Platform == RunnerPlatform.Windows
+                    ? $"Detected {known.Name}. Play starts {Path.GetFileName(known.GameExe)} with the game folder and settings from VODKA's launcher, without opening it."
                 : RunnerLauncher.IsNativeExecutable(known.ExeFor(_useLauncher))
                     ? $"Detected {known.Name}. Play starts {Path.GetFileName(known.ExeFor(_useLauncher))}, its native Linux launcher, without Proton."
                     : $"Detected {known.Name}. Play starts {Path.GetFileName(known.ExeFor(_useLauncher))}.";
@@ -559,8 +540,8 @@ public partial class RunnerSetupView : UserControl
             await _vm.SetProtonDebugLogAsync(_existing.Id, ProtonDebugBox.IsChecked == true);
     }
 
-    // Shows the Proton section for a Proton runner and hides it otherwise.
-    private void UpdateProtonSection() => ProtonSection.IsVisible = _platform == RunnerPlatform.LinuxProton;
+    // Shows the Proton section on Linux and hides it on Windows.
+    private void UpdateProtonSection() => ProtonSection.IsVisible = Platform == RunnerPlatform.LinuxProton;
 
     public RunnerSetupView() : this(new MainWindowViewModel())
     {
@@ -569,14 +550,13 @@ public partial class RunnerSetupView : UserControl
     public RunnerSetupView(MainWindowViewModel vm, RunnerItemViewModel? existing = null)
     {
         InitializeComponent();
-        Required.SetIndicator(PlatformButtons, PlatformAlert);
         _vm = vm;
         _existing = existing;
 
         // A brand new runner starts with no red: a field's error appears once the user has been in it and left, or on Save.
         // An existing runner shows its errors straight away.
         if (existing is null)
-            foreach (var field in new Control[] { RunnerPathBox, RunnerExeBox, PlatformButtons, ProtonCombo, ProtonCommandBox })
+            foreach (var field in new Control[] { RunnerPathBox, RunnerExeBox, ProtonCombo, ProtonCommandBox })
                 Required.SetIsQuiet(field, true);
 
         if (existing is not null)
@@ -588,7 +568,6 @@ public partial class RunnerSetupView : UserControl
                 VersionText.IsVisible = true;
             }
             RunnerNameBox.Text = existing.Name;
-            _platform = existing.Platform;
             (_protonPath, var savedCommand, var savedEnv) = _vm.GetProton(existing.Id);
             ProtonCommandBox.Text = savedCommand;
             ProtonEnvBox.Text = savedEnv ?? string.Empty;
@@ -611,7 +590,6 @@ public partial class RunnerSetupView : UserControl
         }
 
         RefreshRunnerUi();
-        RefreshSelectionUi();
 
         // Required fields are checked once the form is on screen (hidden ones don't count), then live as they change.
         ProtonEnvBox.Committed += OnProtonEnvCommit;
@@ -729,25 +707,6 @@ public partial class RunnerSetupView : UserControl
         UninstallViseButton.IsEnabled = !_vm.IsBusy;
     }
 
-    private void OnPlatformClick(object? sender, RoutedEventArgs e)
-    {
-        _platform = ReferenceEquals(sender, WindowsButton)
-            ? RunnerPlatform.Windows
-            : RunnerPlatform.LinuxProton;
-
-        UpdateProtonSection();
-        HideError();
-        RefreshSelectionUi();
-        RefreshViseUi();
-    }
-
-    private void RefreshSelectionUi()
-    {
-        MarkSelected(WindowsButton, _platform == RunnerPlatform.Windows);
-        MarkSelected(ProtonButton, _platform == RunnerPlatform.LinuxProton);
-        Required.RefreshAll(this);
-    }
-
     private static void MarkSelected(Button button, bool selected)
     {
         if (selected && !button.Classes.Contains("selected"))
@@ -785,7 +744,7 @@ public partial class RunnerSetupView : UserControl
         bool ok;
         try
         {
-            ok = await _vm.RunViseAsync(action, PlatformOrDefault, _runnerDirectory);
+            ok = await _vm.RunViseAsync(action, Platform, _runnerDirectory);
         }
         finally
         {
@@ -844,8 +803,8 @@ public partial class RunnerSetupView : UserControl
         _vm.SaveStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         SaveButton.IsEnabled = false;
         var saved = _existing is null
-            ? await _vm.CreateRunnerAsync(name, _platform!.Value, FileKind, _runnerDirectory)
-            : await _vm.UpdateRunnerAsync(_existing.Id, name, _platform!.Value, FileKind, _runnerDirectory);
+            ? await _vm.CreateRunnerAsync(name, _runnerDirectory)
+            : await _vm.UpdateRunnerAsync(_existing.Id, name, _runnerDirectory);
         SaveButton.IsEnabled = true;
 
         if (!saved)
@@ -862,7 +821,7 @@ public partial class RunnerSetupView : UserControl
             await _vm.SetUseLauncherAsync(_existing.Id, _useLauncher);
         if (_existing is null && RunnerExeBox.Text?.Trim() is { Length: > 0 } exe)
             await _vm.SetRunnerExePathAsync(_vm.ActiveRunnerId, exe);
-        if (_existing is null && _platform == RunnerPlatform.LinuxProton)
+        if (_existing is null && Platform == RunnerPlatform.LinuxProton)
         {
             await _vm.SetProtonAsync(_vm.ActiveRunnerId, _protonPath, ProtonCommandBox.Text, ProtonEnvBox.Text);
             if (ProtonDebugBox.IsChecked == true)
