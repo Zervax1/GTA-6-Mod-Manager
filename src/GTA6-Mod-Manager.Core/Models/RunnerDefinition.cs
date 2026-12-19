@@ -8,6 +8,8 @@ public sealed class RunnerDefinition
     public required string Name { get; set; }
     public required string GameExe { get; set; }
     public string? LauncherExe { get; set; }
+    // A native Linux build of the launcher (vodka-launcher), used instead of LauncherExe on Linux when it's there.
+    public string? LinuxLauncherExe { get; set; }
 
     // Where releases are published (used by the "install runner" flow).
     public string? RepoHost { get; set; }

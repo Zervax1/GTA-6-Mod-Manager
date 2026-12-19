@@ -8,6 +8,8 @@ public sealed class ModRunner
     public required string Name { get; set; }
     public string? RunnerDirectory { get; set; }
     public string? CatalogId { get; set; }
+    // The release tag, when the manager installed this runner from its repository. The runner's own files win (RunnerVersion).
+    public string? InstalledVersion { get; set; }
 
     // True for runners the user added themselves; only those can be deleted. The runner that was there from the start can't.
     public bool IsCustom { get; set; }

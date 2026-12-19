@@ -184,6 +184,18 @@ public sealed partial class ModManager
         });
     }
 
+    // Scans every runner's folders, not only the selected one, so mods already in any runner's folder are listed.
+    public int ScanAllRunners()
+    {
+        var added = 0;
+        foreach (var runnerEntry in _config.Runners.ToList())
+        {
+            try { added += InRunner(runnerEntry.Id, ScanAll); }
+            catch (Exception ex) { Log.Warn($"Could not scan the folders of '{runnerEntry.Name}': {ex.Message}"); }
+        }
+        return added;
+    }
+
     // Adopts untracked files from the mods folder, and from VISE's plugins/scripts folders when VISE is installed.
     public int ScanAll()
     {
@@ -342,6 +354,7 @@ public sealed partial class ModManager
         {
             InRunner(runnerEntry.Id, () =>
             {
+                Log.Info($"Uninstall: removing {Mods.Count} mod(s) of '{runnerEntry.Name}' from {runnerEntry.RunnerDirectory ?? "(no folder)"}: {string.Join(", ", Mods.Select(m => m.Name))}.");
                 foreach (var mod in Mods.ToList())
                 {
                     try
@@ -797,6 +810,18 @@ public sealed partial class ModManager
                 RemoveEmptyDisabledFolders(disabled);
         }
 
+        // Files the mod wrote into its own folder (settings, logs) were put aside with it: they come back too.
+        var returned = 0;
+        foreach (var (location, folder) in OwnedFolders(mod))
+        {
+            if (DisabledLocationRoot(location) is not { } disabledRoot)
+                continue;
+            returned += MoveExtraFiles(disabledRoot, TargetDir(location), ExtraFiles(disabledRoot, folder, mod, location), _ => true);
+            RemoveEmptyDisabledFolders(Path.Combine(disabledRoot, folder));
+        }
+        if (returned > 0)
+            Log.Info($"Put back {returned} file(s) '{mod.Name}' ({mod.Id}) had written into its folder.");
+
         mod.Enabled = true;
         var targetFolders = string.Join(" and ", mod.Files.Select(f => LocationFolderName(FileLocation(mod, f))).Distinct());
         Log.Info($"Enabled '{mod.Name}' ({mod.Id}): {mod.Files.Count} file(s) into {targetFolders} ({restored} from {DisabledFolderName}/)");
@@ -823,6 +848,7 @@ public sealed partial class ModManager
         string? InstallDir(ModLocation location) =>
             dirs.TryGetValue(location, out var dir) ? dir : dirs[location] = FindTargetDirectory(Current.RunnerDirectory!, location, create: false);
         var done = new HashSet<ModFile>(ReferenceEqualityComparer.Instance);
+        var wasInRunner = mod.Enabled || mod.Files.Any(f => index.ContainsKey(IndexKey(FileLocation(mod, f), f.InstalledName)));
         try
         {
             // A folder of the mod's own goes to .disabled/ in one rename. Same rule as below: only files this tool put there.
@@ -880,10 +906,153 @@ public sealed partial class ModManager
             WriteManagedIndex(index);
         }
 
+        HandleExtraFiles(mod, keepDisabledCopy, wasInRunner, InstallDir);
+
         mod.Enabled = false;
         Log.Info(keepDisabledCopy
             ? $"Disabled '{mod.Name}' ({mod.Id}): files moved to {DisabledFolderName}/."
             : $"Took '{mod.Name}' ({mod.Id}) out of the runner.");
+    }
+
+    // ---- A mod's own folder ----
+    // A mod that installs files into a folder of its own (plugins/gta6-custom-radio/...) owns that folder, as long as no
+    // other mod has files in it. Files the mod writes there later (settings, logs, caches) are the mod's too:
+    //  - Disable puts them aside in .disabled/ with the mod's files, and Enable brings them back.
+    //  - Remove and update keep the settings-like ones (KeptExtensions) in .disabled/, so a reinstall gets them back,
+    //    and delete the rest.
+
+    private static readonly HashSet<string> KeptExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".ini", ".cfg", ".conf", ".json", ".toml", ".xml", ".yaml", ".yml", ".txt"
+    };
+
+    public static bool IsKeptExtraFile(string path) => KeptExtensions.Contains(Path.GetExtension(path));
+
+    private IEnumerable<(ModLocation Location, string Folder)> OwnedFolders(ModEntry mod)
+    {
+        static string? TopFolder(string installedName) =>
+            PathGuard.NormalizeRelative(installedName)?.Split('/') is { Length: > 1 } parts ? parts[0] : null;
+
+        var folders = mod.Files
+            .Select(f => (Location: FileLocation(mod, f), Folder: TopFolder(f.InstalledName)))
+            .Where(x => x.Folder is not null && PathGuard.IsPlainName(x.Folder))
+            .Select(x => (x.Location, Folder: x.Folder!))
+            .DistinctBy(x => (x.Location, PathComparer.GetHashCode(x.Folder)))
+            .ToList();
+
+        foreach (var (location, folder) in folders)
+        {
+            var shared = Mods.Any(other => !ReferenceEquals(other, mod) && other.Files.Any(f =>
+                FileLocation(other, f) == location && TopFolder(f.InstalledName) is { } top && PathComparer.Equals(top, folder)));
+            if (!shared)
+                yield return (location, folder);
+        }
+    }
+
+    // Files under root/folder that aren't one of the mod's own files, as paths relative to root ("folder/sub/x.log").
+    // Links are not followed.
+    private static List<string> ExtraFiles(string root, string folder, ModEntry mod, ModLocation location)
+    {
+        var result = new List<string>();
+        var start = Path.Combine(root, folder);
+        if (!Directory.Exists(start) || new DirectoryInfo(start).Attributes.HasFlag(FileAttributes.ReparsePoint))
+            return result;
+
+        var own = new HashSet<string>(
+            mod.Files.Where(f => FileLocation(mod, f) == location)
+                .Select(f => PathGuard.NormalizeRelative(f.InstalledName))
+                .Where(n => n is not null)!,
+            PathComparer);
+
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(start));
+        while (pending.Count > 0)
+        {
+            IEnumerable<FileSystemInfo> entries;
+            try { entries = pending.Pop().EnumerateFileSystemInfos().ToList(); }
+            catch { continue; }
+            foreach (var entry in entries)
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    continue;
+                if (entry is DirectoryInfo sub)
+                {
+                    pending.Push(sub);
+                    continue;
+                }
+                var relative = Path.GetRelativePath(root, entry.FullName).Replace('\\', '/');
+                if (!own.Contains(relative))
+                    result.Add(relative);
+            }
+        }
+        return result;
+    }
+
+    // Moves each file from fromRoot to the same place under toRoot when keep says so, deletes it otherwise.
+    // A file already at the destination is left where it is. Returns how many were moved.
+    private static int MoveExtraFiles(string fromRoot, string toRoot, List<string> files, Func<string, bool> keep)
+    {
+        var moved = 0;
+        foreach (var relative in files)
+        {
+            var from = PathGuard.CombineRelative(fromRoot, relative);
+            try
+            {
+                if (keep(relative))
+                {
+                    var to = PathGuard.CombineRelative(toRoot, relative);
+                    if (File.Exists(to))
+                        continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    File.Move(from, to);
+                    moved++;
+                }
+                else
+                {
+                    File.Delete(from);
+                }
+                PathGuard.RemoveEmptyParents(fromRoot, from);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Could not move {from}: {ex.Message}");
+            }
+        }
+        return moved;
+    }
+
+    private void HandleExtraFiles(ModEntry mod, bool keepDisabledCopy, bool wasInRunner, Func<ModLocation, string?> installDir)
+    {
+        var kept = 0;
+        var deleted = 0;
+        foreach (var (location, folder) in OwnedFolders(mod))
+        {
+            if (DisabledLocationRoot(location) is not { } disabledRoot)
+                continue;
+
+            if (wasInRunner && installDir(location) is { } dir)
+            {
+                var extras = ExtraFiles(dir, folder, mod, location);
+                var keep = keepDisabledCopy ? (Func<string, bool>)(_ => true) : IsKeptExtraFile;
+                var movedHere = MoveExtraFiles(dir, disabledRoot, extras, keep);
+                kept += movedHere;
+                deleted += extras.Count(e => !keep(e));
+            }
+
+            // Removing or updating a mod that was already disabled: its logs and caches in .disabled/ go now.
+            if (!keepDisabledCopy)
+            {
+                var stale = ExtraFiles(disabledRoot, folder, mod, location).Where(e => !IsKeptExtraFile(e)).ToList();
+                MoveExtraFiles(disabledRoot, disabledRoot, stale, _ => false);
+                deleted += stale.Count;
+            }
+            RemoveEmptyDisabledFolders(Path.Combine(disabledRoot, folder));
+        }
+
+        if (kept > 0 || deleted > 0)
+            Log.Info(keepDisabledCopy
+                ? $"Put aside {kept} file(s) '{mod.Name}' ({mod.Id}) had written into its folder."
+                : $"Kept {kept} settings file(s) '{mod.Name}' ({mod.Id}) had written into its folder in {DisabledFolderName}/, deleted {deleted} other file(s).");
     }
 
     public const string DisabledFolderName = ".disabled";
@@ -1040,6 +1209,7 @@ public sealed partial class ModManager
         {
             InRunner(runnerEntry.Id, () =>
             {
+                Log.Info($"Uninstall: taking {Mods.Count} mod(s) of '{runnerEntry.Name}' out of {runnerEntry.RunnerDirectory ?? "(no folder)"} (they stay listed): {string.Join(", ", Mods.Select(m => m.Name))}.");
                 foreach (var mod in Mods.ToList())
                 {
                     DeleteFromRunner(mod);
@@ -1270,13 +1440,7 @@ public sealed partial class ModManager
 
     public static bool HasViseCoreIn(string? runnerDirectory) =>
         !string.IsNullOrWhiteSpace(runnerDirectory) && Directory.Exists(runnerDirectory) &&
-        Directory.EnumerateFiles(runnerDirectory)
-            .Any(f =>
-            {
-                var name = Path.GetFileName(f);
-                return string.Equals(name, "vise_core.dll", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(name, "libvise_core.so", StringComparison.OrdinalIgnoreCase);
-            });
+        (HasViseCoreHere(runnerDirectory) || HasViseCoreHere(Path.Combine(runnerDirectory, "bin")));
 
     public string InstallDirectoryDisplay => TargetDirectoryDisplay(ModLocation.Mods);
 
@@ -1330,9 +1494,42 @@ public sealed partial class ModManager
         return "Existing runner file";
     }
 
+    // Some runners (larp-more-better) keep the game exe, vise_core.dll and the mods, plugins and scripts folders in a
+    // "bin" folder inside the runner folder. Uses that folder when it holds VISE or more mod files than the top one.
+    private static string ContentRoot(string runner)
+    {
+        var top = Path.TrimEndingDirectorySeparator(runner);
+        var bin = Path.Combine(top, "bin");
+        if (!Directory.Exists(top) || !Directory.Exists(bin))
+            return top;
+        if (HasViseCoreHere(bin) && !HasViseCoreHere(top))
+            return bin;
+        return CountModFiles(bin) > CountModFiles(top) ? bin : top;
+    }
+
+    private static int CountModFiles(string root)
+    {
+        var count = 0;
+        foreach (var name in new[] { "mods", "plugins", "scripts" })
+        {
+            var dir = Path.Combine(root, name);
+            if (Directory.Exists(dir))
+                count += Directory.EnumerateFiles(dir).Count();
+        }
+        return count;
+    }
+
+    private static bool HasViseCoreHere(string dir) =>
+        Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(f =>
+        {
+            var name = Path.GetFileName(f);
+            return string.Equals(name, "vise_core.dll", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "libvise_core.so", StringComparison.OrdinalIgnoreCase);
+        });
+
     private static string? FindTargetDirectory(string runner, ModLocation location, bool create)
     {
-        var trimmed = Path.TrimEndingDirectorySeparator(runner);
+        var trimmed = ContentRoot(runner);
         var folderName = LocationFolderName(location);
 
         // Someone may pick the mods folder itself as the runner.

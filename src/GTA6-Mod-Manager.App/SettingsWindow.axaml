@@ -8,7 +8,7 @@
     VerticalAlignment="Stretch"
         MinHeight="0">
 
-  <Grid local:Entrance.Stagger="True" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="8,8,8,64">
+  <Grid local:Entrance.Stagger="True" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="8,8,8,64">
 
         <Border Grid.Row="0" Grid.ColumnSpan="2" Classes="card" Padding="12">
           <StackPanel Spacing="6">
@@ -88,7 +88,22 @@
           </Grid>
         </Border>
 
-        <Border Grid.Row="3" Grid.Column="0" Classes="card">
+        <Border Grid.Row="3" Grid.ColumnSpan="2" Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="section" Text="GAME INSTALLATION"/>
+            <TextBlock Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                       Text="The game folder of the selected runner. The folder button opens it, or lets you choose one when it doesn't exist yet." />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox Classes="input" x:Name="GameLocationBox" Watermark="Not set" LostFocus="OnGameLocationCommit" KeyDown="OnGameLocationKeyDown" />
+              <Button Grid.Column="1" x:Name="GameLocationButton" Classes="button secondary small" Click="OnGameLocationFolderClick">
+                <PathIcon Data="{StaticResource IconFolderOpen}" Width="16" Height="16" />
+              </Button>
+            </Grid>
+            <TextBlock x:Name="GameLocationStatus" FontSize="12" TextWrapping="Wrap" IsVisible="False" Classes="success" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="4" Grid.Column="0" Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Classes="section" Text="STORAGE"/>
             <Grid Tag="cache" ContextRequested="OnStorageMenu" Background="Transparent" ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -157,7 +172,7 @@
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="3" Grid.Column="1" Classes="card">
+        <Border Grid.Row="4" Grid.Column="1" Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Classes="section" Text="INSTALLATION"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

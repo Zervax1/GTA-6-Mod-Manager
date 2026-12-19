@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a0a52"/><stop offset="0.4" stop-color="#9020b0"/>
+      <stop offset="0.72" stop-color="#ff2e97"/><stop offset="1" stop-color="#ff8a3d"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd35a"/><stop offset="1" stop-color="#ff5a8b"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="1024" height="1024" rx="230"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+    <circle cx="420" cy="640" r="300" fill="url(#sun)"/>
+    <path d="M0 930 Q512 890 1024 930 V1024 H0Z" fill="#12041f"/>
+    <g fill="#08020f" stroke="#08020f" stroke-width="14" stroke-linejoin="round"><path d="M430 1000 C470 760 500 560 600 380 L700 420 C640 580 640 780 650 1000Z"/>
+<path d="M650 400 C520 250 330 240 150 360 C170 420 260 400 330 390 C430 380 560 420 650 400Z"/>
+<path d="M650 400 C560 230 420 130 220 140 C240 210 340 250 420 280 C520 320 600 360 650 400Z"/>
+<path d="M650 400 C660 250 620 130 520 40 C470 140 520 250 560 310 C590 350 620 380 650 400Z"/>
+<path d="M650 400 C730 250 850 170 1000 180 C960 260 880 290 800 320 C730 350 690 380 650 400Z"/>
+<path d="M650 400 C770 330 900 350 990 470 C920 500 830 470 760 450 C710 435 680 420 650 400Z"/>
+<path d="M650 400 C580 480 470 520 370 490 C410 430 500 420 560 410Z"/>
+<path d="M650 400 C700 480 800 540 890 520 C860 450 780 430 720 420Z"/>
+</g>
+  </g>
+</svg>

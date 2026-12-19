@@ -10,8 +10,12 @@
           <Border Classes="runner-name" HorizontalAlignment="Left" Background="Transparent" Padding="0,8,28,8" Margin="0,-8,40,-8">
           <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
             <Panel>
-              <TextBlock x:Name="HeadingText" Text="New runner" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"
-                         TextWrapping="Wrap" MaxWidth="360" VerticalAlignment="Center"/>
+              <StackPanel x:Name="HeadingRow" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock x:Name="HeadingText" Text="New runner" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"
+                           TextWrapping="Wrap" MaxWidth="300" VerticalAlignment="Center"/>
+                <TextBlock x:Name="VersionText" IsVisible="False" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"
+                           VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+              </StackPanel>
               <TextBox Classes="input" x:Name="NameEditBox" IsVisible="False" FontSize="20" MinWidth="280" LostFocus="OnNameEditLostFocus" KeyDown="OnNameEditKeyDown" />
             </Panel>
             <!-- Side panel only: edits the runner's name in place. -->
@@ -62,19 +66,28 @@
         </Grid>
 
         <!-- Side panel only: what Play starts for this runner. A known runner (larp-more-better, vodka) is found in its game
-             folder: it can start its launcher or the game exe, and its exe path stays folded away unless the user opens it.
+             folder: it can start its launcher or its executable, and its exe path stays folded away unless the user opens it.
              Any other runner needs its exe typed or chosen. Saved as soon as it changes. -->
         <Border x:Name="ExeSection" Classes="card" IsVisible="False">
           <StackPanel Spacing="12">
             <StackPanel x:Name="KnownRunnerPanel" Spacing="8" IsVisible="False">
               <TextBlock Classes="section" Text="START WITH"/>
               <Grid x:Name="StartWithButtons" ColumnDefinitions="*,*" ColumnSpacing="10">
-                <Button x:Name="DirectButton" Classes="button platform-toggle" Content="Game exe" Click="OnStartWithClick"
-                        ToolTip.Tip="Start the game exe directly" />
+                <Button x:Name="DirectButton" Classes="button platform-toggle" Content="Executable" Click="OnStartWithClick"
+                        ToolTip.Tip="Start the runner's executable directly" />
                 <Button x:Name="LauncherButton" Grid.Column="1" Classes="button platform-toggle" Content="Launcher" Click="OnStartWithClick"
                         ToolTip.Tip="Start the runner's own launcher, where its settings are and you press Play" />
               </Grid>
               <TextBlock x:Name="DetectedText" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+              <!-- VODKA on Linux, Executable: its run.sh needs Microsoft's shader compiler, which VODKA can't ship. -->
+              <StackPanel x:Name="CompilerPanel" Spacing="6" IsVisible="False">
+                <TextBlock Classes="error" FontSize="12" TextWrapping="Wrap"
+                           Text="VODKA's shader compiler (d3dcompiler_47.dll) is missing, so Play can't start the executable yet." />
+                <Button x:Name="InstallCompilerButton" Classes="button secondary small" HorizontalAlignment="Left"
+                        Content="Install shader compiler..." Click="OnInstallCompilerClick"
+                        ToolTip.Tip="Download it from Microsoft with VODKA's own setup script, after you accept the Windows SDK license" />
+              </StackPanel>
+              <TextBlock x:Name="CompilerStatus" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
             </StackPanel>
             <local:CollapsibleBox x:Name="ExeBox" Header="PATH TO RUNNER EXE">
               <StackPanel Spacing="8">

@@ -14,11 +14,12 @@ public static class RunnerRequirements
             missing.Add("Runner directory");
         if (string.IsNullOrWhiteSpace(runnerEntry.RunnerExePath))
             missing.Add("Path to runner exe");
-        if (runnerEntry.Platform == RunnerPlatform.LinuxProton)
+        // A native Linux launcher runs without Proton, so it needs no Proton settings.
+        if (runnerEntry.Platform == RunnerPlatform.LinuxProton && !RunnerLauncher.IsNativeExecutable(runnerEntry.RunnerExePath))
         {
             if (string.IsNullOrWhiteSpace(runnerEntry.ProtonPath))
                 missing.Add("Proton version");
-            if (string.IsNullOrWhiteSpace(runnerEntry.ProtonCommand))
+            if (string.IsNullOrWhiteSpace(runnerEntry.ProtonCommand) && !VodkaLaunch.Applies(runnerEntry))
                 missing.Add("Proton command");
         }
         return missing;

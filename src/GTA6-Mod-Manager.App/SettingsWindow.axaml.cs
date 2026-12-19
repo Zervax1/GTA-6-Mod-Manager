@@ -41,8 +41,71 @@ public partial class SettingsWindow : UserControl
         SelectCatalogRefresh(vm.CatalogRefreshMinutes);
         BuildCustomThemeEditor();
         DataPathText.Text = AppData.Root;
+        RefreshGameLocation();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainWindowViewModel.ActiveRunnerId))
+                RefreshGameLocation();
+        };
+        vm.Runners.CollectionChanged += (_, _) => RefreshGameLocation();
         RefreshInstallation();
         _ = RefreshCacheSizeAsync();
+    }
+
+    // ---- Game installation location (the selected runner's folder) ----
+
+    private void RefreshGameLocation()
+    {
+        var dir = _vm.ActiveRunner?.RunnerDirectory;
+        GameLocationBox.Text = dir ?? string.Empty;
+        var exists = !string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir);
+        ToolTip.SetTip(GameLocationButton, exists ? "Open the game folder" : "Choose the game folder");
+    }
+
+    private async Task SetGameLocationAsync(string path)
+    {
+        var runner = _vm.ActiveRunner;
+        path = path.Trim();
+        if (runner is null || path.Length == 0 || string.Equals(path, runner.RunnerDirectory, StringComparison.Ordinal))
+        {
+            RefreshGameLocation();
+            return;
+        }
+
+        var ok = await _vm.UpdateRunnerAsync(runner.Id, runner.Name, runner.Platform, runner.FileKind, path);
+        RefreshGameLocation();
+        GameLocationStatus.Classes.Set("success", ok);
+        GameLocationStatus.Classes.Set("error", !ok);
+        GameLocationStatus.Text = ok ? "Game location saved." : "Could not change the game location.";
+        GameLocationStatus.IsVisible = true;
+    }
+
+    private async void OnGameLocationCommit(object? sender, RoutedEventArgs e) =>
+        await SetGameLocationAsync(GameLocationBox.Text ?? string.Empty);
+
+    private async void OnGameLocationKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Enter)
+            await SetGameLocationAsync(GameLocationBox.Text ?? string.Empty);
+    }
+
+    private async void OnGameLocationFolderClick(object? sender, RoutedEventArgs e)
+    {
+        var dir = _vm.ActiveRunner?.RunnerDirectory;
+        if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+        {
+            ShellOpen.Folder(dir);
+            return;
+        }
+
+        var storage = OwnerWindow.StorageProvider;
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose the game folder",
+            AllowMultiple = false
+        });
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
+            await SetGameLocationAsync(path);
     }
 
     // ---- Custom theme editor ----

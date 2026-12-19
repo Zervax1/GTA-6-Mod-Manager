@@ -11,9 +11,7 @@
         Height="860"
         MinWidth="980"
         MinHeight="620"
-        ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaChromeHints="PreferSystemChrome"
-        ExtendClientAreaTitleBarHeightHint="-1"
+        SystemDecorations="None"
         WindowStartupLocation="CenterScreen">
 
   <Panel>
@@ -40,12 +38,11 @@
 
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- Top bar: app mark on the left, section tabs and app update on the right. -->
-    <!-- The window's own title bar is gone: this bar is the drag area, and the system's close,
-         minimise and maximise buttons are drawn over its right end (see MainWindow.axaml.cs). -->
+    <!-- The window has no system title bar: this bar is the drag area and carries its own window buttons. -->
     <Border Grid.Row="0" Classes="topbar" PointerPressed="OnTopBarPointerPressed" DoubleTapped="OnTopBarDoubleTapped">
-      <Grid x:Name="TopBarGrid" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="28">
+      <Grid x:Name="TopBarGrid" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="28">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Image Classes="static-icon" Source="/Assets/icon.png" Width="28" Height="28"
+          <Image Classes="static-icon" Source="/Assets/icon.png" Width="42" Height="42"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Classes="wordmark" Text="GTA 6 MOD MANAGER" VerticalAlignment="Center" />
           <!-- Starts the selected runner (its exe on Windows, its Proton command on Linux); while its game runs, stops it. -->
@@ -74,6 +71,17 @@
         </StackPanel>
         <Button Grid.Column="2" Classes="button primary small" Content="{Binding AppUpdateButtonText}" IsVisible="{Binding IsAppUpdateAvailable}"
                 VerticalAlignment="Center" Click="OnAppUpdateClick" ToolTip.Tip="A new version of GTA 6 Mod Manager is available" />
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" Margin="-12,0,-14,0" VerticalAlignment="Center">
+          <Button Classes="button icon" Width="34" Height="30" Padding="0" Click="OnMinimizeClick" ToolTip.Tip="Minimise">
+            <PathIcon Data="M4,11 H20 V13 H4 Z" Width="12" Height="12" />
+          </Button>
+          <Button Classes="button icon" Width="34" Height="30" Padding="0" Click="OnMaximizeClick" ToolTip.Tip="Maximise">
+            <PathIcon Data="M5,5 H19 V19 H5 Z M7,7 V17 H17 V7 Z" Width="12" Height="12" />
+          </Button>
+          <Button Classes="button icon" Width="34" Height="30" Padding="0" Click="OnCloseClick" ToolTip.Tip="Close">
+            <PathIcon Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z" Width="12" Height="12" />
+          </Button>
+        </StackPanel>
       </Grid>
     </Border>
 
@@ -123,11 +131,13 @@
                       ToolTip.Tip="{Binding ActiveRunnerErrorText}" />
             <TextBlock Text="{Binding ActiveRunnerName}" ContextRequested="OnRunnerMenu" FontSize="44" FontWeight="Bold" TextTrimming="CharacterEllipsis"
                        MaxWidth="620" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ActiveRunnerVersion}" IsVisible="{Binding HasActiveRunnerVersion}" FontSize="18" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Bottom" Margin="0,0,0,9" />
           </StackPanel>
 
           <!-- Add Mod and the runner's options, level with the runner name. -->
           <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="button primary play-side" x:Name="AddModButton" AutomationProperties.AutomationId="AddModButton" HotKey="Ctrl+N" ToolTip.Tip="Add a mod (Ctrl+N)">
+            <Button Classes="button primary play-side" x:Name="AddModButton" IsEnabled="{Binding IsRunnerConfigured}" AutomationProperties.AutomationId="AddModButton" HotKey="Ctrl+N" ToolTip.Tip="Add a mod (Ctrl+N)">
               <PathIcon Data="{StaticResource IconPlus}" Width="22" Height="22" />
             </Button>
             <Button Classes="button secondary play-side" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload runner folders">
@@ -709,5 +719,14 @@
         </StackPanel>
       </Border>
     </Border>
+  <!-- Resize grips: with no system frame the window edges and corners are drawn here. -->
+  <Border Height="5" VerticalAlignment="Top" Background="Transparent" Cursor="SizeNorthSouth" Tag="North" PointerPressed="OnResizeGrip" />
+  <Border Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNorthSouth" Tag="South" PointerPressed="OnResizeGrip" />
+  <Border Width="5" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeWestEast" Tag="West" PointerPressed="OnResizeGrip" />
+  <Border Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWestEast" Tag="East" PointerPressed="OnResizeGrip" />
+  <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" Tag="NorthWest" PointerPressed="OnResizeGrip" />
+  <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" Tag="NorthEast" PointerPressed="OnResizeGrip" />
+  <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" Tag="SouthWest" PointerPressed="OnResizeGrip" />
+  <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast" PointerPressed="OnResizeGrip" />
   </Panel>
 </Window>

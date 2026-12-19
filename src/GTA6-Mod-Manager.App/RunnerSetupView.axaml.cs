@@ -84,7 +84,7 @@ public partial class RunnerSetupView : UserControl
             return;
 
         NameEditBox.Text = RunnerNameBox.Text;
-        HeadingText.IsVisible = false;
+        HeadingRow.IsVisible = false;
         NameEditBox.IsVisible = true;
         NameEditBox.Focus();
         NameEditBox.SelectAll();
@@ -100,7 +100,7 @@ public partial class RunnerSetupView : UserControl
         var previous = RunnerNameBox.Text;
         var name = NameEditBox.Text?.Trim();
         NameEditBox.IsVisible = false;
-        HeadingText.IsVisible = true;
+        HeadingRow.IsVisible = true;
 
         if (string.IsNullOrWhiteSpace(name) || name == previous)
             return;
@@ -183,7 +183,7 @@ public partial class RunnerSetupView : UserControl
         RefreshExeUi();
     }
 
-    // ---- Known runners: detected exe, and starting the launcher or the game exe ----
+    // ---- Known runners: detected exe, and starting the launcher or the executable ----
 
     private KnownRunner? _known;
     private bool _useLauncher;
@@ -214,6 +214,55 @@ public partial class RunnerSetupView : UserControl
         AutoFillCommand();
         if (_existing is not null && string.Equals(_runnerDirectory, _existing.RunnerDirectory, StringComparison.Ordinal))
             await CommitProtonAsync();
+    }
+
+    // Shows Microsoft's license first; only "Accept and install" runs VODKA's setup.sh --install-compiler.
+    private async void OnInstallCompilerClick(object? sender, RoutedEventArgs e)
+    {
+        if (_known?.Id != "vodka" || TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        var vodkaExe = _known.GameExe;
+
+        var confirm = new ConfirmWindow(
+            "Install Microsoft's shader compiler?",
+            "VODKA needs d3dcompiler_47.dll from the Microsoft Windows SDK, which it isn't allowed to ship. " +
+            "This runs VODKA's own setup script: it downloads the SDK cabinet from download.microsoft.com, checks the SHA-256 " +
+            "of the cabinet and of the DLL, and puts d3dcompiler_47.dll next to vodka.exe.\n\n" +
+            $"The file is covered by the Microsoft Windows SDK license. Review it before you continue:\n{VodkaLaunch.SdkLicenseUrl}",
+            "Accept and install",
+            "Cancel");
+        if (await confirm.ShowDialog<bool?>(owner) != true)
+            return;
+
+        InstallCompilerButton.IsEnabled = false;
+        ShowCompilerStatus("Downloading the shader compiler from Microsoft...", null);
+        try
+        {
+            var (ok, output) = await VodkaLaunch.InstallCompilerAsync(vodkaExe);
+            var lastLine = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim();
+            ShowCompilerStatus(ok
+                ? "Shader compiler installed. Play can start VODKA's executable now."
+                : $"The shader compiler wasn't installed: {lastLine ?? "the setup script failed"}", ok ? "success" : "error");
+        }
+        catch (Exception ex)
+        {
+            ShowCompilerStatus($"The shader compiler wasn't installed: {ex.Message}", "error");
+        }
+        finally
+        {
+            InstallCompilerButton.IsEnabled = true;
+            RefreshExeUi();
+            _vm.RefreshPlayState();
+        }
+    }
+
+    private void ShowCompilerStatus(string text, string? kind)
+    {
+        CompilerStatus.Text = text;
+        CompilerStatus.Classes.Set("success", kind == "success");
+        CompilerStatus.Classes.Set("error", kind == "error");
+        CompilerStatus.Classes.Set("muted", kind is null);
+        CompilerStatus.IsVisible = true;
     }
 
     private async void OnUseDetectedExeClick(object? sender, RoutedEventArgs e)
@@ -256,12 +305,20 @@ public partial class RunnerSetupView : UserControl
         MarkSelected(DirectButton, !_useLauncher || known?.HasLauncher != true);
         MarkSelected(LauncherButton, _useLauncher && known?.HasLauncher == true);
 
+        CompilerPanel.IsVisible = known?.Id == "vodka" && !_useLauncher && _platform == RunnerPlatform.LinuxProton
+                                  && VodkaLaunch.NeedsCompiler(known.GameExe);
+
         if (known is not null)
         {
             var exe = RunnerExeBox.Text?.Trim() ?? string.Empty;
             DetectedText.Text = _exeCustom
                 ? $"Detected {known.Name}, but Play starts the exe you set: {Path.GetFileName(exe)}."
-                : $"Detected {known.Name}. Play starts {Path.GetFileName(known.ExeFor(_useLauncher))}.";
+                : known.Id == "vodka" && !_useLauncher && !OperatingSystem.IsWindows() && _platform == RunnerPlatform.LinuxProton
+                    && File.Exists(Path.Combine(Path.GetDirectoryName(known.GameExe)!, "linux", "run.sh"))
+                    ? $"Detected {known.Name}. Play runs VODKA's linux/run.sh on {Path.GetFileName(known.GameExe)} with the game folder and settings from VODKA's launcher, without opening it."
+                : RunnerLauncher.IsNativeExecutable(known.ExeFor(_useLauncher))
+                    ? $"Detected {known.Name}. Play starts {Path.GetFileName(known.ExeFor(_useLauncher))}, its native Linux launcher, without Proton."
+                    : $"Detected {known.Name}. Play starts {Path.GetFileName(known.ExeFor(_useLauncher))}.";
             ExeBox.Header = _exeCustom ? "PATH TO RUNNER EXE (YOUR OWN)" : "PATH TO RUNNER EXE (DETECTED)";
             // Folded away once a known runner is found; the user can still open it.
             if (!wasKnown)
@@ -427,6 +484,9 @@ public partial class RunnerSetupView : UserControl
     {
         if (_known?.Id == "larp-more-better" && _known.LauncherExe is { Length: > 0 } launcher)
             return _useLauncher ? RunnerLauncher.DefaultProtonCommand(launcher) : RunnerLauncher.DefaultProtonCommand(launcher) + " --play";
+        // A native launcher (vodka-launcher) doesn't use the command: keep it on the game exe, ready for Executable mode.
+        if (_known is not null && RunnerLauncher.IsNativeExecutable(exe))
+            return RunnerLauncher.DefaultProtonCommand(_known.GameExe);
         return RunnerLauncher.DefaultProtonCommand(exe);
     }
 
@@ -529,6 +589,11 @@ public partial class RunnerSetupView : UserControl
         if (existing is not null)
         {
             HeadingText.Text = $"{existing.Name} settings";
+            if (_vm.GetRunnerVersion(existing.Id) is { } version)
+            {
+                VersionText.Text = version;
+                VersionText.IsVisible = true;
+            }
             RunnerNameBox.Text = existing.Name;
             _platform = existing.Platform;
             (_protonPath, var savedCommand, var savedEnv) = _vm.GetProton(existing.Id);

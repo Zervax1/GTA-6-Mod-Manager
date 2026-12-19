@@ -18,8 +18,10 @@ public static partial class RunnerLauncher
             return missing;
         if (!File.Exists(runnerEntry.RunnerExePath))
             return $"The runner exe was not found: {runnerEntry.RunnerExePath}";
-        if (!OperatingSystem.IsWindows() && runnerEntry.Platform == RunnerPlatform.Windows)
+        if (!OperatingSystem.IsWindows() && runnerEntry.Platform == RunnerPlatform.Windows && !IsNativeExecutable(runnerEntry.RunnerExePath))
             return "This runner is set to Windows. Set it to Linux (Proton) in its settings to play it here.";
+        if (UsesVodkaScript(runnerEntry) && VodkaLaunch.Build(runnerEntry, out var vodkaProblem) is null)
+            return vodkaProblem;
         if (!runnerEntry.UseLauncher && !runnerEntry.RunnerExeCustom && KnownRunners.Detect(runnerEntry) is { DirectProblem: { } direct } known
             && string.Equals(runnerEntry.RunnerExePath, known.GameExe, StringComparison.OrdinalIgnoreCase))
             return direct;
@@ -52,11 +54,52 @@ public static partial class RunnerLauncher
 
         var info = new ProcessStartInfo("/bin/sh") { WorkingDirectory = folder, UseShellExecute = false };
         info.ArgumentList.Add("-c");
+
+        // A native Linux program (vodka-launcher) runs as it is: no Proton, and no Proton debug log.
+        if (IsNativeExecutable(exe))
+        {
+            var native = ShellQuote(exe) + string.Concat((arguments ?? []).Select(a => " " + ShellQuote(a)));
+            info.ArgumentList.Add(BuildScript(runnerEntry.ProtonEnvironment, native, outputPath, null, extraEnvironment));
+            return info;
+        }
+
+        // VODKA's executable started directly: its own run.sh with the launcher's settings (see VodkaLaunch). The runner's
+        // environment lines come after VODKA's, so a variable the user set wins.
+        if (UsesVodkaScript(runnerEntry) && VodkaLaunch.Build(runnerEntry, out _) is { } vodka)
+        {
+            var environment = vodka.Environment + "\n" + (runnerEntry.ProtonEnvironment ?? string.Empty);
+            info.ArgumentList.Add(BuildScript(environment, vodka.Command, outputPath, protonLogDir, extraEnvironment));
+            return info;
+        }
+
         var command = runnerEntry.ProtonCommand!;
         if (arguments is { Count: > 0 } && command.Trim() == DefaultProtonCommand(exe))
             command = command.Trim() + " " + string.Join(' ', arguments.Select(ShellQuote));
         info.ArgumentList.Add(BuildScript(runnerEntry.ProtonEnvironment, command, outputPath, protonLogDir, extraEnvironment));
         return info;
+    }
+
+    // A VODKA runner in Executable mode whose command is still the one the manager wrote: Play uses VODKA's run.sh.
+    // A command the user wrote themselves is theirs and runs as it is.
+    public static bool UsesVodkaScript(ModRunner runnerEntry) =>
+        VodkaLaunch.Applies(runnerEntry)
+        && (string.IsNullOrWhiteSpace(runnerEntry.ProtonCommand) || runnerEntry.ProtonCommand.Trim() == DefaultProtonCommand(runnerEntry.RunnerExePath!));
+
+    // A program this system runs itself, without Proton: an ELF executable, on Linux. A Windows exe never is.
+    public static bool IsNativeExecutable(string? path)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return false;
+        try
+        {
+            Span<byte> magic = stackalloc byte[4];
+            using var stream = File.OpenRead(path);
+            return stream.Read(magic) == 4 && magic[0] == 0x7F && magic[1] == (byte)'E' && magic[2] == (byte)'L' && magic[3] == (byte)'F';
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     // Whether the runner's own environment lines already set this variable (the user's value wins over ours).

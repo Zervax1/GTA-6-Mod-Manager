@@ -21,7 +21,7 @@ public sealed record KnownRunner(string Id, string Name, string GameExe, string?
 // <app data>/custom-runners.json (user additions). See RunnerCatalog.
 public static class KnownRunners
 {
-    public static IReadOnlyList<RunnerDefinition> Definitions => RunnerCatalog.LoadAll();
+    public static IReadOnlyList<RunnerDefinition> Definitions => RunnerCatalog.LoadAll().OrderByDescending(d => d.IsAuthoritative).ToList();
 
     public static KnownRunner? Detect(string? runnerDirectory)
     {
@@ -38,14 +38,16 @@ public static class KnownRunners
                 continue;
 
             var gameDir = Path.GetDirectoryName(game)!;
+            var searchDirs = new[] { gameDir, Path.GetDirectoryName(gameDir) }.Where(dir => !string.IsNullOrEmpty(dir)).Select(dir => dir!).ToList();
+            string? FindLauncher(string? name) => string.IsNullOrWhiteSpace(name)
+                ? null
+                : searchDirs.Select(dir => FindFile(dir, name)).FirstOrDefault(path => path is not null);
+
+            // On Linux a native build of the launcher beats the Windows one: it runs without Proton and starts the game itself.
             string? launcher = null;
-            if (!string.IsNullOrWhiteSpace(definition.LauncherExe))
-            {
-                launcher = new[] { gameDir, Path.GetDirectoryName(gameDir) }
-                    .Where(dir => !string.IsNullOrEmpty(dir))
-                    .Select(dir => FindFile(dir!, definition.LauncherExe!))
-                    .FirstOrDefault(path => path is not null);
-            }
+            if (!OperatingSystem.IsWindows() && FindLauncher(definition.LinuxLauncherExe) is { } native && RunnerLauncher.IsNativeExecutable(native))
+                launcher = native;
+            launcher ??= FindLauncher(definition.LauncherExe);
 
             var known = new KnownRunner(definition.Id, definition.Name, game, launcher, definition);
             return ApplySpecialArgs(definition.Id, known);

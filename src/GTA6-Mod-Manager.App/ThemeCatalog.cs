@@ -23,42 +23,42 @@ public sealed record ThemeDefinition(
 
 public static class ThemeCatalog
 {
-    // Six dark palettes and five light palettes. The pink GTA VI palette is the default (and must stay
+    // Six dark palettes and five light palettes. The purple-pink-orange GTA VI palette is the default (and must stay
     // first: unknown theme ids fall back to Themes[0]).
     public static readonly IReadOnlyList<ThemeDefinition> Themes = new[]
     {
         // Dark
         new ThemeDefinition("gta6", "GTA VI",
-            "#FF2E97", "#D946EF", "#1A0714", "#3D0F31",
-            "#FFF0F8", "#F5B8DD", "#B87BA3", false),
+            "#FF2E97", "#FF8A3D", "#1B0A33", "#3B1363",
+            "#FFF0F8", "#E3BDEB", "#A383B8", false),
         new ThemeDefinition("nightfall", "Nightfall",
-            "#148EFF", "#0B5CC2", "#0A0C11", "#181B22",
+            "#148EFF", "#8B5CF6", "#06111A", "#0F2433",
             "#FFFFFF", "#B6BECB", "#7A8392", false, "#FFFFFF"),
         new ThemeDefinition("midnight", "Midnight",
-            "#7C6CFF", "#4FA3FF", "#0A0E1C", "#1B2245",
+            "#7C6CFF", "#FF7AC6", "#0A0E24", "#1B2245",
             "#EEF2FF", "#AEB8DA", "#7884A8", false),
         new ThemeDefinition("neon", "Neon",
-            "#2BFF88", "#00D1FF", "#05110D", "#0E2B22",
+            "#2BFF88", "#00D1FF", "#0B0A1F", "#1B1840",
             "#E8FFF3", "#A2DBBF", "#6A9A84", false),
         new ThemeDefinition("sunset", "Sunset",
-            "#FF8A3D", "#FF4F6D", "#190B09", "#3B1A14",
+            "#FF8A3D", "#FF4F6D", "#1A0A1C", "#3B1433",
             "#FFF1E8", "#E6BCA6", "#A88472", false),
         new ThemeDefinition("obsidian", "Obsidian",
-            "#FF4D6D", "#5B8CFF", "#0A0B10", "#1D2030",
+            "#FF4D6D", "#5B8CFF", "#0C0A16", "#231C3A",
             "#F3F5FA", "#AEB5C7", "#7C8499", false),
 
         // Light
         new ThemeDefinition("ice", "Ice",
-            "#2563EB", "#0891B2", "#EAF2FB", "#FFFFFF",
+            "#2563EB", "#0891B2", "#EDEFFC", "#FFFFFF",
             "#0F1B2D", "#3F4F69", "#6B7A93", true),
         new ThemeDefinition("porcelain", "Porcelain",
-            "#4F5D7A", "#8B6BB8", "#F1F0F6", "#FFFFFF",
+            "#4F5D7A", "#8B6BB8", "#F6EFF3", "#FFFFFF",
             "#1E2230", "#525869", "#868B9C", true),
         new ThemeDefinition("citrus", "Citrus",
             "#C2410C", "#4D7C0F", "#FBF6E9", "#FFFFFF",
             "#2A2414", "#5C523A", "#8C8266", true),
         new ThemeDefinition("rose", "Rose",
-            "#DB2777", "#9333EA", "#FCEEF5", "#FFFFFF",
+            "#DB2777", "#9333EA", "#FDF0EA", "#FFFFFF",
             "#2E1424", "#6B4459", "#9A7789", true),
         new ThemeDefinition("sand", "Sand",
             "#A16207", "#0F766E", "#F5EDE1", "#FFFDF9",

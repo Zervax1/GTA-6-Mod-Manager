@@ -66,6 +66,18 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _activeRunnerName = "Default";
 
+    // The active runner's version (v0.6.3), or empty when it can't be told.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveRunnerVersion))]
+    private string _activeRunnerVersion = string.Empty;
+
+    public bool HasActiveRunnerVersion => ActiveRunnerVersion.Length > 0;
+
+    public string? GetRunnerVersion(string runnerId) =>
+        _manager.Config.Runners.FirstOrDefault(r => string.Equals(r.Id, runnerId, StringComparison.OrdinalIgnoreCase)) is { } runner
+            ? RunnerVersion.Of(runner)
+            : null;
+
     [ObservableProperty]
     private string _activeRunnerId = string.Empty;
 
@@ -231,6 +243,9 @@ public partial class MainWindowViewModel : ObservableObject
     public string? ActiveRunnerErrorText => RunnerRequirements.ErrorText(_manager.ActiveRunner);
     public bool ActiveRunnerHasErrors => ActiveRunnerErrorText is not null;
 
+    // Something outside the config changed whether Play can start (a file installed into the runner folder).
+    public void RefreshPlayState() => NotifyActiveRunnerErrors();
+
     private void NotifyActiveRunnerErrors()
     {
         OnPropertyChanged(nameof(ActiveRunnerErrorText));
@@ -381,8 +396,37 @@ public partial class MainWindowViewModel : ObservableObject
         return RunnerCatalog.FindById(cardId[prefix.Length..]);
     }
 
+    // A custom definition that only repeats a bundled runner (same game exe) would show as a second card, and one that
+    // no runner uses and that has no repository is a stray card. Runners using such a definition move to the bundled one.
+    private void CleanCustomDefinitions()
+    {
+        try
+        {
+            var bundled = RunnerCatalog.LoadAuthoritative();
+            foreach (var custom in RunnerCatalog.LoadCustom())
+            {
+                var users = _manager.Config.Runners
+                    .Where(r => string.Equals(r.CatalogId, custom.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+                var duplicate = bundled.FirstOrDefault(b => string.Equals(b.GameExe, custom.GameExe, StringComparison.OrdinalIgnoreCase));
+                if (duplicate is not null)
+                {
+                    foreach (var user in users)
+                        user.CatalogId = duplicate.Id;
+                    RunnerCatalog.RemoveCustom(custom.Id);
+                }
+                else if (users.Count == 0 && !custom.HasRepo)
+                    RunnerCatalog.RemoveCustom(custom.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not clean the custom runner definitions: {ex.Message}");
+        }
+    }
+
     private void SyncRunnerCards()
     {
+        CleanCustomDefinitions();
         // Give legacy/local installations their own persisted catalog identity.
         foreach (var runner in _manager.Config.Runners.Where(r => string.IsNullOrWhiteSpace(r.CatalogId)))
             RememberCustomRunnerDefinition(runner.Id);
@@ -521,7 +565,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         try
         {
-            return _manager.ScanAll();
+            return _manager.ScanAllRunners();
         }
         catch (Exception ex)
         {
@@ -907,6 +951,13 @@ public partial class MainWindowViewModel : ObservableObject
                 if (linked.IsAuthoritative) return;
             }
 
+            // A runner whose folder holds a bundled runner's exe is that runner: no second definition.
+            if (runnerEntry.CatalogId is null && KnownRunners.Detect(runnerEntry.RunnerDirectory) is { Definition.IsAuthoritative: true } bundled)
+            {
+                runnerEntry.CatalogId = bundled.Definition.Id;
+                return;
+            }
+
             // Need at least an exe name to make a usable definition.
             var exePath = runnerEntry.RunnerExePath;
             if (string.IsNullOrWhiteSpace(exePath))
@@ -1275,8 +1326,19 @@ public partial class MainWindowViewModel : ObservableObject
     public InstallPreview PreviewInstall(IReadOnlyList<InstallSelection> files, string? replacing, string? version) =>
         _manager.PreviewInstall(files.Select(f => (f.Location, f.InstalledFileName)).ToList(), replacing, version);
 
+    // Mods can only be added to a runner that has a game folder; says so when there isn't one.
+    public bool RequireRunner()
+    {
+        if (IsRunnerConfigured)
+            return true;
+        SetStatus("Select a runner with a game folder before adding mods.", "error");
+        return false;
+    }
+
     public async Task AddLocalFilesAsync(InstallRequest request, bool enable = true)
     {
+        if (!RequireRunner())
+            return;
         try
         {
             var mod = await _manager.InstallFilesAsync(ToSources(request.Files), request.Name, request.Location,
@@ -1519,6 +1581,8 @@ public partial class MainWindowViewModel : ObservableObject
     // GitHub install or update: every ticked file becomes part of one mod.
     public async Task InstallDownloadedFilesAsync(DownloadPreview preview, InstallRequest request, bool enable = true)
     {
+        if (!RequireRunner())
+            return;
         IsBusy = true;
         try
         {
@@ -2047,6 +2111,12 @@ public partial class MainWindowViewModel : ObservableObject
 
             // Register as a runner pointing at the destination.
             var ok = await RegisterInstalledRunnerAsync(def, destinationDir);
+            if (ok && _manager.Config.Runners.FirstOrDefault(r => string.Equals(r.CatalogId, def.Id, StringComparison.OrdinalIgnoreCase)) is { } installed)
+            {
+                installed.InstalledVersion = release.Tag;
+                await _manager.SaveAsync();
+                Refresh();
+            }
             if (ok)
                 SetStatus($"{def.Name} {release.Tag} installed.", "success");
             return ok;
@@ -2080,17 +2150,19 @@ public partial class MainWindowViewModel : ObservableObject
             if (existing is not null)
             {
                 existing.CatalogId = def.Id;
-                _manager.SetRunnerDirectory(full, existing.Id);
+                var found = _manager.SetRunnerDirectory(full, existing.Id);
                 await _manager.SaveAsync();
                 Refresh();
-                SetStatus($"{def.Name} folder set.", "success");
+                SetStatus(found > 0 ? $"{def.Name} folder set and {found} existing mod(s) tracked." : $"{def.Name} folder set.", "success");
                 return true;
             }
 
             // Create a new runner with the def's name, then set its directory.
             var runnerEntry = _manager.CreateRunner(def.Name, RunnerPlatform.Windows, ModFileKind.Windows);
             runnerEntry.CatalogId = def.Id;
-            _manager.SetRunnerDirectory(full, runnerEntry.Id);
+            var adopted = _manager.SetRunnerDirectory(full, runnerEntry.Id);
+            if (adopted > 0)
+                SetStatus($"Added {def.Name} and tracked {adopted} existing mod(s).", "success");
             // Mark as not-custom so it reads as a "known" runner; but IsCustom is used for delete permission.
             // Keep IsCustom=false? Actually new runners default to IsCustom=true in CreateRunner; leave it.
             await _manager.SaveAsync();
@@ -2232,6 +2304,7 @@ public partial class MainWindowViewModel : ObservableObject
         InstallDirectory = _manager.InstallDirectoryDisplay;
         ActiveRunnerId = runnerEntry.Id;
         ActiveRunnerName = runnerEntry.Name;
+        ActiveRunnerVersion = RunnerVersion.Of(runnerEntry) ?? string.Empty;
         IsViseCoreInstalled = _manager.HasViseCore;
         Theme = ThemeCatalog.Normalize(_manager.Config.Theme);
         CloseToTray = _manager.Config.CloseToTray;

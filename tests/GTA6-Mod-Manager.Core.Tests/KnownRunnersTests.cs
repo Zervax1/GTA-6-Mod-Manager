@@ -38,6 +38,52 @@ public sealed class KnownRunnersTests : IDisposable
         }
     }
 
+    // A file that starts like a Linux program (ELF).
+    private string MakeNative(params string[] parts)
+    {
+        var path = Path.Combine([_root.FullName, .. parts]);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0]);
+        return path;
+    }
+
+    [Fact]
+    public void On_linux_vodka_prefers_its_native_launcher_and_starts_it_without_proton()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var game = Make("vodka", "vodka.exe");
+        Make("vodka", "vodka-launcher.exe");
+        var native = MakeNative("vodka", "vodka-launcher");
+
+        var vodka = KnownRunners.Detect(Dir("vodka"));
+        Assert.Equal(native, vodka!.LauncherExe);
+        Assert.Equal(game, vodka.ExeFor(useLauncher: false));
+        Assert.True(RunnerLauncher.IsNativeExecutable(native));
+        Assert.False(RunnerLauncher.IsNativeExecutable(game));
+
+        var runner = new Gta6ModManager.Core.Models.ModRunner
+        {
+            Id = "v", Name = "vodka", RunnerDirectory = Dir("vodka"), RunnerExePath = native,
+            Platform = Gta6ModManager.Core.Models.RunnerPlatform.LinuxProton, ProtonEnvironment = "FOO=bar"
+        };
+        Assert.Null(RunnerRequirements.ErrorText(runner));   // no Proton version or command needed
+        var script = RunnerLauncher.BuildStartInfo(runner, protonLogDir: "/tmp/x").ArgumentList[1];
+        Assert.Contains("export FOO=bar", script);
+        Assert.EndsWith("exec " + RunnerLauncher.ShellQuote(native), script);
+        Assert.DoesNotContain("umu-run", script);
+        Assert.DoesNotContain("PROTON_LOG", script);
+    }
+
+    [Fact]
+    public void A_windows_only_folder_still_uses_the_windows_launcher()
+    {
+        Make("vodka", "vodka.exe");
+        var windows = Make("vodka", "vodka-launcher.exe");
+        Make("vodka", "vodka-launcher");   // not a Linux program
+        Assert.Equal(windows, KnownRunners.Detect(Dir("vodka"))!.LauncherExe);
+    }
+
     [Fact]
     public void Vodka_has_its_launcher_beside_it_and_an_unknown_folder_is_nothing()
     {

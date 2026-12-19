@@ -1,38 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#522347"/>
-      <stop offset="0.5" stop-color="#2b1632"/>
-      <stop offset="1" stop-color="#160d21"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fff0fa" stop-opacity="0.72"/>
-      <stop offset="0.52" stop-color="#ff69bd" stop-opacity="0.4"/>
-      <stop offset="1" stop-color="#c38aff" stop-opacity="0.72"/>
-    </linearGradient>
-    <linearGradient id="route" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#ff5eb5"/>
-      <stop offset="0.55" stop-color="#f58de5"/>
-      <stop offset="1" stop-color="#b782ff"/>
-    </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="0.8" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.2"/>
-      <stop offset="0.45" stop-color="#ffc9e8" stop-opacity="0.05"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="7"/>
-    </filter>
-  </defs>
-
-  <rect x="8" y="8" width="240" height="240" rx="66" fill="#100817"/>
-  <rect x="9" y="8" width="238" height="238" rx="65" fill="url(#glass)"/>
-  <path d="M26 73C31 36 58 17 96 16h71c39 0 63 21 70 57-43 19-89 29-134 25-31-3-57-11-77-25Z" fill="url(#sheen)"/>
-  <rect x="10" y="9" width="236" height="236" rx="64" fill="none" stroke="url(#edge)" stroke-width="2"/>
-
-  <path d="M59 177 88 82l40 68 40-68 29 95" fill="none" stroke="#ff58b3" stroke-opacity="0.48" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
-  <path d="M59 177 88 82l40 68 40-68 29 95" fill="none" stroke="url(#route)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="m75 165 25-79m28 55 40-59m6 0 23 78" fill="none" stroke="#fff2fb" stroke-opacity="0.88" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="128" cy="150" r="11" fill="#ffb5df"/>
-  <circle cx="128" cy="150" r="4" fill="#fff7fd"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ff5ec0"/><stop offset="1" stop-color="#ff9a4d"/></linearGradient></defs>
+  <g fill="url(#g)" stroke="url(#g)" stroke-width="30" stroke-linejoin="round" transform="translate(-40 0)"><path d="M430 1000 C470 760 500 560 600 380 L700 420 C640 580 640 780 650 1000Z"/>
+<path d="M650 400 C520 250 330 240 150 360 C170 420 260 400 330 390 C430 380 560 420 650 400Z"/>
+<path d="M650 400 C560 230 420 130 220 140 C240 210 340 250 420 280 C520 320 600 360 650 400Z"/>
+<path d="M650 400 C660 250 620 130 520 40 C470 140 520 250 560 310 C590 350 620 380 650 400Z"/>
+<path d="M650 400 C730 250 850 170 1000 180 C960 260 880 290 800 320 C730 350 690 380 650 400Z"/>
+<path d="M650 400 C770 330 900 350 990 470 C920 500 830 470 760 450 C710 435 680 420 650 400Z"/>
+<path d="M650 400 C580 480 470 520 370 490 C410 430 500 420 560 410Z"/>
+<path d="M650 400 C700 480 800 540 890 520 C860 450 780 430 720 420Z"/>
+</g>
 </svg>

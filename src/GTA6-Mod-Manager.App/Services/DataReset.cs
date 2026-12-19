@@ -41,6 +41,7 @@ public static class DataReset
                 ? manager.RemoveAllModsFromRunners()   // everything goes, including the runner's index folder
                 : manager.DeleteAllModsFromRunners();  // the list stays, with every mod disabled
             done.Add($"removed {removed} mod(s) from your runner folders");
+            Log.Info($"Uninstall: removed {removed} mod(s) from the runner folders.");
         }
 
         if (what.StoredModCopies)
@@ -72,6 +73,9 @@ public static class DataReset
             if (Directory.Exists(root))
             {
                 var keep = new HashSet<string>(StoreFolders.Concat(CacheFolders), StringComparer.OrdinalIgnoreCase);
+                // The log says which mods were taken out of which runner folders: keep it when that happened.
+                if (what.ModsInRunners)
+                    keep.Add("logs");
                 foreach (var file in Directory.EnumerateFiles(root))
                 {
                     try { File.Delete(file); } catch { failed++; }

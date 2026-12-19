@@ -401,7 +401,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="Padding" Value="20,0" />
-    <Setter Property="Height" Value="58" />
+    <Setter Property="Height" Value="66" />
   </Style>
   <Style Selector="TextBlock.wordmark">
     <Setter Property="FontSize" Value="15" />
@@ -416,7 +416,7 @@
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Padding" Value="12,0" />
-    <Setter Property="Height" Value="58" />
+    <Setter Property="Height" Value="66" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="Bold" />

@@ -13,6 +13,7 @@
     "name": "vodka",
     "gameExe": "vodka.exe",
     "launcherExe": "vodka-launcher.exe",
+    "linuxLauncherExe": "vodka-launcher",
     "repoHost": "github.com",
     "repoOwner": "skuza-oss",
     "repoName": "vodka"

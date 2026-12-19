@@ -564,7 +564,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         WireEffects();
-        ReserveSystemButtonSpace();
         WindowPlacement.CenterOnPrimary(this);
         DataContext = _vm;
         _vm.GameCrashed += OnGameCrashed;
@@ -761,6 +760,8 @@ public partial class MainWindow : Window
 
     private async void OnAddModClick(object? sender, RoutedEventArgs e)
     {
+        if (!_vm.RequireRunner())
+            return;
         var dialog = new AddModWindow(AddModDialogMode.Add);
         var accepted = await dialog.ShowDialog<bool>(this);
         if (!accepted || dialog.Result is null)
@@ -779,6 +780,8 @@ public partial class MainWindow : Window
 
     private async Task InstallLocalAsync(IReadOnlyList<string> paths, string? importedName = null, bool enable = true)
     {
+        if (!_vm.RequireRunner())
+            return;
         var (entries, tempDir) = _vm.PrepareLocalSources(paths);
         var keepTemp = false;
         try
@@ -827,6 +830,8 @@ public partial class MainWindow : Window
 
     private async Task InstallFromRepoAsync(string repoUrl, string? displayName)
     {
+        if (!_vm.RequireRunner())
+            return;
         // The VISE repo is the runner itself, not a mod: hand it to the VISE installer.
         if (MainWindowViewModel.IsViseUrl(repoUrl))
         {
@@ -1171,14 +1176,23 @@ public partial class MainWindow : Window
         }
     }
 
-    // The system's window buttons are drawn over the top bar: keep its content clear of them.
-    // Windows puts them top right; macOS puts its traffic lights top left. Elsewhere the system title bar stays.
-    private void ReserveSystemButtonSpace()
+    private void OnMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeClick(object? sender, RoutedEventArgs e)
     {
-        if (OperatingSystem.IsWindows())
-            TopBarGrid.Margin = new Avalonia.Thickness(0, 0, 138, 0);
-        else if (OperatingSystem.IsMacOS())
-            TopBarGrid.Margin = new Avalonia.Thickness(72, 0, 0, 0);
+        if (CanResize)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+    // Resize grips along the edges, since the window has no system frame.
+    private void OnResizeGrip(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { Tag: string edge } && CanResize && WindowState == WindowState.Normal
+            && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            && Enum.TryParse<WindowEdge>(edge, out var we))
+            BeginResizeDrag(we, e);
     }
 
     private static bool IsOnButton(object? source) =>

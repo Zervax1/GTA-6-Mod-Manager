@@ -127,22 +127,22 @@ public sealed class ModManagerTests : IDisposable
         Assert.Equal("loose.dat", await File.ReadAllTextAsync(Path.Combine(mods, "loose.dat")));
         Assert.False(Directory.Exists(Path.Combine(runner, ModManager.DisabledFolderName)));
 
-        // A file of the user's in the folder: only the mod's files leave, theirs stays.
+        // A file written into the mod's own folder after install belongs to the mod: it goes aside and comes back with it,
+        // and a settings-like one is kept in .disabled/ when the mod is removed.
         var userFile = Path.Combine(mods, "Pack", "mine.txt");
         await File.WriteAllTextAsync(userFile, "user");
         manager.DisableMod(mod.Id);
-        Assert.Equal("user", await File.ReadAllTextAsync(userFile));
-        Assert.False(File.Exists(Path.Combine(mods, "Pack", "a.dat")));
+        Assert.False(Directory.Exists(Path.Combine(mods, "Pack")));
         Assert.True(File.Exists(Path.Combine(disabled, "Pack", "a.dat")));
-        Assert.False(File.Exists(Path.Combine(disabled, "Pack", "mine.txt")));
+        Assert.Equal("user", await File.ReadAllTextAsync(Path.Combine(disabled, "Pack", "mine.txt")));
         manager.EnableMod(mod.Id);
         Assert.True(File.Exists(Path.Combine(mods, "Pack", "a.dat")));
         Assert.Equal("edited", await File.ReadAllTextAsync(Path.Combine(mods, "Pack", "deep", "b.dat")));
         Assert.Equal("user", await File.ReadAllTextAsync(userFile));
 
         manager.RemoveMod(mod.Id);
-        Assert.Equal("user", await File.ReadAllTextAsync(userFile));
-        Assert.False(File.Exists(Path.Combine(mods, "Pack", "a.dat")));
+        Assert.False(Directory.Exists(Path.Combine(mods, "Pack")));
+        Assert.Equal("user", await File.ReadAllTextAsync(Path.Combine(disabled, "Pack", "mine.txt")));
     }
 
     // A mod with many files used to rewrite the managed-files index once per file.
@@ -225,6 +225,92 @@ public sealed class ModManagerTests : IDisposable
         await manager.LoadAsync();
         manager.SetRunnerDirectory(runner);
         return (manager, runner, source);
+    }
+
+    // A radio plugin: radio.asi loose in plugins/ and its own folder plugins/Radio/ holding radio.ini.
+    private async Task<(ModManager Manager, string Runner, ModEntry Mod)> SetUpFolderModAsync()
+    {
+        var (manager, runner, source) = await SetUpAsync();
+        var asi = Path.Combine(_root, "source", "radio.asi");
+        await File.WriteAllTextAsync(asi, "plugin");
+        var mod = manager.AddMod(new[]
+        {
+            new ModFileSource(asi, "radio.asi", ModLocation.Plugins),
+            new ModFileSource(source, "Radio/radio.ini", ModLocation.Plugins)
+        }, "Radio", ModLocation.Plugins);
+        manager.EnableMod(mod.Id);
+        return (manager, runner, mod);
+    }
+
+    [Fact]
+    public async Task Files_a_mod_writes_into_its_folder_move_with_disable_and_enable()
+    {
+        var (manager, runner, mod) = await SetUpFolderModAsync();
+        var folder = Path.Combine(runner, "plugins", "Radio");
+        await File.WriteAllTextAsync(Path.Combine(folder, "radio.log"), "log");
+        Directory.CreateDirectory(Path.Combine(folder, "cache"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "cache", "art.bin"), "art");
+
+        manager.DisableMod(mod.Id);
+        Assert.False(Directory.Exists(folder));
+        var aside = Path.Combine(runner, ModManager.DisabledFolderName, "plugins", "Radio");
+        Assert.True(File.Exists(Path.Combine(aside, "radio.log")));
+        Assert.True(File.Exists(Path.Combine(aside, "cache", "art.bin")));
+
+        manager.EnableMod(mod.Id);
+        Assert.Equal("log", await File.ReadAllTextAsync(Path.Combine(folder, "radio.log")));
+        Assert.Equal("art", await File.ReadAllTextAsync(Path.Combine(folder, "cache", "art.bin")));
+        Assert.False(Directory.Exists(Path.Combine(runner, ModManager.DisabledFolderName)));
+    }
+
+    [Fact]
+    public async Task Removing_a_mod_keeps_settings_it_wrote_and_a_reinstall_gets_them_back()
+    {
+        var (manager, runner, mod) = await SetUpFolderModAsync();
+        var folder = Path.Combine(runner, "plugins", "Radio");
+        await File.WriteAllTextAsync(Path.Combine(folder, "subsonic.ini"), "server=home");
+        await File.WriteAllTextAsync(Path.Combine(folder, "radio.log"), "log");
+
+        manager.RemoveMod(mod.Id);
+        Assert.False(Directory.Exists(folder));
+        var aside = Path.Combine(runner, ModManager.DisabledFolderName, "plugins", "Radio");
+        Assert.Equal("server=home", await File.ReadAllTextAsync(Path.Combine(aside, "subsonic.ini")));
+        Assert.False(File.Exists(Path.Combine(aside, "radio.log")));
+
+        var (_, _, again) = (manager, runner, await ReinstallFolderModAsync(manager));
+        Assert.Equal("server=home", await File.ReadAllTextAsync(Path.Combine(folder, "subsonic.ini")));
+        Assert.False(Directory.Exists(Path.Combine(runner, ModManager.DisabledFolderName)));
+        Assert.True(again.Enabled);
+    }
+
+    private async Task<ModEntry> ReinstallFolderModAsync(ModManager manager)
+    {
+        var asi = Path.Combine(_root, "source", "radio.asi");
+        var ini = Path.Combine(_root, "source", "radio.ini");
+        await File.WriteAllTextAsync(asi, "plugin");
+        var mod = manager.AddMod(new[]
+        {
+            new ModFileSource(asi, "radio.asi", ModLocation.Plugins),
+            new ModFileSource(ini, "Radio/radio.ini", ModLocation.Plugins)
+        }, "Radio", ModLocation.Plugins);
+        manager.EnableMod(mod.Id);
+        return mod;
+    }
+
+    [Fact]
+    public async Task A_folder_shared_with_another_mod_is_not_taken_along()
+    {
+        var (manager, runner, mod) = await SetUpFolderModAsync();
+        var other = Path.Combine(_root, "source", "addon.ini");
+        await File.WriteAllTextAsync(other, "addon");
+        var addon = manager.AddMod(new[] { new ModFileSource(other, "Radio/addon.ini", ModLocation.Plugins) }, "Addon", ModLocation.Plugins);
+        manager.EnableMod(addon.Id);
+        var folder = Path.Combine(runner, "plugins", "Radio");
+        await File.WriteAllTextAsync(Path.Combine(folder, "radio.log"), "log");
+
+        manager.DisableMod(mod.Id);
+        Assert.True(File.Exists(Path.Combine(folder, "radio.log")));
+        Assert.True(File.Exists(Path.Combine(folder, "addon.ini")));
     }
 
     [Fact]

@@ -134,6 +134,7 @@ public static class RunnerCatalog
                 item.Name = item.Name.Trim();
                 item.GameExe = item.GameExe?.Trim() ?? string.Empty;
                 item.LauncherExe = string.IsNullOrWhiteSpace(item.LauncherExe) ? null : item.LauncherExe.Trim();
+                item.LinuxLauncherExe = string.IsNullOrWhiteSpace(item.LinuxLauncherExe) ? null : item.LinuxLauncherExe.Trim();
                 item.RepoHost = string.IsNullOrWhiteSpace(item.RepoHost) ? null : item.RepoHost.Trim();
                 item.RepoOwner = string.IsNullOrWhiteSpace(item.RepoOwner) ? null : item.RepoOwner.Trim();
                 item.RepoName = string.IsNullOrWhiteSpace(item.RepoName) ? null : item.RepoName.Trim();
