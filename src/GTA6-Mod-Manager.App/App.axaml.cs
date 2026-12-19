@@ -69,6 +69,13 @@ public partial class App : Application
 
             // The app keeps running in the tray after its window closes, so exiting is always explicit.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            // Logging out or shutting down the computer asks the app to exit: really exit, rather than hiding in the
+            // tray, or the desktop reports the app as blocking the logout.
+            desktop.ShutdownRequested += (_, e) =>
+            {
+                if (!e.Cancel)
+                    IsQuitting = true;
+            };
             _mainWindow = new MainWindow();
             desktop.MainWindow = _mainWindow;
 

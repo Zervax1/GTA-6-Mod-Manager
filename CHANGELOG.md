@@ -5,6 +5,13 @@ All notable changes to GTA 6 Mod Manager are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+### Fixed
+- The app no longer blocks logging out or shutting down while it's running. With "close to tray"
+  on, the desktop's request to quit was treated like closing the window, so the app hid in the tray
+  instead of exiting.
+
 ## [0.4.0] - 2026-12-18
 
 Profiles are now runners: each runner is one game folder with its own platform, launch settings and

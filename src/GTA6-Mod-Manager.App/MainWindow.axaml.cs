@@ -648,7 +648,8 @@ public partial class MainWindow : Window
     // Close to the tray when that setting is on; otherwise closing quits the app.
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (App.IsQuitting)
+        // The app or the system (logout, shutdown) is exiting: let the window close.
+        if (App.IsQuitting || e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown)
             return;
 
         e.Cancel = true;
